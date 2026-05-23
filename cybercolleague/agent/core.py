@@ -1,4 +1,8 @@
-"""Agent core with LLM and tool calling."""
+"""Agent core with LLM and tool calling.
+
+Supports both OpenAI-compatible and Anthropic Messages API formats.
+Kimi Coding API uses Anthropic format at https://api.kimi.com/coding
+"""
 
 from __future__ import annotations
 
@@ -133,6 +137,10 @@ class MeetingAgent:
             },
         ]
 
+    def _is_kimi_coding(self) -> bool:
+        """Check if using Kimi Coding API (Anthropic format)."""
+        return "api.kimi.com/coding" in self.settings.llm_base_url
+
     async def process(self, user_message: str, system_prompt: str = "") -> str:
         """Process user message with LLM and tool calling.
 
@@ -143,6 +151,13 @@ class MeetingAgent:
         Returns:
             Agent's response text
         """
+        if self._is_kimi_coding():
+            return await self._process_anthropic(user_message, system_prompt)
+        else:
+            return await self._process_openai(user_message, system_prompt)
+
+    async def _process_openai(self, user_message: str, system_prompt: str) -> str:
+        """Process using OpenAI-compatible API."""
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
@@ -150,12 +165,11 @@ class MeetingAgent:
 
         max_iterations = 10
         for i in range(max_iterations):
-            logger.info("LLM call", iteration=i + 1)
+            logger.info("LLM call (OpenAI)", iteration=i + 1)
 
-            response = await self._call_llm(messages)
+            response = await self._call_openai(messages)
 
             if response.get("tool_calls"):
-                # Execute tools
                 messages.append({
                     "role": "assistant",
                     "content": response.get("content", ""),
@@ -170,13 +184,91 @@ class MeetingAgent:
                         "content": json.dumps(result),
                     })
             else:
-                # Final response
                 return response.get("content", "")
 
         return "Reached maximum iterations"
 
-    async def _call_llm(self, messages: list[dict]) -> dict:
-        """Call LLM API."""
+    async def _process_anthropic(self, user_message: str, system_prompt: str) -> str:
+        """Process using Anthropic Messages API (for Kimi Coding)."""
+        from anthropic import Anthropic
+
+        client = Anthropic(
+            api_key=self.settings.llm_api_key,
+            base_url=self.settings.llm_base_url,
+        )
+
+        messages = [{"role": "user", "content": user_message}]
+
+        max_iterations = 10
+        for i in range(max_iterations):
+            logger.info("LLM call (Anthropic/Kimi)", iteration=i + 1)
+
+            kwargs = {
+                "model": self.settings.llm_model,
+                "max_tokens": 4096,
+                "messages": messages,
+            }
+            if system_prompt:
+                kwargs["system"] = system_prompt
+
+            # Convert tools to Anthropic format
+            tools = self._convert_tools_to_anthropic()
+            if tools:
+                kwargs["tools"] = tools
+
+            response = client.messages.create(**kwargs)
+
+            content_text = ""
+            tool_calls = []
+
+            for block in response.content:
+                if block.type == "text":
+                    content_text += block.text
+                elif block.type == "tool_use":
+                    tool_calls.append({
+                        "id": block.id,
+                        "name": block.name,
+                        "arguments": block.input,
+                    })
+
+            if tool_calls:
+                messages.append({
+                    "role": "assistant",
+                    "content": response.content,
+                })
+
+                for tc in tool_calls:
+                    result = await self._execute_tool(tc)
+                    messages.append({
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": tc["id"],
+                                "content": json.dumps(result),
+                            }
+                        ],
+                    })
+            else:
+                return content_text
+
+        return "Reached maximum iterations"
+
+    def _convert_tools_to_anthropic(self) -> list[dict]:
+        """Convert OpenAI-format tools to Anthropic format."""
+        openai_tools = self.get_tool_schemas()
+        anthropic_tools = []
+        for tool in openai_tools:
+            func = tool["function"]
+            anthropic_tools.append({
+                "name": func["name"],
+                "description": func["description"],
+                "input_schema": func["parameters"],
+            })
+        return anthropic_tools
+
+    async def _call_openai(self, messages: list[dict]) -> dict:
+        """Call OpenAI-compatible LLM API."""
         settings = self.settings
 
         async with httpx.AsyncClient(timeout=60.0) as client:
@@ -226,7 +318,6 @@ class MeetingAgent:
             import asyncio
             tool_fn = self.tools[name]
 
-            # Handle both sync and async tools
             if asyncio.iscoroutinefunction(tool_fn):
                 result = await tool_fn(**args)
             else:
