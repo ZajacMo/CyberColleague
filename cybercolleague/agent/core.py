@@ -188,13 +188,24 @@ class MeetingAgent:
 
         return "Reached maximum iterations"
 
+    def _normalize_base_url(self, url: str) -> str:
+        """Normalize base URL — strip /v1 suffix for Anthropic SDK.
+        
+        The anthropic SDK automatically appends /v1/messages internally,
+        so we should not include /v1 in the base_url.
+        """
+        url = url.rstrip("/")
+        if url.endswith("/v1"):
+            url = url[:-3]
+        return url
+
     async def _process_anthropic(self, user_message: str, system_prompt: str) -> str:
         """Process using Anthropic Messages API (for Kimi Coding)."""
         from anthropic import Anthropic
 
         client = Anthropic(
             api_key=self.settings.llm_api_key,
-            base_url=self.settings.llm_base_url,
+            base_url=self._normalize_base_url(self.settings.llm_base_url),
         )
 
         messages = [{"role": "user", "content": user_message}]
