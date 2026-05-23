@@ -186,6 +186,7 @@ async def create_meeting(request: dict):
 
     # TODO: Actually join via meeting plugin
     meeting.transition(MeetingStatus.JOINED)
+    from datetime import UTC
     meeting.started_at = __import__("datetime").datetime.now(UTC)
 
     return {"id": meeting.id, "status": meeting.status.name}
