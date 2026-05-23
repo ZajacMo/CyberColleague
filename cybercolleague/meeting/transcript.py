@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import Any, Callable
 
 from structlog import get_logger
@@ -24,7 +24,7 @@ class TranscriptManager:
         entry = {
             "speaker": speaker,
             "text": text,
-            "timestamp": timestamp or datetime.utcnow(),
+            "timestamp": timestamp or datetime.now(UTC),
         }
         self._history.append(entry)
 

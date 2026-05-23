@@ -24,15 +24,15 @@ dependencies = [
     "faster-whisper>=1.0.0",
     "edge-tts>=6.1.0",
 
-    # Meeting SDK
-    "meetingbaas>=0.1.0",
+    # Meeting SDK (optional)
+    # "meetingbaas>=0.1.0",
 
-    # Memory & Vector DB
-    "chromadb>=0.4.0",
-    "mem0ai>=0.1.0",
+    # Memory & Vector DB (optional)
+    # "chromadb>=0.4.0",
+    # "mem0ai>=0.1.0",
 
-    # Browser automation
-    "playwright>=1.40.0",
+    # Browser automation (optional)
+    # "playwright>=1.40.0",
 
     # HTTP client
     "httpx>=0.26.0",

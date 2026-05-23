@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, UTC
 from enum import Enum, auto
 from typing import Any
 
@@ -83,7 +83,7 @@ class MeetingState:
             "id": str(uuid.uuid4())[:8],
             "speaker": speaker,
             "text": text,
-            "timestamp": timestamp or datetime.utcnow(),
+            "timestamp": timestamp or datetime.now(UTC),
         }
         self.transcript.append(entry)
         return entry
@@ -100,7 +100,7 @@ class MeetingState:
             "assignee": assignee,
             "due": due,
             "status": "pending",
-            "created_at": datetime.utcnow(),
+            "created_at": datetime.now(UTC),
         }
         self.action_items.append(item)
         return item

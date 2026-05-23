@@ -77,6 +77,7 @@ class TestMeetingState:
     def test_to_dict(self):
         """Test serialization."""
         state = MeetingState()
+        state.transition(MeetingStatus.CONNECTING)
         state.transition(MeetingStatus.JOINED)
         data = state.to_dict()
 

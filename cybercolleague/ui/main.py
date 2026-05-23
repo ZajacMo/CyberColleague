@@ -186,7 +186,7 @@ async def create_meeting(request: dict):
 
     # TODO: Actually join via meeting plugin
     meeting.transition(MeetingStatus.JOINED)
-    meeting.started_at = __import__("datetime").datetime.utcnow()
+    meeting.started_at = __import__("datetime").datetime.now(UTC)
 
     return {"id": meeting.id, "status": meeting.status.name}
 
@@ -199,7 +199,7 @@ async def leave_meeting(meeting_id: str):
 
     meeting = _active_meetings[meeting_id]
     meeting.transition(MeetingStatus.LEAVING)
-    meeting.ended_at = __import__("datetime").datetime.utcnow()
+    meeting.ended_at = __import__("datetime").datetime.now(UTC)
     meeting.transition(MeetingStatus.ENDED)
 
     # Generate summary
