@@ -1,0 +1,58 @@
+# Changelog
+
+## [0.1.0] - 2026-05-23
+
+### Added
+
+#### Core Framework
+- `MeetingAgent` — LLM agent with tool calling loop
+- `MeetingState` — State machine with 8 states (IDLE, CONNECTING, JOINED, LISTENING, SPEAKING, EXECUTING, LEAVING, LEFT)
+- `TranscriptManager` — Sliding window transcript with callbacks
+- `ActionExtractor` — Rule-based decision/action extraction (Chinese + English)
+- `MeetingContext` — LLM prompt builder for meeting scenarios
+
+#### Tools (6 implemented)
+- `read_file` / `write_file` — File operations
+- `shell_exec` — Shell command execution with safety checks
+- `http_request` — HTTP client
+- `send_slack_message` — Slack notifications
+- `capture_screen` — Webpage screenshots via Playwright
+
+#### Voice
+- `VoiceAgentBridge` — Pipecat ↔ Agent bridge
+- `create_voice_pipeline` — Pipecat 1.2.1 compatible pipeline
+- VAD (Silero), STT (Whisper), TTS (Edge) configuration
+
+#### Meeting Plugins
+- `MeetingPlugin` base class
+- `ZoomMeetingPlugin` — MeetingBaas integration (placeholder)
+- `TeamsMeetingPlugin` — Placeholder
+- `GoogleMeetPlugin` — Placeholder
+
+#### Web UI
+- FastAPI application with CORS
+- REST API: meetings CRUD, transcript, health
+- WebSocket for real-time updates
+
+#### CLI
+- `cybercolleague server` — Start web UI
+- `cybercolleague meeting list` — List active meetings
+- `cybercolleague meeting join` — Join a meeting (placeholder)
+- `cybercolleague meeting leave` — Leave a meeting
+
+#### Tests
+- 20 unit tests, all passing
+- State machine transitions
+- Action extraction (Chinese + English)
+- Transcript management
+
+### Known Issues
+- Voice pipeline blocked by pyaudio dependency
+- Meeting join requires MeetingBaas API key
+- Kimi API returns 403 (using Xiaomi as fallback)
+
+### Technical Decisions
+- **LLM**: Xiaomi mimo-v2.5-pro (Kimi API restricted)
+- **Framework**: Standalone agent (not Hermes plugin yet)
+- **Voice**: Pipecat 1.2.1 (latest stable)
+- **Testing**: pytest with asyncio support

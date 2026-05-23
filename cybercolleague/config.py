@@ -17,10 +17,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # LLM
-    llm_api_key: str = Field(default="", alias="KIMI_API_KEY")
-    llm_base_url: str = Field(default="https://api.kimi.com/coding")
-    llm_model: str = Field(default="kimi-k2.6")
+    # LLM (Xiaomi mimo API)
+    llm_api_key: str = Field(default="", alias="XIAOMI_API_KEY")
+    llm_base_url: str = Field(default="https://token-plan-cn.xiaomimimo.com")
+    llm_model: str = Field(default="mimo-v2.5-pro")
 
     # Voice
     whisper_model: str = Field(default="base")
