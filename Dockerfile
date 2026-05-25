@@ -57,5 +57,5 @@ USER appuser
 
 EXPOSE 8000
 
-ENTRYPOINT ["cybercolleague"]
+ENTRYPOINT ["python", "-m", "cybercolleague.cli"]
 CMD ["server"]
