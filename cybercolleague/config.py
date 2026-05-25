@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     host: str = Field(default="0.0.0.0")
     port: int = Field(default=8000)
     log_level: str = Field(default="INFO")
+    cors_origins: list[str] = Field(default=["*"])
+
+    # Hermes
+    hermes_root: str = Field(default="/opt/hermes")
 
     @property
     def data_dir(self) -> Path:

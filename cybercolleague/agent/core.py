@@ -17,10 +17,10 @@ from typing import Any, Dict, List, Optional
 
 import structlog
 
-# Add Hermes to path (lazy import below)
-HERMES_ROOT = Path("/opt/hermes")
-
 from cybercolleague.config import get_settings
+
+# Add Hermes to path (lazy import below)
+HERMES_ROOT = Path(get_settings().hermes_root)
 from cybercolleague.meeting.state import MeetingState, MeetingStatus
 
 logger = structlog.get_logger()
