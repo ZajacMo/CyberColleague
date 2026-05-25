@@ -1,340 +1,154 @@
-"""Agent core with LLM and tool calling.
+"""CyberColleague Agent — wraps Hermes AIAgent for meeting scenarios.
 
-Supports both OpenAI-compatible and Anthropic Messages API formats.
-Kimi Coding API uses Anthropic format at https://api.kimi.com/coding
+Instead of re-implementing the agent loop, we delegate to Hermes AIAgent
+which provides:
+- Full tool calling with 27+ tools
+- Retry logic and error recovery
+- Context compression
+- Session management
+- Environment isolation (Docker/SSH)
 """
-
-from __future__ import annotations
 
 import json
 import os
-from typing import Any
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-import httpx
-from structlog import get_logger
+import structlog
+
+# Add Hermes to path (lazy import below)
+HERMES_ROOT = Path("/opt/hermes")
 
 from cybercolleague.config import get_settings
+from cybercolleague.meeting.state import MeetingState, MeetingStatus
 
-logger = get_logger(__name__)
+logger = structlog.get_logger()
 
 
-class MeetingAgent:
-    """Agent that processes meeting input and executes tools."""
+class CyberColleagueAgent:
+    """Meeting-aware agent that delegates to Hermes AIAgent."""
 
     def __init__(self):
         self.settings = get_settings()
-        self.tools: dict[str, Any] = {}
-        self._register_tools()
+        self.state = MeetingState()
 
-    def _register_tools(self):
-        """Register available tools."""
-        from cybercolleague.tools.file_tools import read_file, write_file
-        from cybercolleague.tools.shell_tools import shell_exec
-        from cybercolleague.tools.web_tools import http_request
-        from cybercolleague.tools.notify_tools import send_slack_message
-        from cybercolleague.tools.screen_tools import capture_screen
+        # Build Hermes AIAgent with Kimi Coding API (lazy import)
+        self._agent = self._build_hermes_agent()
+        logger.info("CyberColleagueAgent initialized with Hermes AIAgent")
 
-        self.tools = {
-            "read_file": read_file,
-            "write_file": write_file,
-            "shell_exec": shell_exec,
-            "http_request": http_request,
-            "send_slack_message": send_slack_message,
-            "capture_screen": capture_screen,
-        }
+    def _build_hermes_agent(self):
+        """Construct Hermes AIAgent with proper configuration."""
+        # Lazy import so tests can import the module without Hermes installed
+        if str(HERMES_ROOT) not in sys.path:
+            sys.path.insert(0, str(HERMES_ROOT))
+        try:
+            from run_agent import AIAgent
+        except ModuleNotFoundError:
+            raise RuntimeError(
+                "Hermes not found. Ensure /opt/hermes is available "
+                "or the run_agent module is on PYTHONPATH."
+            )
 
-    def get_tool_schemas(self) -> list[dict]:
-        """Get OpenAI-compatible tool schemas."""
-        return [
-            {
-                "type": "function",
-                "function": {
-                    "name": "read_file",
-                    "description": "Read content from a file",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "path": {"type": "string", "description": "File path"},
-                        },
-                        "required": ["path"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "write_file",
-                    "description": "Write content to a file",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "path": {"type": "string", "description": "File path"},
-                            "content": {"type": "string", "description": "File content"},
-                        },
-                        "required": ["path", "content"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "shell_exec",
-                    "description": "Execute a shell command",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "command": {"type": "string", "description": "Shell command"},
-                            "timeout": {"type": "integer", "description": "Timeout in seconds", "default": 30},
-                        },
-                        "required": ["command"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "http_request",
-                    "description": "Make an HTTP request",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "method": {"type": "string", "enum": ["GET", "POST", "PUT", "DELETE"]},
-                            "url": {"type": "string"},
-                            "headers": {"type": "object"},
-                            "body": {"type": "string"},
-                        },
-                        "required": ["method", "url"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "send_slack_message",
-                    "description": "Send a message to Slack",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "channel": {"type": "string", "description": "Slack channel ID"},
-                            "text": {"type": "string", "description": "Message text"},
-                        },
-                        "required": ["channel", "text"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "capture_screen",
-                    "description": "Capture the screen or a browser page",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "url": {"type": "string", "description": "URL to capture (optional)"},
-                        },
-                    },
-                },
-            },
-        ]
+        # Get API key from Hermes auth system
+        api_key = self._resolve_api_key()
 
-    def _is_kimi_coding(self) -> bool:
-        """Check if using Kimi Coding API (Anthropic format)."""
-        return "api.kimi.com/coding" in self.settings.llm_base_url
+        # Base URL: strip /v1 for Anthropic SDK (it adds /v1/messages internally)
+        base_url = self.settings.llm_base_url
+        if base_url.endswith("/v1"):
+            base_url = base_url[:-3]
 
-    async def process(self, user_message: str, system_prompt: str = "") -> str:
-        """Process user message with LLM and tool calling.
-
-        Args:
-            user_message: The user's input
-            system_prompt: System context
-
-        Returns:
-            Agent's response text
-        """
-        if self._is_kimi_coding():
-            return await self._process_anthropic(user_message, system_prompt)
-        else:
-            return await self._process_openai(user_message, system_prompt)
-
-    async def _process_openai(self, user_message: str, system_prompt: str) -> str:
-        """Process using OpenAI-compatible API."""
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": user_message})
-
-        max_iterations = 10
-        for i in range(max_iterations):
-            logger.info("LLM call (OpenAI)", iteration=i + 1)
-
-            response = await self._call_openai(messages)
-
-            if response.get("tool_calls"):
-                messages.append({
-                    "role": "assistant",
-                    "content": response.get("content", ""),
-                    "tool_calls": response["tool_calls"],
-                })
-
-                for tool_call in response["tool_calls"]:
-                    result = await self._execute_tool(tool_call)
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tool_call["id"],
-                        "content": json.dumps(result),
-                    })
-            else:
-                return response.get("content", "")
-
-        return "Reached maximum iterations"
-
-    def _normalize_base_url(self, url: str) -> str:
-        """Normalize base URL — strip /v1 suffix for Anthropic SDK.
-        
-        The anthropic SDK automatically appends /v1/messages internally,
-        so we should not include /v1 in the base_url.
-        """
-        url = url.rstrip("/")
-        if url.endswith("/v1"):
-            url = url[:-3]
-        return url
-
-    async def _process_anthropic(self, user_message: str, system_prompt: str) -> str:
-        """Process using Anthropic Messages API (for Kimi Coding)."""
-        from anthropic import Anthropic
-
-        client = Anthropic(
-            api_key=self.settings.llm_api_key,
-            base_url=self._normalize_base_url(self.settings.llm_base_url),
+        return AIAgent(
+            base_url=base_url,
+            api_key=api_key,
+            model=self.settings.llm_model,
+            api_mode="anthropic_messages",
+            max_iterations=10,
+            quiet_mode=True,
         )
 
-        messages = [{"role": "user", "content": user_message}]
+    def _resolve_api_key(self) -> str:
+        """Resolve API key from Hermes auth or environment."""
+        # Try Hermes credential pool first
+        try:
+            from hermes_cli.auth import read_credential_pool
+            pool = read_credential_pool()
+            if "kimi-coding" in pool:
+                return pool["kimi-coding"][0]["access_token"]
+        except Exception:
+            pass
 
-        max_iterations = 10
-        for i in range(max_iterations):
-            logger.info("LLM call (Anthropic/Kimi)", iteration=i + 1)
+        # Fallback to environment
+        key = self.settings.llm_api_key
+        if key and not key.startswith("your_"):
+            return key
 
-            kwargs = {
-                "model": self.settings.llm_model,
-                "max_tokens": 4096,
-                "messages": messages,
-            }
-            if system_prompt:
-                kwargs["system"] = system_prompt
+        raise ValueError(
+            "No valid Kimi API key found. "
+            "Run: hermes auth add kimi-coding"
+        )
 
-            # Convert tools to Anthropic format
-            tools = self._convert_tools_to_anthropic()
-            if tools:
-                kwargs["tools"] = tools
-
-            response = client.messages.create(**kwargs)
-
-            content_text = ""
-            tool_calls = []
-
-            for block in response.content:
-                if block.type == "text":
-                    content_text += block.text
-                elif block.type == "tool_use":
-                    tool_calls.append({
-                        "id": block.id,
-                        "name": block.name,
-                        "arguments": block.input,
-                    })
-
-            if tool_calls:
-                messages.append({
-                    "role": "assistant",
-                    "content": response.content,
-                })
-
-                for tc in tool_calls:
-                    result = await self._execute_tool(tc)
-                    messages.append({
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": tc["id"],
-                                "content": json.dumps(result),
-                            }
-                        ],
-                    })
-            else:
-                return content_text
-
-        return "Reached maximum iterations"
-
-    def _convert_tools_to_anthropic(self) -> list[dict]:
-        """Convert OpenAI-format tools to Anthropic format."""
-        openai_tools = self.get_tool_schemas()
-        anthropic_tools = []
-        for tool in openai_tools:
-            func = tool["function"]
-            anthropic_tools.append({
-                "name": func["name"],
-                "description": func["description"],
-                "input_schema": func["parameters"],
-            })
-        return anthropic_tools
-
-    async def _call_openai(self, messages: list[dict]) -> dict:
-        """Call OpenAI-compatible LLM API."""
-        settings = self.settings
-
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            response = await client.post(
-                f"{settings.llm_base_url}/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {settings.llm_api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": settings.llm_model,
-                    "messages": messages,
-                    "tools": self.get_tool_schemas(),
-                    "tool_choice": "auto",
-                    "temperature": 0.7,
-                },
-            )
-            response.raise_for_status()
-            data = response.json()
-
-            choice = data["choices"][0]
-            message = choice["message"]
-
-            return {
-                "content": message.get("content", ""),
-                "tool_calls": [
-                    {
-                        "id": tc["id"],
-                        "name": tc["function"]["name"],
-                        "arguments": json.loads(tc["function"]["arguments"]),
-                    }
-                    for tc in (message.get("tool_calls") or [])
-                ],
-            }
-
-    async def _execute_tool(self, tool_call: dict) -> dict:
-        """Execute a tool call."""
-        name = tool_call["name"]
-        args = tool_call["arguments"]
-
-        logger.info("Executing tool", name=name, args=args)
-
-        if name not in self.tools:
-            return {"error": f"Unknown tool: {name}"}
+    async def process(
+        self,
+        user_message: str,
+        system_prompt: str = "",
+        context: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        """Process a message through Hermes AIAgent.
+        
+        Args:
+            user_message: The user's message
+            system_prompt: System prompt for this turn
+            context: Additional context (transcript, decisions, etc.)
+        
+        Returns:
+            Agent response string
+        """
+        # Build enriched prompt with meeting context
+        enriched = self._enrich_prompt(user_message, context)
 
         try:
-            import asyncio
-            tool_fn = self.tools[name]
-
-            if asyncio.iscoroutinefunction(tool_fn):
-                result = await tool_fn(**args)
-            else:
-                result = tool_fn(**args)
-
-            return {"result": result}
+            # Delegate to Hermes AIAgent
+            response = self._agent.chat(
+                message=enriched,
+                stream_callback=None,
+            )
+            return response or "No response from agent"
         except Exception as e:
-            logger.exception("Tool execution failed")
-            return {"error": str(e)}
+            logger.error("Agent processing failed", error=str(e))
+            return f"Error: {str(e)}"
+
+    def _enrich_prompt(
+        self,
+        message: str,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        """Enrich user message with meeting context."""
+        parts = [message]
+
+        if context:
+            if "transcript" in context:
+                parts.append(f"\n[会议转录]\n{context['transcript']}")
+            if "decisions" in context:
+                parts.append(f"\n[已做决策]\n{json.dumps(context['decisions'], ensure_ascii=False)}")
+            if "action_items" in context:
+                parts.append(f"\n[待办事项]\n{json.dumps(context['action_items'], ensure_ascii=False)}")
+
+        return "\n".join(parts)
+
+    # Delegate properties to state machine
+    @property
+    def status(self) -> MeetingStatus:
+        return self.state.status
+
+    def transition(self, new_status: MeetingStatus) -> None:
+        self.state.transition(new_status)
+
+    def add_transcript(self, text: str, speaker: str = "unknown") -> None:
+        self.state.add_utterance(text, speaker)
+
+    def add_decision(self, text: str) -> None:
+        self.state.add_decision(text)
+
+    def add_action_item(self, text: str, assignee: str = "") -> None:
+        self.state.add_action_item(text, assignee)

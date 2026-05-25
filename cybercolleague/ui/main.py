@@ -186,10 +186,10 @@ async def create_meeting(request: dict):
 
     # TODO: Actually join via meeting plugin
     meeting.transition(MeetingStatus.JOINED)
-    from datetime import UTC
-    meeting.started_at = __import__("datetime").datetime.now(UTC)
+    from datetime import datetime, timezone
+    meeting.started_at = datetime.now(timezone.utc)
 
-    return {"id": meeting.id, "status": meeting.status.name}
+    return {"id": meeting.id, "status": meeting.status.name.lower()}
 
 
 @app.post("/api/meetings/{meeting_id}/leave")
@@ -200,7 +200,8 @@ async def leave_meeting(meeting_id: str):
 
     meeting = _active_meetings[meeting_id]
     meeting.transition(MeetingStatus.LEAVING)
-    meeting.ended_at = __import__("datetime").datetime.now(UTC)
+    from datetime import datetime, timezone
+    meeting.ended_at = datetime.now(timezone.utc)
     meeting.transition(MeetingStatus.ENDED)
 
     # Generate summary
@@ -239,6 +240,13 @@ async def websocket_endpoint(websocket: WebSocket):
             )
     except WebSocketDisconnect:
         pass
+
+
+@app.post("/api/chat")
+async def chat(request: dict):
+    """Simple chat endpoint (placeholder without Hermes)."""
+    message = request.get("message", "")
+    return {"response": f"Echo: {message}"}
 
 
 @app.get("/health")

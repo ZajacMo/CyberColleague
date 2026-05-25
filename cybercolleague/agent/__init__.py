@@ -1,5 +1,5 @@
-"""Agent core with LLM and tool calling."""
+"""Agent module — wraps Hermes AIAgent for meeting scenarios."""
 
-from .core import MeetingAgent
+from .core import CyberColleagueAgent
 
-__all__ = ["MeetingAgent"]
+__all__ = ["CyberColleagueAgent"]
