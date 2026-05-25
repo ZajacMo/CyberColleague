@@ -4,17 +4,51 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
 
 from cybercolleague.config import get_settings
 from cybercolleague.logging_config import configure_logging
 from cybercolleague.meeting.state import MeetingState, MeetingStatus
+from cybercolleague.persistence import load_active_meetings, save_meeting, delete_meeting
+
+
+# Templates
+templates = Jinja2Templates(directory="cybercolleague/ui/templates")
+
+
+class CreateMeetingRequest(BaseModel):
+    url: str
+    platform: str = "zoom"
+    title: str = "Untitled Meeting"
+
+
+class ChatRequest(BaseModel):
+    message: str
+    system_prompt: str = ""
+    context: dict | None = None
 
 # In-memory store for active meetings
 _active_meetings: dict[str, MeetingState] = {}
+
+
+def _restore_meeting(row: dict) -> MeetingState:
+    """Restore MeetingState from a persisted row."""
+    from datetime import datetime, timezone
+    meeting = MeetingState(
+        platform=row["platform"],
+        meeting_url=row.get("meeting_url", ""),
+        title=row["title"],
+    )
+    meeting.id = row["id"]
+    meeting.status = MeetingStatus[row["status"]]
+    if row.get("started_at"):
+        meeting.started_at = datetime.fromisoformat(row["started_at"])
+    return meeting
 
 
 @asynccontextmanager
@@ -22,6 +56,9 @@ async def lifespan(app: FastAPI):
     """Application lifespan manager."""
     settings = get_settings()
     configure_logging(settings.log_level)
+    # Restore active meetings from SQLite
+    for row in load_active_meetings():
+        _active_meetings[row["id"]] = _restore_meeting(row)
     yield
     # Cleanup
     _active_meetings.clear()
@@ -35,9 +72,10 @@ app = FastAPI(
 )
 
 # CORS
+settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -48,112 +86,9 @@ app.add_middleware(
 
 
 @app.get("/", response_class=HTMLResponse)
-async def root():
+async def root(request: Request):
     """Root page with simple UI."""
-    return """
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <title>CyberColleague</title>
-        <style>
-            body { font-family: system-ui, sans-serif; max-width: 900px; margin: 40px auto; padding: 20px; }
-            h1 { color: #333; }
-            .card { border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin: 10px 0; }
-            .status { padding: 4px 12px; border-radius: 4px; font-size: 12px; font-weight: bold; }
-            .status-idle { background: #eee; color: #666; }
-            .status-active { background: #d4edda; color: #155724; }
-            .status-error { background: #f8d7da; color: #721c24; }
-            button { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; margin: 5px; }
-            .btn-primary { background: #007bff; color: white; }
-            .btn-danger { background: #dc3545; color: white; }
-            .btn-secondary { background: #6c757d; color: white; }
-            input, select { padding: 8px; margin: 5px; border: 1px solid #ddd; border-radius: 4px; }
-            #log { background: #1e1e1e; color: #d4d4d4; padding: 15px; border-radius: 4px; 
-                   font-family: monospace; height: 300px; overflow-y: auto; white-space: pre-wrap; }
-        </style>
-    </head>
-    <body>
-        <h1>🤖 CyberColleague</h1>
-        <p>AI Meeting Assistant - Joins meetings, listens, understands, and acts</p>
-        
-        <div class="card">
-            <h3>Join Meeting</h3>
-            <input type="text" id="meetingUrl" placeholder="Meeting URL (Zoom/Teams/Meet)" size="50">
-            <select id="platform">
-                <option value="zoom">Zoom</option>
-                <option value="teams">Teams</option>
-                <option value="meet">Google Meet</option>
-            </select>
-            <button class="btn-primary" onclick="joinMeeting()">Join</button>
-        </div>
-        
-        <div class="card">
-            <h3>Active Meetings</h3>
-            <div id="meetings">No active meetings</div>
-        </div>
-        
-        <div class="card">
-            <h3>Live Log</h3>
-            <div id="log">Ready...</div>
-        </div>
-        
-        <script>
-            const ws = new WebSocket(`ws://${window.location.host}/ws`);
-            const logEl = document.getElementById('log');
-            
-            ws.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                logEl.textContent += `\\n[${new Date().toLocaleTimeString()}] ${data.type}: ${JSON.stringify(data.payload)}`;
-                logEl.scrollTop = logEl.scrollHeight;
-                if (data.type === 'meeting_list') updateMeetings(data.payload);
-            };
-            
-            async function joinMeeting() {
-                const url = document.getElementById('meetingUrl').value;
-                const platform = document.getElementById('platform').value;
-                if (!url) return alert('Please enter a meeting URL');
-                
-                const res = await fetch('/api/meetings', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({url, platform})
-                });
-                const data = await res.json();
-                log(`Joined meeting: ${data.id}`);
-            }
-            
-            async function leaveMeeting(id) {
-                await fetch(`/api/meetings/${id}/leave`, {method: 'POST'});
-                log(`Left meeting: ${id}`);
-            }
-            
-            function updateMeetings(meetings) {
-                const el = document.getElementById('meetings');
-                if (!meetings.length) { el.innerHTML = 'No active meetings'; return; }
-                el.innerHTML = meetings.map(m => `
-                    <div style="display:flex;align-items:center;gap:10px;margin:5px 0;">
-                        <span class="status status-${m.status.toLowerCase()}">${m.status}</span>
-                        <span>${m.platform} - ${m.title || m.id}</span>
-                        <button class="btn-danger" onclick="leaveMeeting('${m.id}')">Leave</button>
-                    </div>
-                `).join('');
-            }
-            
-            function log(msg) {
-                logEl.textContent += `\\n[${new Date().toLocaleTimeString()}] ${msg}`;
-                logEl.scrollTop = logEl.scrollHeight;
-            }
-            
-            // Poll for meetings
-            setInterval(async () => {
-                const res = await fetch('/api/meetings');
-                const data = await res.json();
-                updateMeetings(data.meetings);
-            }, 2000);
-        </script>
-    </body>
-    </html>
-    """
+    return templates.TemplateResponse("index.html", {"request": request})
 
 
 @app.get("/api/meetings")
@@ -174,12 +109,12 @@ async def list_meetings():
 
 
 @app.post("/api/meetings")
-async def create_meeting(request: dict):
+async def create_meeting(request: CreateMeetingRequest):
     """Create and join a new meeting."""
     meeting = MeetingState(
-        platform=request.get("platform", "zoom"),
-        meeting_url=request.get("url", ""),
-        title=request.get("title", "Untitled Meeting"),
+        platform=request.platform,
+        meeting_url=request.url,
+        title=request.title,
     )
     meeting.transition(MeetingStatus.CONNECTING)
     _active_meetings[meeting.id] = meeting
@@ -188,6 +123,9 @@ async def create_meeting(request: dict):
     meeting.transition(MeetingStatus.JOINED)
     from datetime import datetime, timezone
     meeting.started_at = datetime.now(timezone.utc)
+
+    # Persist to SQLite
+    save_meeting(meeting.to_dict())
 
     return {"id": meeting.id, "status": meeting.status.name.lower()}
 
@@ -207,7 +145,9 @@ async def leave_meeting(meeting_id: str):
     # Generate summary
     summary = meeting.get_summary()
 
-    # Clean up after a delay
+    # Persist final state and clean up
+    save_meeting(meeting.to_dict())
+    delete_meeting(meeting_id)
     del _active_meetings[meeting_id]
 
     return {"summary": summary}
@@ -243,10 +183,16 @@ async def websocket_endpoint(websocket: WebSocket):
 
 
 @app.post("/api/chat")
-async def chat(request: dict):
-    """Simple chat endpoint (placeholder without Hermes)."""
-    message = request.get("message", "")
-    return {"response": f"Echo: {message}"}
+async def chat(request: ChatRequest):
+    """Chat with the CyberColleague agent."""
+    from cybercolleague.agent.core import CyberColleagueAgent
+    agent = CyberColleagueAgent()
+    response = await agent.process(
+        user_message=request.message,
+        system_prompt=request.system_prompt,
+        context=request.context,
+    )
+    return {"response": response}
 
 
 @app.get("/health")
