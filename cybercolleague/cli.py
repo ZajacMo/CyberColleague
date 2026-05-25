@@ -19,12 +19,6 @@ def main():
         description="CyberColleague - AI Meeting Assistant"
     )
     parser.add_argument(
-        "--host", default="0.0.0.0", help="Server host"
-    )
-    parser.add_argument(
-        "--port", type=int, default=8000, help="Server port"
-    )
-    parser.add_argument(
         "--log-level", default="INFO", help="Log level"
     )
     parser.add_argument(
@@ -35,8 +29,8 @@ def main():
 
     # Server command
     server_parser = subparsers.add_parser("server", help="Start web server")
-    server_parser.add_argument("--host", default="0.0.0.0")
-    server_parser.add_argument("--port", type=int, default=8000)
+    server_parser.add_argument("--host", default="0.0.0.0", help="Server host")
+    server_parser.add_argument("--port", type=int, default=8000, help="Server port")
 
     # Meeting command
     meeting_parser = subparsers.add_parser("meeting", help="Meeting operations")

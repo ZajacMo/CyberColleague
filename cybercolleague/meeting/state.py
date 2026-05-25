@@ -30,7 +30,7 @@ class Participant:
     name: str
     role: str = "attendee"  # host, cohost, attendee
     is_speaking: bool = False
-    joined_at: datetime = field(default_factory=datetime.utcnow)
+    joined_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 @dataclass
