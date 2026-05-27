@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from cybercolleague.context import (
+    ContextEventActor,
+    ContextEventLog,
+    ContextEventType,
     ContextImportance,
     ContextItem,
     ContextRole,
@@ -22,21 +25,33 @@ class WorkflowSession:
 
     work: WorkSession = field(default_factory=WorkSession)
     context: WorkspaceContext | None = None
+    events: ContextEventLog | None = None
 
     def __post_init__(self) -> None:
         if self.context is None:
             self.context = WorkspaceContext(session_id=self.work.id)
+        if self.events is None:
+            self.events = ContextEventLog(session_id=self.work.id)
 
     def add_user_goal(self, goal: str) -> ContextItem:
         """Set the task goal and record the user's goal as pinned context."""
         self.work.set_goal(goal)
-        return self.context.add_user_note(
+        item = self.context.add_user_note(
             goal,
             title="User goal",
             role=ContextRole.GOAL,
             importance=ContextImportance.CRITICAL,
             pinned=True,
         )
+        self.events.record(
+            ContextEventType.GOAL_UPDATED,
+            goal,
+            actor=ContextEventActor.USER,
+            source=ContextSource.USER_SPEECH,
+            importance=ContextImportance.CRITICAL,
+            context_item_ids=[item.id],
+        )
+        return item
 
     def add_user_context(
         self,
@@ -48,13 +63,28 @@ class WorkflowSession:
         pinned: bool = True,
     ) -> ContextItem:
         """Record user-provided explanation, priority, or correction."""
-        return self.context.add_user_note(
+        item = self.context.add_user_note(
             content,
             title=title,
             role=role,
             importance=importance,
             pinned=pinned,
         )
+        event_type = (
+            ContextEventType.USER_MARKED_IMPORTANT
+            if pinned or importance in {ContextImportance.HIGH, ContextImportance.CRITICAL}
+            else ContextEventType.CONTEXT_ITEM_ADDED
+        )
+        self.events.record(
+            event_type,
+            content,
+            actor=ContextEventActor.USER,
+            source=ContextSource.USER_SPEECH,
+            importance=importance,
+            context_item_ids=[item.id],
+            payload={"title": title, "role": role.value, "pinned": pinned},
+        )
+        return item
 
     def add_reference(
         self,
@@ -77,11 +107,33 @@ class WorkflowSession:
             importance=importance,
             pinned=pinned,
         )
-        return self.context.add_item(item)
+        self.context.add_item(item)
+        self.events.record(
+            ContextEventType.REFERENCE_ADDED,
+            content,
+            actor=ContextEventActor.USER,
+            source=source,
+            importance=importance,
+            context_item_ids=[item.id],
+            resource_uri=uri_or_path,
+            payload={"title": title, "role": role.value, "pinned": pinned},
+        )
+        return item
 
     def build_initial_plan(self) -> TaskPlan:
         """Build a task plan from the current work state."""
-        return build_initial_plan(self.work)
+        plan = build_initial_plan(self.work)
+        self.events.record(
+            ContextEventType.PLAN_BUILT,
+            f"Built initial plan with {len(plan.steps)} steps.",
+            actor=ContextEventActor.SYSTEM,
+            importance=ContextImportance.MEDIUM,
+            payload={
+                "step_count": len(plan.steps),
+                "step_kinds": [step.kind.value for step in plan.steps],
+            },
+        )
+        return plan
 
     def build_agent_context(self, max_items: int = 12) -> str:
         """Build the context block that should be supplied to an agent turn."""
@@ -89,6 +141,7 @@ class WorkflowSession:
             f"Goal: {self.work.goal or 'unknown'}",
             f"Status: {self.work.status.name}",
             self.context.build_prompt_context(max_items=max_items),
+            self.events.to_prompt_timeline(max_events=max_items),
         ]
         if self.work.assumptions:
             parts.append("Assumptions:")

@@ -1,5 +1,12 @@
 """Context intake primitives for desktop collaboration sessions."""
 
+from .events import (
+    ContextEvent,
+    ContextEventActor,
+    ContextEventLog,
+    ContextEventStatus,
+    ContextEventType,
+)
 from .intake import (
     ContextImportance,
     ContextItem,
@@ -9,6 +16,11 @@ from .intake import (
 )
 
 __all__ = [
+    "ContextEvent",
+    "ContextEventActor",
+    "ContextEventLog",
+    "ContextEventStatus",
+    "ContextEventType",
     "ContextImportance",
     "ContextItem",
     "ContextRole",

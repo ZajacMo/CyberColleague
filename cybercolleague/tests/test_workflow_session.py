@@ -1,6 +1,8 @@
 """Tests for the high-level workflow session bridge."""
 
 from cybercolleague.context import (
+    ContextEventLog,
+    ContextEventType,
     ContextImportance,
     ContextRole,
     ContextSource,
@@ -17,6 +19,7 @@ class TestWorkflowSession:
         session = WorkflowSession()
 
         assert session.context.session_id == session.work.id
+        assert session.events.session_id == session.work.id
 
     def test_add_user_goal_sets_goal_and_pins_context(self):
         """Test user goals update both work state and context."""
@@ -29,6 +32,8 @@ class TestWorkflowSession:
         assert item.importance == ContextImportance.CRITICAL
         assert item.pinned is True
         assert session.context.get_pinned_items() == [item]
+        assert session.events.events[-1].event_type == ContextEventType.GOAL_UPDATED
+        assert session.events.events[-1].context_item_ids == [item.id]
 
     def test_add_user_context_records_important_note(self):
         """Test user explanations are stored as important context."""
@@ -43,6 +48,7 @@ class TestWorkflowSession:
         assert item.role == ContextRole.IMPORTANT_NOTE
         assert item.title == "Project Plan"
         assert item.pinned is True
+        assert session.events.events[-1].event_type == ContextEventType.USER_MARKED_IMPORTANT
 
     def test_add_reference_records_external_material(self):
         """Test adding a PDF, code file, dataset, or webpage reference."""
@@ -60,6 +66,8 @@ class TestWorkflowSession:
         assert item.role == ContextRole.REFERENCE
         assert item.uri_or_path == "/research/paper.pdf"
         assert session.context.get_by_source(ContextSource.PDF) == [item]
+        assert session.events.events[-1].event_type == ContextEventType.REFERENCE_ADDED
+        assert session.events.events[-1].resource_uri == "/research/paper.pdf"
 
     def test_build_initial_plan_uses_work_state(self):
         """Test planning runs against the bound work session."""
@@ -72,6 +80,7 @@ class TestWorkflowSession:
         assert session.work.status == TaskStatus.READY_TO_ACT
         assert plan.next_step is not None
         assert plan.next_step.kind == StepKind.OBSERVE
+        assert session.events.events[-1].event_type == ContextEventType.PLAN_BUILT
 
     def test_build_agent_context_includes_goal_context_and_questions(self):
         """Test agent context includes task state, workspace context, and questions."""
@@ -85,6 +94,7 @@ class TestWorkflowSession:
         assert "Goal: Continue the research project" in context
         assert "Status:" in context
         assert "Pinned context:" in context
+        assert "Recent workspace events:" in context
         assert "这个数据表第三列最重要。" in context
         assert "Open questions:" in context
         assert "Which module should I inspect first?" in context
@@ -93,8 +103,10 @@ class TestWorkflowSession:
         """Test callers can pass prebuilt work and context objects."""
         work = WorkSession(goal="Review project notes")
         context = WorkspaceContext(session_id=work.id)
+        events = ContextEventLog(session_id=work.id)
 
-        session = WorkflowSession(work=work, context=context)
+        session = WorkflowSession(work=work, context=context, events=events)
 
         assert session.work is work
         assert session.context is context
+        assert session.events is events
