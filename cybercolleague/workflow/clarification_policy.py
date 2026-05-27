@@ -1,0 +1,108 @@
+"""Session-level clarification policy using task state, context, and events."""
+
+from __future__ import annotations
+
+from cybercolleague.context import ContextEventType, ContextRole
+
+from .clarification import AnswerType, ClarificationQuestion, generate_clarifying_questions
+from .session import WorkflowSession
+
+
+def generate_session_questions(
+    session: WorkflowSession,
+    *,
+    record_events: bool = True,
+) -> list[ClarificationQuestion]:
+    """Generate useful, non-duplicative questions for a full workflow session."""
+    candidates = _candidate_questions(session)
+    asked_ids = _asked_question_ids(session)
+    questions = [question for question in candidates if question.id not in asked_ids]
+
+    if record_events:
+        for question in questions:
+            session.events.record_assistant_asked(
+                question.question,
+                correlation_id=question.id,
+            )
+    return questions
+
+
+def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion]:
+    questions = list(generate_clarifying_questions(session.work))
+
+    if not session.work.goal.strip():
+        return questions
+
+    if not _has_pinned_non_goal_context(session):
+        questions.append(
+            ClarificationQuestion(
+                id="missing_core_context",
+                question="有没有最重要的资料、笔记或背景需要我优先记住？",
+                reason="A desktop collaborator needs the user's priority context, not only the goal.",
+                required=False,
+                answer_type=AnswerType.FREE_TEXT,
+            )
+        )
+
+    if _has_reference_without_explanation(session):
+        questions.append(
+            ClarificationQuestion(
+                id="reference_role_unclear",
+                question="你刚才给我的资料在这个任务里主要起什么作用？",
+                reason="References are more useful when their role in the task is explicit.",
+                required=False,
+                answer_type=AnswerType.FREE_TEXT,
+            )
+        )
+
+    if "expected_output" not in session.work.known_facts:
+        questions.append(
+            ClarificationQuestion(
+                id="missing_expected_output",
+                question="你希望我最终交付什么形式的结果？比如代码、实验分析、文档、计划，还是操作完成。",
+                reason="The workflow needs a deliverable target before deciding when the task is done.",
+                required=True,
+                answer_type=AnswerType.CHOICE,
+            )
+        )
+
+    if "execution_boundary" not in session.work.known_facts:
+        questions.append(
+            ClarificationQuestion(
+                id="missing_execution_boundary",
+                question="我可以直接改代码和运行命令，还是每一步执行前都先问你确认？",
+                reason="Tool execution needs a clear permission boundary.",
+                required=True,
+                answer_type=AnswerType.CHOICE,
+            )
+        )
+
+    return questions
+
+
+def _asked_question_ids(session: WorkflowSession) -> set[str]:
+    return {
+        event.correlation_id
+        for event in session.events.get_by_type(ContextEventType.ASSISTANT_ASKED)
+        if event.correlation_id
+    }
+
+
+def _has_pinned_non_goal_context(session: WorkflowSession) -> bool:
+    return any(
+        item.pinned and item.role != ContextRole.GOAL
+        for item in session.context.items
+    )
+
+
+def _has_reference_without_explanation(session: WorkflowSession) -> bool:
+    references = session.context.get_by_role(ContextRole.REFERENCE)
+    if not references:
+        return False
+    explanatory_roles = {
+        ContextRole.IMPORTANT_NOTE,
+        ContextRole.CURRENT_STATE,
+        ContextRole.PROBLEM,
+        ContextRole.DECISION,
+    }
+    return not any(item.role in explanatory_roles for item in session.context.items)

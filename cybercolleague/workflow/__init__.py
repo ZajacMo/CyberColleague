@@ -1,6 +1,7 @@
 """Workflow primitives for ongoing desktop collaboration tasks."""
 
 from .clarification import ClarificationQuestion, generate_clarifying_questions
+from .clarification_policy import generate_session_questions
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
 from .session import WorkflowSession
 from .state import TaskStatus, WorkSession
@@ -15,4 +16,5 @@ __all__ = [
     "WorkflowSession",
     "build_initial_plan",
     "generate_clarifying_questions",
+    "generate_session_questions",
 ]
