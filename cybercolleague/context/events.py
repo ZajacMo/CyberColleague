@@ -84,6 +84,24 @@ class ContextEvent:
         source = self.source.value if self.source != ContextSource.UNKNOWN else "context"
         return f"[{self.created_at.isoformat()}] {self.actor.value}/{self.event_type.value}/{source}: {self.summary}"
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this event to a JSON-friendly dict."""
+        return {
+            "id": self.id,
+            "event_type": self.event_type.value,
+            "summary": self.summary,
+            "actor": self.actor.value,
+            "source": self.source.value,
+            "importance": self.importance.value,
+            "status": self.status.value,
+            "payload": self.payload,
+            "context_item_ids": self.context_item_ids,
+            "resource_uri": self.resource_uri,
+            "tags": self.tags,
+            "correlation_id": self.correlation_id,
+            "created_at": self.created_at.isoformat(),
+        }
+
 
 @dataclass
 class ContextEventLog:
@@ -231,3 +249,10 @@ class ContextEventLog:
         lines = ["Recent workspace events:"]
         lines.extend(f"- {event.to_timeline_line()}" for event in recent)
         return "\n".join(lines)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the event log to a JSON-friendly dict."""
+        return {
+            "session_id": self.session_id,
+            "events": [event.to_dict() for event in self.events],
+        }

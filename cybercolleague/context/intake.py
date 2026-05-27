@@ -86,6 +86,21 @@ class ContextItem:
         parts.append(self.content)
         return " ".join(parts)
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this context item to a JSON-friendly dict."""
+        return {
+            "id": self.id,
+            "source": self.source.value,
+            "role": self.role.value,
+            "title": self.title,
+            "content": self.content,
+            "uri_or_path": self.uri_or_path,
+            "importance": self.importance.value,
+            "pinned": self.pinned,
+            "metadata": self.metadata,
+            "created_at": self.created_at.isoformat(),
+        }
+
 
 @dataclass
 class WorkspaceContext:
@@ -158,6 +173,13 @@ class WorkspaceContext:
             lines.extend(f"- {item.to_prompt_line()}" for item in regular)
 
         return "\n".join(lines)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the workspace context to a JSON-friendly dict."""
+        return {
+            "session_id": self.session_id,
+            "items": [item.to_dict() for item in self.items],
+        }
 
     def _ranked_items(self) -> list[ContextItem]:
         priority = {

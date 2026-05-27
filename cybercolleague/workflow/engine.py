@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
 from .clarification import ClarificationQuestion
 from .clarification_policy import (
@@ -38,6 +39,26 @@ class WorkflowTurn:
         if self.plan.next_step is None:
             return ""
         return self.plan.next_step.title
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this workflow turn to a JSON-friendly dict."""
+        return {
+            "kind": self.kind.value,
+            "session_id": self.session_id,
+            "plan": self.plan.to_dict(),
+            "questions": [
+                {
+                    "id": question.id,
+                    "question": question.question,
+                    "reason": question.reason,
+                    "required": question.required,
+                    "answer_type": question.answer_type.value,
+                }
+                for question in self.questions
+            ],
+            "agent_context": self.agent_context,
+            "next_step_title": self.next_step_title,
+        }
 
 
 class WorkflowEngine:

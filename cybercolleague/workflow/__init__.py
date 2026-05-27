@@ -5,6 +5,7 @@ from .clarification_policy import get_required_session_questions, generate_sessi
 from .engine import WorkflowEngine, WorkflowTurn, WorkflowTurnKind
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
 from .session import WorkflowSession
+from .snapshot import WorkflowSnapshot, build_workflow_snapshot
 from .state import TaskStatus, WorkSession
 
 __all__ = [
@@ -16,9 +17,11 @@ __all__ = [
     "WorkSession",
     "WorkflowEngine",
     "WorkflowSession",
+    "WorkflowSnapshot",
     "WorkflowTurn",
     "WorkflowTurnKind",
     "build_initial_plan",
+    "build_workflow_snapshot",
     "generate_clarifying_questions",
     "get_required_session_questions",
     "generate_session_questions",

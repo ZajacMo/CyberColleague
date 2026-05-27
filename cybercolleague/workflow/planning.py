@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
 from .clarification import generate_clarifying_questions
 from .state import TaskStatus, WorkSession
@@ -35,6 +36,16 @@ class PlanStep:
         """Mark this plan step as completed."""
         self.done = True
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this plan step to a JSON-friendly dict."""
+        return {
+            "id": self.id,
+            "title": self.title,
+            "kind": self.kind.value,
+            "description": self.description,
+            "done": self.done,
+        }
+
 
 @dataclass
 class TaskPlan:
@@ -54,6 +65,14 @@ class TaskPlan:
     def add_step(self, step: PlanStep) -> None:
         """Append a step to the plan."""
         self.steps.append(step)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the task plan to a JSON-friendly dict."""
+        return {
+            "session_id": self.session_id,
+            "steps": [step.to_dict() for step in self.steps],
+            "next_step": self.next_step.to_dict() if self.next_step else None,
+        }
 
 
 def build_initial_plan(session: WorkSession) -> TaskPlan:

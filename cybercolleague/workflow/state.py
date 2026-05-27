@@ -84,5 +84,20 @@ class WorkSession:
             self.completed_steps.append(step)
         self._touch()
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this work session to a JSON-friendly dict."""
+        return {
+            "id": self.id,
+            "goal": self.goal,
+            "status": self.status.name,
+            "known_facts": self.known_facts,
+            "open_questions": self.open_questions,
+            "assumptions": self.assumptions,
+            "completed_steps": self.completed_steps,
+            "pending_steps": self.pending_steps,
+            "created_at": self.created_at.isoformat(),
+            "updated_at": self.updated_at.isoformat(),
+        }
+
     def _touch(self) -> None:
         self.updated_at = datetime.now(timezone.utc)
