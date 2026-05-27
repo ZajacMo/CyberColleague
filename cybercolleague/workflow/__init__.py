@@ -2,6 +2,7 @@
 
 from .clarification import ClarificationQuestion, generate_clarifying_questions
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
+from .session import WorkflowSession
 from .state import TaskStatus, WorkSession
 
 __all__ = [
@@ -11,6 +12,7 @@ __all__ = [
     "TaskStatus",
     "TaskPlan",
     "WorkSession",
+    "WorkflowSession",
     "build_initial_plan",
     "generate_clarifying_questions",
 ]
