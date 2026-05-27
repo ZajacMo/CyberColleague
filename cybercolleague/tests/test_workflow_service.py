@@ -1,0 +1,93 @@
+"""Tests for workflow service operations."""
+
+from cybercolleague.context import ContextImportance, ContextSource
+from cybercolleague.workflow import WorkflowService, WorkflowTurnKind
+
+
+class TestWorkflowService:
+    """Test high-level workflow service behavior."""
+
+    def test_start_workflow_persists_snapshot(self, tmp_path):
+        """Test starting a workflow advances and saves it."""
+        service = WorkflowService(base_dir=tmp_path)
+
+        result = service.start_workflow("Continue research")
+
+        assert result.session.work.goal == "Continue research"
+        assert result.saved_path.exists()
+        assert result.turn.kind == WorkflowTurnKind.NEEDS_CLARIFICATION
+        assert result.snapshot_data["work"]["id"] == result.session.work.id
+
+    def test_add_context_updates_persisted_workflow(self, tmp_path):
+        """Test adding user context reloads, updates, advances, and saves."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        updated = service.add_context(
+            started.session.work.id,
+            "The Obsidian project plan is critical.",
+            title="Project Plan",
+        )
+
+        assert updated.session.context.get_pinned_items()
+        assert "The Obsidian project plan is critical." in updated.snapshot_data["agent_context"]
+
+    def test_answer_question_moves_workflow_toward_ready(self, tmp_path):
+        """Test answering required questions changes the workflow turn."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        after_output = service.answer_question(
+            started.session.work.id,
+            "missing_expected_output",
+            "analysis and code",
+        )
+        after_boundary = service.answer_question(
+            started.session.work.id,
+            "missing_execution_boundary",
+            "ask before edits",
+        )
+
+        assert after_output.session.work.known_facts["expected_output"] == "analysis and code"
+        assert after_boundary.turn.kind == WorkflowTurnKind.READY_TO_ACT
+
+    def test_add_reference_persists_material(self, tmp_path):
+        """Test adding an external reference through the service."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        updated = service.add_reference(
+            started.session.work.id,
+            source=ContextSource.PDF,
+            title="paper.pdf",
+            uri_or_path="/tmp/paper.pdf",
+            content="The user opened this paper.",
+            importance=ContextImportance.HIGH,
+        )
+
+        references = updated.session.context.get_by_source(ContextSource.PDF)
+
+        assert len(references) == 1
+        assert references[0].title == "paper.pdf"
+
+    def test_list_workflows(self, tmp_path):
+        """Test service can list persisted workflows."""
+        service = WorkflowService(base_dir=tmp_path)
+        service.start_workflow("First")
+        service.start_workflow("Second")
+
+        workflows = service.list_workflows()
+        goals = {workflow["goal"] for workflow in workflows}
+
+        assert goals == {"First", "Second"}
+
+    def test_service_result_to_dict(self, tmp_path):
+        """Test service results can be serialized for external callers."""
+        service = WorkflowService(base_dir=tmp_path)
+
+        result = service.start_workflow("Continue research")
+        data = result.to_dict()
+
+        assert data["session_id"] == result.session.work.id
+        assert data["turn"]["kind"] == result.turn.kind.value
+        assert data["saved_path"]

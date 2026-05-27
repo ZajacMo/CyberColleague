@@ -1,0 +1,132 @@
+"""Application service layer for workflow sessions."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+
+from .engine import WorkflowEngine, WorkflowTurn
+from .persistence import (
+    list_workflow_snapshots,
+    load_workflow_session,
+    save_workflow_snapshot,
+)
+from .session import WorkflowSession
+from .snapshot import build_workflow_snapshot
+
+
+@dataclass
+class WorkflowServiceResult:
+    """Result returned by workflow service operations."""
+
+    session: WorkflowSession
+    turn: WorkflowTurn
+    snapshot_data: dict[str, Any]
+    saved_path: Path
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the result for CLI, API, or UI callers."""
+        return {
+            "session_id": self.session.work.id,
+            "turn": self.turn.to_dict(),
+            "snapshot": self.snapshot_data,
+            "saved_path": str(self.saved_path),
+        }
+
+
+class WorkflowService:
+    """High-level workflow operations for product entry points."""
+
+    def __init__(self, *, base_dir: Path | None = None):
+        self.base_dir = base_dir
+
+    def start_workflow(self, goal: str = "") -> WorkflowServiceResult:
+        """Create, advance, and persist a new workflow."""
+        session = WorkflowSession()
+        if goal:
+            session.add_user_goal(goal)
+        return self._advance_and_save(session)
+
+    def load_workflow(self, session_id: str) -> WorkflowSession:
+        """Load a persisted workflow session."""
+        return load_workflow_session(session_id, base_dir=self.base_dir)
+
+    def advance_workflow(self, session_id: str) -> WorkflowServiceResult:
+        """Load, advance, and persist an existing workflow."""
+        return self._advance_and_save(self.load_workflow(session_id))
+
+    def add_context(
+        self,
+        session_id: str,
+        content: str,
+        *,
+        title: str = "",
+        role: ContextRole = ContextRole.IMPORTANT_NOTE,
+        importance: ContextImportance = ContextImportance.HIGH,
+        pinned: bool = True,
+    ) -> WorkflowServiceResult:
+        """Add user-provided context to a workflow and persist it."""
+        session = self.load_workflow(session_id)
+        session.add_user_context(
+            content,
+            title=title,
+            role=role,
+            importance=importance,
+            pinned=pinned,
+        )
+        return self._advance_and_save(session)
+
+    def add_reference(
+        self,
+        session_id: str,
+        *,
+        source: ContextSource,
+        content: str,
+        title: str = "",
+        uri_or_path: str = "",
+        role: ContextRole = ContextRole.REFERENCE,
+        importance: ContextImportance = ContextImportance.MEDIUM,
+        pinned: bool = False,
+    ) -> WorkflowServiceResult:
+        """Add a document, note, dataset, webpage, or code reference."""
+        session = self.load_workflow(session_id)
+        session.add_reference(
+            source=source,
+            content=content,
+            title=title,
+            uri_or_path=uri_or_path,
+            role=role,
+            importance=importance,
+            pinned=pinned,
+        )
+        return self._advance_and_save(session)
+
+    def answer_question(
+        self,
+        session_id: str,
+        question_id: str,
+        answer: str,
+    ) -> WorkflowServiceResult:
+        """Apply a clarification answer and persist the workflow."""
+        session = self.load_workflow(session_id)
+        session.answer_question(question_id, answer)
+        return self._advance_and_save(session)
+
+    def list_workflows(self) -> list[dict[str, Any]]:
+        """List persisted workflows."""
+        return list_workflow_snapshots(base_dir=self.base_dir)
+
+    def _advance_and_save(self, session: WorkflowSession) -> WorkflowServiceResult:
+        engine = WorkflowEngine(session)
+        turn = engine.advance()
+        snapshot = build_workflow_snapshot(session, turn)
+        saved_path = save_workflow_snapshot(snapshot, base_dir=self.base_dir)
+        return WorkflowServiceResult(
+            session=session,
+            turn=turn,
+            snapshot_data=snapshot.to_dict(),
+            saved_path=saved_path,
+        )

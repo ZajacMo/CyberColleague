@@ -10,6 +10,7 @@ from .clarification_policy import (
 from .engine import WorkflowEngine, WorkflowTurn, WorkflowTurnKind
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
 from .session import WorkflowSession
+from .service import WorkflowService, WorkflowServiceResult
 from .snapshot import WorkflowSnapshot, build_workflow_snapshot, restore_workflow_session
 from .state import TaskStatus, WorkSession
 
@@ -21,6 +22,8 @@ __all__ = [
     "TaskPlan",
     "WorkSession",
     "WorkflowEngine",
+    "WorkflowService",
+    "WorkflowServiceResult",
     "WorkflowSession",
     "WorkflowSnapshot",
     "WorkflowTurn",
