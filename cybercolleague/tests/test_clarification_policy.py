@@ -1,7 +1,11 @@
 """Tests for session-level clarification policy."""
 
 from cybercolleague.context import ContextEventType, ContextImportance, ContextRole, ContextSource
-from cybercolleague.workflow import WorkflowSession, generate_session_questions
+from cybercolleague.workflow import (
+    WorkflowSession,
+    generate_session_questions,
+    get_required_session_questions,
+)
 
 
 class TestClarificationPolicy:
@@ -85,7 +89,7 @@ class TestClarificationPolicy:
         session.add_user_goal("Improve this project")
         session.add_user_context("The workflow module matters most.")
 
-        questions = generate_session_questions(session, record_events=False)
+        questions = get_required_session_questions(session)
         required_ids = {question.id for question in questions if question.required}
 
         assert "missing_expected_output" in required_ids

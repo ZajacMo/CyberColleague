@@ -15,8 +15,8 @@ from cybercolleague.context import (
     WorkspaceContext,
 )
 
-from .planning import TaskPlan, build_initial_plan
-from .state import WorkSession
+from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
+from .state import TaskStatus, WorkSession
 
 
 @dataclass
@@ -120,8 +120,109 @@ class WorkflowSession:
         )
         return item
 
+    def answer_question(self, question_id: str, answer: str) -> ContextItem | None:
+        """Apply a user's answer to a known clarification question."""
+        normalized = answer.strip()
+        if not normalized:
+            return None
+
+        self.events.record_user_answered(
+            normalized,
+            correlation_id=question_id,
+        )
+        for event in self.events.get_by_correlation(question_id):
+            if event.event_type == ContextEventType.ASSISTANT_ASKED:
+                self.work.resolve_question(event.summary)
+
+        if question_id == "missing_goal":
+            return self.add_user_goal(normalized)
+        if question_id == "missing_project_scope":
+            self.work.add_fact("project_scope", normalized)
+            return self.add_user_context(
+                normalized,
+                title="Project scope",
+                role=ContextRole.CONSTRAINT,
+                importance=ContextImportance.HIGH,
+                pinned=True,
+            )
+        if question_id == "missing_expected_output":
+            self.work.add_fact("expected_output", normalized)
+            return self.add_user_context(
+                normalized,
+                title="Expected output",
+                role=ContextRole.GOAL,
+                importance=ContextImportance.HIGH,
+                pinned=True,
+            )
+        if question_id == "missing_execution_boundary":
+            self.work.add_fact("execution_boundary", normalized)
+            return self.add_user_context(
+                normalized,
+                title="Execution boundary",
+                role=ContextRole.CONSTRAINT,
+                importance=ContextImportance.CRITICAL,
+                pinned=True,
+            )
+        if question_id == "missing_core_context":
+            return self.add_user_context(
+                normalized,
+                title="Core context",
+                role=ContextRole.IMPORTANT_NOTE,
+                importance=ContextImportance.HIGH,
+                pinned=True,
+            )
+        if question_id == "reference_role_unclear":
+            return self.add_user_context(
+                normalized,
+                title="Reference role",
+                role=ContextRole.IMPORTANT_NOTE,
+                importance=ContextImportance.HIGH,
+                pinned=True,
+            )
+
+        return self.add_user_context(
+            normalized,
+            title=f"Answer: {question_id}",
+            role=ContextRole.IMPORTANT_NOTE,
+            importance=ContextImportance.MEDIUM,
+            pinned=False,
+        )
+
     def build_initial_plan(self) -> TaskPlan:
         """Build a task plan from the current work state."""
+        from .clarification_policy import get_required_session_questions
+
+        required_questions = get_required_session_questions(self)
+        if required_questions:
+            plan = TaskPlan(session_id=self.work.id)
+            self.work.transition(TaskStatus.NEEDS_CLARIFICATION)
+            for question in required_questions:
+                self.work.add_question(question.question)
+                if not self.events.get_by_correlation(question.id):
+                    self.events.record_assistant_asked(
+                        question.question,
+                        correlation_id=question.id,
+                    )
+                plan.add_step(
+                    PlanStep(
+                        title=question.question,
+                        kind=StepKind.ASK_USER,
+                        description=question.reason,
+                    )
+                )
+            self.events.record(
+                ContextEventType.PLAN_BUILT,
+                f"Built clarification plan with {len(plan.steps)} required questions.",
+                actor=ContextEventActor.SYSTEM,
+                importance=ContextImportance.HIGH,
+                payload={
+                    "step_count": len(plan.steps),
+                    "step_kinds": [step.kind.value for step in plan.steps],
+                    "blocked_by": [question.id for question in required_questions],
+                },
+            )
+            return plan
+
         plan = build_initial_plan(self.work)
         self.events.record(
             ContextEventType.PLAN_BUILT,

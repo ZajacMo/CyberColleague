@@ -74,6 +74,8 @@ class TestWorkflowSession:
         session = WorkflowSession()
         session.add_user_goal("Add a context bridge")
         session.work.add_fact("project_scope", "workflow module")
+        session.work.add_fact("expected_output", "code")
+        session.work.add_fact("execution_boundary", "ask before edits")
 
         plan = session.build_initial_plan()
 
@@ -81,6 +83,52 @@ class TestWorkflowSession:
         assert plan.next_step is not None
         assert plan.next_step.kind == StepKind.OBSERVE
         assert session.events.events[-1].event_type == ContextEventType.PLAN_BUILT
+
+    def test_build_initial_plan_blocks_on_required_questions(self):
+        """Test planning asks required questions before tool execution."""
+        session = WorkflowSession()
+        session.add_user_goal("Add a context bridge")
+        session.work.add_fact("project_scope", "workflow module")
+
+        plan = session.build_initial_plan()
+
+        assert session.work.status == TaskStatus.NEEDS_CLARIFICATION
+        assert [step.kind for step in plan.steps] == [StepKind.ASK_USER, StepKind.ASK_USER]
+        assert "你希望我最终交付什么形式的结果？" in plan.steps[0].title
+        assert "我可以直接改代码和运行命令" in plan.steps[1].title
+        assert session.events.events[-1].payload["blocked_by"] == [
+            "missing_expected_output",
+            "missing_execution_boundary",
+        ]
+
+    def test_answer_question_updates_known_facts_and_context(self):
+        """Test user answers are applied to work state and context."""
+        session = WorkflowSession()
+        session.add_user_goal("Add a context bridge")
+        plan = session.build_initial_plan()
+
+        answered_question = plan.steps[0].title
+        item = session.answer_question("missing_expected_output", "代码和简短说明")
+
+        assert session.work.known_facts["expected_output"] == "代码和简短说明"
+        assert item.title == "Expected output"
+        assert item.pinned is True
+        assert answered_question not in session.work.open_questions
+        assert session.events.events[-1].event_type == ContextEventType.USER_MARKED_IMPORTANT
+
+    def test_answering_required_questions_allows_action_plan(self):
+        """Test planning proceeds after required answers are known."""
+        session = WorkflowSession()
+        session.add_user_goal("Add a context bridge")
+        session.answer_question("missing_project_scope", "workflow module")
+        session.answer_question("missing_expected_output", "code")
+        session.answer_question("missing_execution_boundary", "ask before edits")
+
+        plan = session.build_initial_plan()
+
+        assert session.work.status == TaskStatus.READY_TO_ACT
+        assert plan.next_step is not None
+        assert plan.next_step.kind == StepKind.OBSERVE
 
     def test_build_agent_context_includes_goal_context_and_questions(self):
         """Test agent context includes task state, workspace context, and questions."""

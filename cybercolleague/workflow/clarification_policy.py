@@ -27,6 +27,11 @@ def generate_session_questions(
     return questions
 
 
+def get_required_session_questions(session: WorkflowSession) -> list[ClarificationQuestion]:
+    """Return currently required questions, including ones already asked."""
+    return [question for question in _candidate_questions(session) if question.required]
+
+
 def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion]:
     questions = list(generate_clarifying_questions(session.work))
 
