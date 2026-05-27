@@ -1,0 +1,139 @@
+"""Tests for workspace context intake primitives."""
+
+from cybercolleague.context.intake import (
+    ContextImportance,
+    ContextItem,
+    ContextRole,
+    ContextSource,
+    WorkspaceContext,
+)
+
+
+class TestContextItem:
+    """Test individual context item behavior."""
+
+    def test_pin_marks_item_high_priority(self):
+        """Test pinned items are treated as high priority."""
+        item = ContextItem(
+            source=ContextSource.PDF,
+            role=ContextRole.REFERENCE,
+            title="paper.pdf",
+            content="Methods section is important.",
+        )
+
+        item.pin()
+
+        assert item.pinned is True
+        assert item.is_high_priority() is True
+
+    def test_high_importance_is_high_priority(self):
+        """Test high importance matters even without pinning."""
+        item = ContextItem(
+            source=ContextSource.OBSIDIAN,
+            role=ContextRole.CURRENT_STATE,
+            content="Project roadmap note.",
+            importance=ContextImportance.HIGH,
+        )
+
+        assert item.is_high_priority() is True
+
+    def test_prompt_line_includes_source_role_and_path(self):
+        """Test compact prompt formatting includes useful identifiers."""
+        item = ContextItem(
+            source=ContextSource.CODE,
+            role=ContextRole.PROBLEM,
+            title="training.py",
+            uri_or_path="src/training.py",
+            content="User says this file contains the failing training loop.",
+        )
+
+        line = item.to_prompt_line()
+
+        assert "code/problem" in line
+        assert "training.py" in line
+        assert "src/training.py" in line
+
+
+class TestWorkspaceContext:
+    """Test workspace context collection behavior."""
+
+    def test_add_user_note_defaults_to_pinned_important_note(self):
+        """Test user explanations are pinned by default."""
+        context = WorkspaceContext(session_id="abc123")
+
+        item = context.add_user_note(
+            "这个 Obsidian 页面是科研项目总纲。",
+            title="Project Plan",
+        )
+
+        assert item.source == ContextSource.USER_SPEECH
+        assert item.role == ContextRole.IMPORTANT_NOTE
+        assert item.pinned is True
+        assert context.get_pinned_items() == [item]
+
+    def test_filter_by_source_and_role(self):
+        """Test retrieving context by source and role."""
+        context = WorkspaceContext(session_id="abc123")
+        pdf_item = context.add_item(
+            ContextItem(
+                source=ContextSource.PDF,
+                role=ContextRole.REFERENCE,
+                title="paper.pdf",
+                content="The user highlighted the experiment setup.",
+            )
+        )
+        problem_item = context.add_item(
+            ContextItem(
+                source=ContextSource.CODE,
+                role=ContextRole.PROBLEM,
+                title="model.py",
+                content="The current model training is unstable.",
+            )
+        )
+
+        assert context.get_by_source(ContextSource.PDF) == [pdf_item]
+        assert context.get_by_role(ContextRole.PROBLEM) == [problem_item]
+
+    def test_pin_item_returns_true_when_found(self):
+        """Test pinning an item by id."""
+        context = WorkspaceContext(session_id="abc123")
+        item = context.add_item(
+            ContextItem(
+                source=ContextSource.DATASET,
+                role=ContextRole.REFERENCE,
+                content="The third column is the most important feature.",
+            )
+        )
+
+        pinned = context.pin_item(item.id)
+
+        assert pinned is True
+        assert item.pinned is True
+
+    def test_prompt_context_prioritizes_pinned_items(self):
+        """Test prompt context puts pinned guidance first."""
+        context = WorkspaceContext(session_id="abc123")
+        context.add_item(
+            ContextItem(
+                source=ContextSource.WEBPAGE,
+                role=ContextRole.BACKGROUND,
+                content="A search result about related work.",
+                importance=ContextImportance.LOW,
+            )
+        )
+        context.add_user_note(
+            "这个 PDF 的方法部分最重要。",
+            title="Important paper",
+        )
+
+        prompt = context.build_prompt_context()
+
+        assert "Pinned context:" in prompt
+        assert "Additional context:" in prompt
+        assert prompt.index("这个 PDF 的方法部分最重要。") < prompt.index("A search result")
+
+    def test_empty_prompt_context(self):
+        """Test empty context has a stable prompt representation."""
+        context = WorkspaceContext(session_id="abc123")
+
+        assert context.build_prompt_context() == "Workspace context: none"
