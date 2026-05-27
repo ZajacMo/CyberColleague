@@ -69,6 +69,12 @@ class TestWorkflowEngine:
         assert turn.plan.next_step is not None
         assert turn.plan.next_step.kind == StepKind.OBSERVE
 
+        second_turn = engine.advance()
+        second_optional_ids = {question.id for question in second_turn.questions}
+
+        assert second_turn.kind == WorkflowTurnKind.READY_TO_ACT
+        assert "missing_core_context" in second_optional_ids
+
     def test_reference_role_question_is_coordinated_by_engine(self):
         """Test engine surfaces reference-role clarification when useful."""
         session = WorkflowSession()

@@ -4,6 +4,8 @@ from cybercolleague.context import ContextEventType, ContextImportance, ContextR
 from cybercolleague.workflow import (
     WorkflowSession,
     generate_session_questions,
+    get_active_session_questions,
+    get_pending_session_questions,
     get_required_session_questions,
 )
 
@@ -109,7 +111,7 @@ class TestClarificationPolicy:
         assert {question.id for question in questions}.issubset(asked_ids)
 
     def test_does_not_repeat_previously_asked_questions(self):
-        """Test policy does not ask the same correlation id twice."""
+        """Test new-question generation does not repeat the same correlation id."""
         session = WorkflowSession()
         session.add_user_goal("Improve this project")
         session.add_user_context("The workflow module matters most.")
@@ -119,3 +121,41 @@ class TestClarificationPolicy:
 
         assert first
         assert second == []
+
+    def test_pending_optional_questions_remain_active_until_answered(self):
+        """Test optional questions do not disappear just because they were asked."""
+        session = WorkflowSession()
+        session.add_user_goal("Improve this project")
+        session.work.add_fact("expected_output", "analysis")
+        session.work.add_fact("execution_boundary", "ask before edits")
+
+        first = get_active_session_questions(session)
+        second = get_active_session_questions(session)
+        pending = get_pending_session_questions(session)
+
+        assert [question.id for question in first] == [
+            "missing_project_scope",
+            "missing_core_context",
+        ]
+        assert [question.id for question in second] == [
+            "missing_project_scope",
+            "missing_core_context",
+        ]
+        assert [question.id for question in pending] == [
+            "missing_project_scope",
+            "missing_core_context",
+        ]
+
+    def test_answered_questions_are_not_pending(self):
+        """Test answered questions leave the pending question set."""
+        session = WorkflowSession()
+        session.add_user_goal("Improve this project")
+        session.work.add_fact("expected_output", "analysis")
+        session.work.add_fact("execution_boundary", "ask before edits")
+
+        get_active_session_questions(session)
+        session.answer_question("missing_project_scope", "workflow module")
+
+        pending_ids = {question.id for question in get_pending_session_questions(session)}
+
+        assert "missing_project_scope" not in pending_ids

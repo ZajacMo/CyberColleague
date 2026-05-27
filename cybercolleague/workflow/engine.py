@@ -8,7 +8,7 @@ from typing import Any
 
 from .clarification import ClarificationQuestion
 from .clarification_policy import (
-    generate_session_questions,
+    get_active_session_questions,
     get_required_session_questions,
 )
 from .planning import TaskPlan
@@ -69,7 +69,7 @@ class WorkflowEngine:
 
     def advance(self) -> WorkflowTurn:
         """Advance the workflow by deciding whether to ask or act next."""
-        questions = generate_session_questions(self.session)
+        questions = get_active_session_questions(self.session)
         required_questions = get_required_session_questions(self.session)
         plan = self.session.build_initial_plan()
         agent_context = self.session.build_agent_context()

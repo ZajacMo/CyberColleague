@@ -16,7 +16,11 @@ def generate_session_questions(
     """Generate useful, non-duplicative questions for a full workflow session."""
     candidates = _candidate_questions(session)
     asked_ids = _asked_question_ids(session)
-    questions = [question for question in candidates if question.id not in asked_ids]
+    answered_ids = _answered_question_ids(session)
+    questions = [
+        question for question in candidates
+        if question.id not in asked_ids and question.id not in answered_ids
+    ]
 
     if record_events:
         for question in questions:
@@ -27,9 +31,38 @@ def generate_session_questions(
     return questions
 
 
+def get_active_session_questions(
+    session: WorkflowSession,
+    *,
+    record_events: bool = True,
+) -> list[ClarificationQuestion]:
+    """Return pending questions plus newly generated questions."""
+    pending = get_pending_session_questions(session)
+    new_questions = generate_session_questions(session, record_events=record_events)
+    seen = {question.id for question in pending}
+    combined = list(pending)
+    for question in new_questions:
+        if question.id not in seen:
+            combined.append(question)
+            seen.add(question.id)
+    return combined
+
+
 def get_required_session_questions(session: WorkflowSession) -> list[ClarificationQuestion]:
     """Return currently required questions, including ones already asked."""
     return [question for question in _candidate_questions(session) if question.required]
+
+
+def get_pending_session_questions(session: WorkflowSession) -> list[ClarificationQuestion]:
+    """Return asked-but-unanswered questions that are still relevant."""
+    candidates = {question.id: question for question in _candidate_questions(session)}
+    answered_ids = _answered_question_ids(session)
+    pending = []
+    for event in session.events.get_by_type(ContextEventType.ASSISTANT_ASKED):
+        question_id = event.correlation_id
+        if question_id in candidates and question_id not in answered_ids:
+            pending.append(candidates[question_id])
+    return _dedupe_questions(pending)
 
 
 def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion]:
@@ -91,6 +124,24 @@ def _asked_question_ids(session: WorkflowSession) -> set[str]:
         for event in session.events.get_by_type(ContextEventType.ASSISTANT_ASKED)
         if event.correlation_id
     }
+
+
+def _answered_question_ids(session: WorkflowSession) -> set[str]:
+    return {
+        event.correlation_id
+        for event in session.events.get_by_type(ContextEventType.USER_ANSWERED)
+        if event.correlation_id
+    }
+
+
+def _dedupe_questions(questions: list[ClarificationQuestion]) -> list[ClarificationQuestion]:
+    seen = set()
+    deduped = []
+    for question in questions:
+        if question.id not in seen:
+            deduped.append(question)
+            seen.add(question.id)
+    return deduped
 
 
 def _has_pinned_non_goal_context(session: WorkflowSession) -> bool:

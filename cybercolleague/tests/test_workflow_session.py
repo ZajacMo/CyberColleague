@@ -1,6 +1,7 @@
 """Tests for the high-level workflow session bridge."""
 
 from cybercolleague.context import (
+    ContextEventStatus,
     ContextEventLog,
     ContextEventType,
     ContextImportance,
@@ -115,6 +116,21 @@ class TestWorkflowSession:
         assert item.pinned is True
         assert answered_question not in session.work.open_questions
         assert session.events.events[-1].event_type == ContextEventType.USER_MARKED_IMPORTANT
+
+    def test_answer_question_marks_asked_event_applied(self):
+        """Test answering a question marks the related asked event applied."""
+        session = WorkflowSession()
+        session.add_user_goal("Add a context bridge")
+        session.build_initial_plan()
+
+        session.answer_question("missing_expected_output", "代码和简短说明")
+        asked_events = session.events.get_by_correlation("missing_expected_output")
+        assistant_event = next(
+            event for event in asked_events
+            if event.event_type == ContextEventType.ASSISTANT_ASKED
+        )
+
+        assert assistant_event.status == ContextEventStatus.APPLIED
 
     def test_answering_required_questions_allows_action_plan(self):
         """Test planning proceeds after required answers are known."""

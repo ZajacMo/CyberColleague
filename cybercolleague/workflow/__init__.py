@@ -1,7 +1,12 @@
 """Workflow primitives for ongoing desktop collaboration tasks."""
 
 from .clarification import ClarificationQuestion, generate_clarifying_questions
-from .clarification_policy import get_required_session_questions, generate_session_questions
+from .clarification_policy import (
+    generate_session_questions,
+    get_active_session_questions,
+    get_pending_session_questions,
+    get_required_session_questions,
+)
 from .engine import WorkflowEngine, WorkflowTurn, WorkflowTurnKind
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
 from .session import WorkflowSession
@@ -24,5 +29,7 @@ __all__ = [
     "build_workflow_snapshot",
     "generate_clarifying_questions",
     "get_required_session_questions",
+    "get_active_session_questions",
+    "get_pending_session_questions",
     "generate_session_questions",
 ]

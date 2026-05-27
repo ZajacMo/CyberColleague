@@ -132,6 +132,7 @@ class WorkflowSession:
         )
         for event in self.events.get_by_correlation(question_id):
             if event.event_type == ContextEventType.ASSISTANT_ASKED:
+                event.mark_applied()
                 self.work.resolve_question(event.summary)
 
         if question_id == "missing_goal":
