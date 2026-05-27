@@ -101,6 +101,22 @@ class ContextItem:
             "created_at": self.created_at.isoformat(),
         }
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ContextItem":
+        """Restore a context item from a serialized dict."""
+        return cls(
+            id=data["id"],
+            source=ContextSource(data["source"]),
+            role=ContextRole(data["role"]),
+            title=data.get("title", ""),
+            content=data.get("content", ""),
+            uri_or_path=data.get("uri_or_path", ""),
+            importance=ContextImportance(data.get("importance", ContextImportance.MEDIUM.value)),
+            pinned=data.get("pinned", False),
+            metadata=data.get("metadata", {}),
+            created_at=datetime.fromisoformat(data["created_at"]),
+        )
+
 
 @dataclass
 class WorkspaceContext:
@@ -180,6 +196,17 @@ class WorkspaceContext:
             "session_id": self.session_id,
             "items": [item.to_dict() for item in self.items],
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "WorkspaceContext":
+        """Restore workspace context from a serialized dict."""
+        return cls(
+            session_id=data["session_id"],
+            items=[
+                ContextItem.from_dict(item)
+                for item in data.get("items", [])
+            ],
+        )
 
     def _ranked_items(self) -> list[ContextItem]:
         priority = {

@@ -99,5 +99,21 @@ class WorkSession:
             "updated_at": self.updated_at.isoformat(),
         }
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "WorkSession":
+        """Restore a work session from a serialized dict."""
+        return cls(
+            id=data["id"],
+            goal=data.get("goal", ""),
+            status=TaskStatus[data.get("status", TaskStatus.NEW.name)],
+            known_facts=data.get("known_facts", {}),
+            open_questions=data.get("open_questions", []),
+            assumptions=data.get("assumptions", []),
+            completed_steps=data.get("completed_steps", []),
+            pending_steps=data.get("pending_steps", []),
+            created_at=datetime.fromisoformat(data["created_at"]),
+            updated_at=datetime.fromisoformat(data["updated_at"]),
+        )
+
     def _touch(self) -> None:
         self.updated_at = datetime.now(timezone.utc)

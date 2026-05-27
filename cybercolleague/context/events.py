@@ -102,6 +102,25 @@ class ContextEvent:
             "created_at": self.created_at.isoformat(),
         }
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ContextEvent":
+        """Restore a context event from a serialized dict."""
+        return cls(
+            id=data["id"],
+            event_type=ContextEventType(data["event_type"]),
+            summary=data.get("summary", ""),
+            actor=ContextEventActor(data.get("actor", ContextEventActor.USER.value)),
+            source=ContextSource(data.get("source", ContextSource.UNKNOWN.value)),
+            importance=ContextImportance(data.get("importance", ContextImportance.MEDIUM.value)),
+            status=ContextEventStatus(data.get("status", ContextEventStatus.RECORDED.value)),
+            payload=data.get("payload", {}),
+            context_item_ids=data.get("context_item_ids", []),
+            resource_uri=data.get("resource_uri", ""),
+            tags=data.get("tags", []),
+            correlation_id=data.get("correlation_id", ""),
+            created_at=datetime.fromisoformat(data["created_at"]),
+        )
+
 
 @dataclass
 class ContextEventLog:
@@ -256,3 +275,14 @@ class ContextEventLog:
             "session_id": self.session_id,
             "events": [event.to_dict() for event in self.events],
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ContextEventLog":
+        """Restore an event log from a serialized dict."""
+        return cls(
+            session_id=data["session_id"],
+            events=[
+                ContextEvent.from_dict(event)
+                for event in data.get("events", [])
+            ],
+        )

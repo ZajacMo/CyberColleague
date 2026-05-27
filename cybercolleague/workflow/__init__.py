@@ -10,7 +10,7 @@ from .clarification_policy import (
 from .engine import WorkflowEngine, WorkflowTurn, WorkflowTurnKind
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
 from .session import WorkflowSession
-from .snapshot import WorkflowSnapshot, build_workflow_snapshot
+from .snapshot import WorkflowSnapshot, build_workflow_snapshot, restore_workflow_session
 from .state import TaskStatus, WorkSession
 
 __all__ = [
@@ -32,4 +32,5 @@ __all__ = [
     "get_active_session_questions",
     "get_pending_session_questions",
     "generate_session_questions",
+    "restore_workflow_session",
 ]

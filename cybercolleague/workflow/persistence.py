@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .snapshot import WorkflowSnapshot
+from .session import WorkflowSession
+from .snapshot import WorkflowSnapshot, restore_workflow_session
 
 
 def get_workflow_store_dir(base_dir: Path | None = None) -> Path:
@@ -54,6 +55,17 @@ def load_workflow_snapshot_data(
     if not path.exists():
         raise FileNotFoundError(f"Workflow snapshot not found: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_workflow_session(
+    session_id: str,
+    *,
+    base_dir: Path | None = None,
+) -> WorkflowSession:
+    """Load a persisted workflow snapshot and restore its session."""
+    return restore_workflow_session(
+        load_workflow_snapshot_data(session_id, base_dir=base_dir)
+    )
 
 
 def list_workflow_snapshots(*, base_dir: Path | None = None) -> list[dict[str, Any]]:

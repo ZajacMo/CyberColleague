@@ -6,8 +6,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from cybercolleague.context import ContextEventLog, WorkspaceContext
+
 from .engine import WorkflowTurn
 from .session import WorkflowSession
+from .state import WorkSession
 
 
 @dataclass
@@ -40,3 +43,12 @@ def build_workflow_snapshot(
 ) -> WorkflowSnapshot:
     """Build a snapshot for the current workflow session."""
     return WorkflowSnapshot(session=session, turn=turn)
+
+
+def restore_workflow_session(data: dict[str, Any]) -> WorkflowSession:
+    """Restore a workflow session from snapshot data."""
+    return WorkflowSession(
+        work=WorkSession.from_dict(data["work"]),
+        context=WorkspaceContext.from_dict(data["context"]),
+        events=ContextEventLog.from_dict(data["events"]),
+    )

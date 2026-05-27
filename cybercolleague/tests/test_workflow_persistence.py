@@ -9,6 +9,7 @@ from cybercolleague.workflow.persistence import (
     delete_workflow_snapshot,
     get_snapshot_path,
     list_workflow_snapshots,
+    load_workflow_session,
     load_workflow_snapshot_data,
     save_workflow_snapshot,
 )
@@ -69,3 +70,19 @@ class TestWorkflowPersistence:
 
         assert path.name == "abcdef.json"
         assert path.parent.name == "workflows"
+
+    def test_load_workflow_session_restores_session(self, tmp_path):
+        """Test persisted snapshots can be restored into WorkflowSession."""
+        session = WorkflowSession()
+        session.add_user_goal("Restore me")
+        session.answer_question("missing_expected_output", "analysis")
+        session.answer_question("missing_execution_boundary", "ask before edits")
+        turn = WorkflowEngine(session).advance()
+        save_workflow_snapshot(build_workflow_snapshot(session, turn), base_dir=tmp_path)
+
+        restored = load_workflow_session(session.work.id, base_dir=tmp_path)
+        restored_turn = WorkflowEngine(restored).advance()
+
+        assert restored.work.goal == "Restore me"
+        assert restored.work.known_facts["execution_boundary"] == "ask before edits"
+        assert restored_turn.kind.value == "ready_to_act"
