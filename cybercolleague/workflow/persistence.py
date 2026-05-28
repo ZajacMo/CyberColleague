@@ -78,13 +78,21 @@ def list_workflow_snapshots(*, base_dir: Path | None = None) -> list[dict[str, A
         except json.JSONDecodeError:
             continue
         work = data.get("work", {})
+        context = data.get("context", {})
+        events = data.get("events", {})
+        turn = data.get("turn") or {}
         snapshots.append(
             {
                 "session_id": work.get("id", path.stem),
                 "goal": work.get("goal", ""),
                 "status": work.get("status", ""),
+                "turn": turn.get("kind", ""),
+                "next_step": turn.get("next_step_title", ""),
+                "context_count": len(context.get("items", [])),
+                "event_count": len(events.get("events", [])),
                 "path": str(path),
                 "created_at": data.get("created_at", ""),
+                "updated_at": work.get("updated_at", ""),
             }
         )
     return snapshots

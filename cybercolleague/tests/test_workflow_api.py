@@ -40,6 +40,10 @@ class TestWorkflowAPI:
         workflows = listed.json()["workflows"]
         assert len(workflows) == 1
         assert workflows[0]["goal"] == "Continue the research project"
+        assert workflows[0]["turn"] == "needs_clarification"
+        assert workflows[0]["next_step"]
+        assert workflows[0]["context_count"] >= 1
+        assert workflows[0]["event_count"] >= 1
 
     def test_delete_workflow(self, client):
         """Test deleting a workflow through the API."""

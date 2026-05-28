@@ -104,6 +104,20 @@ class TestWorkflowService:
 
         assert goals == {"First", "Second"}
 
+    def test_list_workflows_includes_summary_fields(self, tmp_path):
+        """Test workflow listings include fields useful for UI summaries."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("First")
+        service.add_context(started.session.work.id, "Important project note.")
+
+        workflow = service.list_workflows()[0]
+
+        assert workflow["turn"] == "needs_clarification"
+        assert workflow["next_step"]
+        assert workflow["context_count"] >= 2
+        assert workflow["event_count"] >= 1
+        assert workflow["updated_at"]
+
     def test_delete_workflow_removes_snapshot(self, tmp_path):
         """Test service can delete a persisted workflow."""
         service = WorkflowService(base_dir=tmp_path)
