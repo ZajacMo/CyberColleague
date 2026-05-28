@@ -227,6 +227,40 @@ class TestWorkflowService:
         assert len(activity["events"]) == 2
         assert "event_type" in activity["events"][-1]
 
+    def test_get_next_action_blocks_on_required_questions(self, tmp_path):
+        """Test next action explains when the workflow needs user input."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        next_action = service.get_next_action(started.session.work.id)
+
+        assert next_action["can_act"] is False
+        assert next_action["should_ask_user"] is True
+        assert next_action["blocking_questions"]
+        assert next_action["next_step"]["kind"] == "ask_user"
+
+    def test_get_next_action_allows_ready_workflows(self, tmp_path):
+        """Test next action shows when the assistant can act."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+        service.answer_question(
+            started.session.work.id,
+            "missing_expected_output",
+            "analysis and code",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_execution_boundary",
+            "ask before edits",
+        )
+
+        next_action = service.get_next_action(started.session.work.id)
+
+        assert next_action["can_act"] is True
+        assert next_action["should_ask_user"] is False
+        assert next_action["blocking_questions"] == []
+        assert next_action["next_step"]["kind"] == "observe"
+
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
         service = WorkflowService(base_dir=tmp_path)

@@ -130,6 +130,15 @@ async def get_workflow_activity(
     return _run_service_call(lambda: service.get_activity(session_id, limit=limit))
 
 
+@router.get("/{session_id}/next")
+async def get_workflow_next_action(
+    session_id: str,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Get the next assistant-facing workflow action."""
+    return _run_service_call(lambda: service.get_next_action(session_id))
+
+
 @router.get("/{session_id}")
 async def get_workflow_snapshot(
     session_id: str,

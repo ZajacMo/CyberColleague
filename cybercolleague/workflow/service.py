@@ -205,6 +205,37 @@ class WorkflowService:
             "events": selected,
         }
 
+    def get_next_action(self, session_id: str) -> dict[str, Any]:
+        """Return the next assistant-facing action view for a workflow."""
+        snapshot = self.get_snapshot(session_id)
+        work = snapshot.get("work", {})
+        turn = snapshot.get("turn") or {}
+        plan = turn.get("plan") or {}
+        questions = turn.get("questions") or []
+        blocking_questions = [
+            question for question in questions
+            if question.get("required")
+        ]
+        turn_kind = turn.get("kind", "")
+        next_step = plan.get("next_step")
+
+        return {
+            "session_id": session_id,
+            "goal": work.get("goal", ""),
+            "status": work.get("status", ""),
+            "turn": turn_kind,
+            "can_act": turn_kind == "ready_to_act" and not blocking_questions,
+            "should_ask_user": bool(blocking_questions) or turn_kind in {
+                "needs_goal",
+                "needs_clarification",
+            },
+            "next_step": next_step,
+            "next_step_title": turn.get("next_step_title", ""),
+            "blocking_questions": blocking_questions,
+            "active_questions": questions,
+            "agent_context": turn.get("agent_context") or snapshot.get("agent_context", ""),
+        }
+
     def delete_workflow(self, session_id: str) -> bool:
         """Delete a persisted workflow session."""
         return delete_workflow_snapshot(session_id, base_dir=self.base_dir)

@@ -125,6 +125,23 @@ class TestWorkflowAPI:
         assert data["event_count"] >= 2
         assert len(data["events"]) == 2
 
+    def test_get_workflow_next_action(self, client):
+        """Test fetching the next assistant-facing action."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        response = client.get(f"/api/workflows/{session_id}/next")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["session_id"] == session_id
+        assert data["can_act"] is False
+        assert data["should_ask_user"] is True
+        assert data["blocking_questions"]
+
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""
         created = client.post(
