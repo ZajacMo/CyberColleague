@@ -11,6 +11,7 @@ from .engine import WorkflowEngine, WorkflowTurn, WorkflowTurnKind
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
 from .session import WorkflowSession
 from .service import WorkflowService, WorkflowServiceResult
+from .smoke import run_workflow_smoke
 from .snapshot import WorkflowSnapshot, build_workflow_snapshot, restore_workflow_session
 from .state import TaskStatus, WorkSession
 from .status import build_workflow_status
@@ -38,4 +39,5 @@ __all__ = [
     "get_pending_session_questions",
     "generate_session_questions",
     "restore_workflow_session",
+    "run_workflow_smoke",
 ]
