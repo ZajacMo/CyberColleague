@@ -15,6 +15,7 @@ from cybercolleague.config import get_settings
 from cybercolleague.logging_config import configure_logging
 from cybercolleague.meeting.state import MeetingState, MeetingStatus
 from cybercolleague.persistence import load_active_meetings, save_meeting, delete_meeting
+from cybercolleague.workflow.api import router as workflow_router
 
 
 # Templates
@@ -80,6 +81,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(workflow_router)
 
 # Static files (if any)
 # app.mount("/static", StaticFiles(directory="static"), name="static")
