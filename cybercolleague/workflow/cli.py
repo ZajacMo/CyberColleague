@@ -135,6 +135,24 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     )
     checkpoint.add_argument("--completed-step", default="", help="Optional completed step label")
 
+    tool_request = workflow_subparsers.add_parser("tool-request", help="Record a tool request")
+    _add_common_options(tool_request)
+    tool_request.add_argument("--id", required=True, help="Workflow session id")
+    tool_request.add_argument("--tool", required=True, help="Tool name")
+    tool_request.add_argument("--summary", default="", help="Tool request summary")
+    tool_request.add_argument("--reason", default="", help="Reason for using this tool")
+    tool_request.add_argument("--input-preview", default="", help="Short preview of tool input")
+    tool_request.add_argument("--correlation-id", default="", help="Optional request/result id")
+
+    tool_result = workflow_subparsers.add_parser("tool-result", help="Record a tool result")
+    _add_common_options(tool_result)
+    tool_result.add_argument("--id", required=True, help="Workflow session id")
+    tool_result.add_argument("--tool", required=True, help="Tool name")
+    tool_result.add_argument("--summary", required=True, help="Tool result summary")
+    tool_result.add_argument("--output-preview", default="", help="Short preview of tool output")
+    tool_result.add_argument("--correlation-id", default="", help="Optional request/result id")
+    tool_result.add_argument("--failed", action="store_true", help="Mark the tool result as failed")
+
 
 def _add_common_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -243,6 +261,30 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 title=args.title,
                 importance=ContextImportance(args.importance),
                 completed_step=args.completed_step,
+            ),
+            args.json,
+        )
+    elif action == "tool-request":
+        _print_result(
+            service.record_tool_request(
+                args.id,
+                args.tool,
+                summary=args.summary,
+                reason=args.reason,
+                input_preview=args.input_preview,
+                correlation_id=args.correlation_id,
+            ),
+            args.json,
+        )
+    elif action == "tool-result":
+        _print_result(
+            service.record_tool_result(
+                args.id,
+                args.tool,
+                summary=args.summary,
+                success=not args.failed,
+                output_preview=args.output_preview,
+                correlation_id=args.correlation_id,
             ),
             args.json,
         )

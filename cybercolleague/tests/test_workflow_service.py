@@ -188,6 +188,62 @@ class TestWorkflowService:
         assert "current plan" in checkpoint_events[-1].summary
         assert updated.session.context.get_pinned_items()
 
+    def test_record_tool_request_and_result(self, tmp_path):
+        """Test service records tool requests and results."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        requested = service.record_tool_request(
+            started.session.work.id,
+            "shell_exec",
+            summary="Run tests",
+            reason="Verify workflow changes.",
+            input_preview="pytest",
+            correlation_id="tool-1",
+        )
+        succeeded = service.record_tool_result(
+            started.session.work.id,
+            "shell_exec",
+            summary="Tests passed",
+            success=True,
+            output_preview="33 passed",
+            correlation_id="tool-1",
+        )
+
+        request_events = [
+            event for event in requested.session.events.events
+            if event.event_type.value == "tool_requested"
+        ]
+        result_events = [
+            event for event in succeeded.session.events.events
+            if event.event_type.value == "tool_result_recorded"
+        ]
+
+        assert request_events[-1].payload["tool_name"] == "shell_exec"
+        assert request_events[-1].correlation_id == "tool-1"
+        assert result_events[-1].payload["success"] is True
+        assert result_events[-1].payload["output_preview"] == "33 passed"
+
+    def test_record_failed_tool_result_marks_error(self, tmp_path):
+        """Test failed tool results are marked as errors."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        updated = service.record_tool_result(
+            started.session.work.id,
+            "shell_exec",
+            summary="Tests failed",
+            success=False,
+            output_preview="1 failed",
+        )
+        result_events = [
+            event for event in updated.session.events.events
+            if event.event_type.value == "tool_result_recorded"
+        ]
+
+        assert result_events[-1].status.value == "error"
+        assert result_events[-1].payload["success"] is False
+
     def test_get_status_returns_compact_view(self, tmp_path):
         """Test service exposes a compact workflow status."""
         service = WorkflowService(base_dir=tmp_path)

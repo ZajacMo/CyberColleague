@@ -71,6 +71,32 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
                 ),
                 "open resource",
             )
+            tool_request = _expect_ok(
+                client.post(
+                    f"/api/workflows/{session_id}/tool-request",
+                    json={
+                        "tool_name": "screen_observe",
+                        "summary": "Observe current workspace",
+                        "reason": "Collect current local context before acting.",
+                        "input_preview": "desktop snapshot",
+                        "correlation_id": "smoke-tool-1",
+                    },
+                ),
+                "record tool request",
+            )
+            tool_result = _expect_ok(
+                client.post(
+                    f"/api/workflows/{session_id}/tool-result",
+                    json={
+                        "tool_name": "screen_observe",
+                        "summary": "Workspace observation recorded",
+                        "success": True,
+                        "output_preview": "project plan visible",
+                        "correlation_id": "smoke-tool-1",
+                    },
+                ),
+                "record tool result",
+            )
             answered_output = _expect_ok(
                 client.post(
                     f"/api/workflows/{session_id}/answer",
@@ -128,6 +154,8 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
             started["turn"]["kind"],
             with_context["turn"]["kind"],
             with_resource["turn"]["kind"],
+            tool_request["turn"]["kind"],
+            tool_result["turn"]["kind"],
             answered_output["turn"]["kind"],
             ready["turn"]["kind"],
             checkpoint["turn"]["kind"],

@@ -180,6 +180,48 @@ class WorkflowService:
         )
         return self._advance_and_save(session)
 
+    def record_tool_request(
+        self,
+        session_id: str,
+        tool_name: str,
+        *,
+        summary: str = "",
+        reason: str = "",
+        input_preview: str = "",
+        correlation_id: str = "",
+    ) -> WorkflowServiceResult:
+        """Record a requested tool action and persist the workflow."""
+        session = self.load_workflow(session_id)
+        session.record_tool_request(
+            tool_name,
+            summary=summary,
+            reason=reason,
+            input_preview=input_preview,
+            correlation_id=correlation_id,
+        )
+        return self._advance_and_save(session)
+
+    def record_tool_result(
+        self,
+        session_id: str,
+        tool_name: str,
+        *,
+        summary: str,
+        success: bool = True,
+        output_preview: str = "",
+        correlation_id: str = "",
+    ) -> WorkflowServiceResult:
+        """Record a tool result and persist the workflow."""
+        session = self.load_workflow(session_id)
+        session.record_tool_result(
+            tool_name,
+            summary=summary,
+            success=success,
+            output_preview=output_preview,
+            correlation_id=correlation_id,
+        )
+        return self._advance_and_save(session)
+
     def list_workflows(self) -> list[dict[str, Any]]:
         """List persisted workflows."""
         return list_workflow_snapshots(base_dir=self.base_dir)

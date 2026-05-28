@@ -242,6 +242,45 @@ class TestWorkflowAPI:
         assert checkpoint.status_code == 200
         assert checkpoint.json()["snapshot"]["events"]["events"]
 
+    def test_tool_request_and_result_endpoints(self, client):
+        """Test recording tool execution trace through the API."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        requested = client.post(
+            f"/api/workflows/{session_id}/tool-request",
+            json={
+                "tool_name": "shell_exec",
+                "summary": "Run workflow tests",
+                "reason": "Verify the workflow change.",
+                "input_preview": "pytest",
+                "correlation_id": "tool-1",
+            },
+        )
+        result = client.post(
+            f"/api/workflows/{session_id}/tool-result",
+            json={
+                "tool_name": "shell_exec",
+                "summary": "Tests passed",
+                "success": True,
+                "output_preview": "33 passed",
+                "correlation_id": "tool-1",
+            },
+        )
+        activity = client.get(f"/api/workflows/{session_id}/activity?limit=10")
+
+        assert requested.status_code == 200
+        assert result.status_code == 200
+        event_types = [
+            event["event_type"]
+            for event in activity.json()["events"]
+        ]
+        assert "tool_requested" in event_types
+        assert "tool_result_recorded" in event_types
+
     def test_context_pin_endpoint(self, client):
         """Test pinning and unpinning workflow context."""
         created = client.post(

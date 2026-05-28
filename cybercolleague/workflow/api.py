@@ -64,6 +64,22 @@ class CheckpointRequest(BaseModel):
     completed_step: str = ""
 
 
+class ToolRequestRecord(BaseModel):
+    tool_name: str
+    summary: str = ""
+    reason: str = ""
+    input_preview: str = ""
+    correlation_id: str = ""
+
+
+class ToolResultRecord(BaseModel):
+    tool_name: str
+    summary: str
+    success: bool = True
+    output_preview: str = ""
+    correlation_id: str = ""
+
+
 def get_workflow_service() -> WorkflowService:
     """Return the workflow service used by API endpoints."""
     return WorkflowService()
@@ -308,5 +324,43 @@ async def record_checkpoint(
             title=request.title,
             importance=_parse_enum(ContextImportance, request.importance, "importance"),
             completed_step=request.completed_step,
+        ).to_dict()
+    )
+
+
+@router.post("/{session_id}/tool-request")
+async def record_tool_request(
+    session_id: str,
+    request: ToolRequestRecord,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Record that a tool action was requested."""
+    return _run_service_call(
+        lambda: service.record_tool_request(
+            session_id,
+            request.tool_name,
+            summary=request.summary,
+            reason=request.reason,
+            input_preview=request.input_preview,
+            correlation_id=request.correlation_id,
+        ).to_dict()
+    )
+
+
+@router.post("/{session_id}/tool-result")
+async def record_tool_result(
+    session_id: str,
+    request: ToolResultRecord,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Record the result of a tool action."""
+    return _run_service_call(
+        lambda: service.record_tool_result(
+            session_id,
+            request.tool_name,
+            summary=request.summary,
+            success=request.success,
+            output_preview=request.output_preview,
+            correlation_id=request.correlation_id,
         ).to_dict()
     )

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from cybercolleague.context import (
     ContextEventActor,
     ContextEventLog,
+    ContextEventStatus,
     ContextEventType,
     ContextImportance,
     ContextItem,
@@ -179,6 +180,56 @@ class WorkflowSession:
             payload={"title": title, "completed_step": completed_step},
         )
         return item
+
+    def record_tool_request(
+        self,
+        tool_name: str,
+        *,
+        summary: str = "",
+        reason: str = "",
+        input_preview: str = "",
+        correlation_id: str = "",
+    ):
+        """Record that a tool action was requested or planned."""
+        label = summary or f"Requested tool: {tool_name}"
+        return self.events.record(
+            ContextEventType.TOOL_REQUESTED,
+            label,
+            actor=ContextEventActor.ASSISTANT,
+            source=ContextSource.UNKNOWN,
+            importance=ContextImportance.MEDIUM,
+            payload={
+                "tool_name": tool_name,
+                "reason": reason,
+                "input_preview": input_preview,
+            },
+            correlation_id=correlation_id or tool_name,
+        )
+
+    def record_tool_result(
+        self,
+        tool_name: str,
+        *,
+        summary: str,
+        success: bool = True,
+        output_preview: str = "",
+        correlation_id: str = "",
+    ):
+        """Record the result of a tool action."""
+        return self.events.record(
+            ContextEventType.TOOL_RESULT_RECORDED,
+            summary,
+            actor=ContextEventActor.TOOL,
+            source=ContextSource.UNKNOWN,
+            importance=ContextImportance.MEDIUM if success else ContextImportance.HIGH,
+            status=ContextEventStatus.RECORDED if success else ContextEventStatus.ERROR,
+            payload={
+                "tool_name": tool_name,
+                "success": success,
+                "output_preview": output_preview,
+            },
+            correlation_id=correlation_id or tool_name,
+        )
 
     def answer_question(self, question_id: str, answer: str) -> ContextItem | None:
         """Apply a user's answer to a known clarification question."""
