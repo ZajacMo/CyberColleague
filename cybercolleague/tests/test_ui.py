@@ -36,7 +36,10 @@ class TestWebUI:
 
     def test_list_meetings(self, client):
         """Test listing meetings."""
-        client.post("/api/meetings")
+        client.post(
+            "/api/meetings",
+            json={"url": "https://zoom.us/test", "platform": "zoom"},
+        )
         resp = client.get("/api/meetings")
         assert resp.status_code == 200
         data = resp.json()

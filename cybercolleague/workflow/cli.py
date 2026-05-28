@@ -38,8 +38,16 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     context.add_argument("--id", required=True, help="Workflow session id")
     context.add_argument("--text", required=True, help="Context text")
     context.add_argument("--title", default="", help="Context title")
-    context.add_argument("--role", default=ContextRole.IMPORTANT_NOTE.value)
-    context.add_argument("--importance", default=ContextImportance.HIGH.value)
+    context.add_argument(
+        "--role",
+        default=ContextRole.IMPORTANT_NOTE.value,
+        choices=[role.value for role in ContextRole],
+    )
+    context.add_argument(
+        "--importance",
+        default=ContextImportance.HIGH.value,
+        choices=[importance.value for importance in ContextImportance],
+    )
     context.add_argument("--unpinned", action="store_true", help="Do not pin this context")
 
     answer = workflow_subparsers.add_parser("answer", help="Answer a workflow question")
@@ -55,8 +63,16 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     reference.add_argument("--text", required=True, help="Reference summary")
     reference.add_argument("--title", default="", help="Reference title")
     reference.add_argument("--path", default="", help="Reference URI or local path")
-    reference.add_argument("--role", default=ContextRole.REFERENCE.value)
-    reference.add_argument("--importance", default=ContextImportance.MEDIUM.value)
+    reference.add_argument(
+        "--role",
+        default=ContextRole.REFERENCE.value,
+        choices=[role.value for role in ContextRole],
+    )
+    reference.add_argument(
+        "--importance",
+        default=ContextImportance.MEDIUM.value,
+        choices=[importance.value for importance in ContextImportance],
+    )
     reference.add_argument("--pinned", action="store_true", help="Pin this reference")
 
     opened = workflow_subparsers.add_parser("open", help="Record an opened resource")
@@ -66,7 +82,11 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     opened.add_argument("--title", default="", help="Resource title")
     opened.add_argument("--path", default="", help="Resource URI or local path")
     opened.add_argument("--text", default="", help="What the user said about this resource")
-    opened.add_argument("--importance", default=ContextImportance.MEDIUM.value)
+    opened.add_argument(
+        "--importance",
+        default=ContextImportance.MEDIUM.value,
+        choices=[importance.value for importance in ContextImportance],
+    )
     opened.add_argument("--pinned", action="store_true", help="Pin this resource")
 
     checkpoint = workflow_subparsers.add_parser("checkpoint", help="Record workflow progress")
@@ -74,7 +94,11 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     checkpoint.add_argument("--id", required=True, help="Workflow session id")
     checkpoint.add_argument("--text", required=True, help="Checkpoint summary")
     checkpoint.add_argument("--title", default="Workflow checkpoint", help="Checkpoint title")
-    checkpoint.add_argument("--importance", default=ContextImportance.HIGH.value)
+    checkpoint.add_argument(
+        "--importance",
+        default=ContextImportance.HIGH.value,
+        choices=[importance.value for importance in ContextImportance],
+    )
     checkpoint.add_argument("--completed-step", default="", help="Optional completed step label")
 
 
