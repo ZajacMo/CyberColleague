@@ -25,6 +25,10 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     list_parser = workflow_subparsers.add_parser("list", help="List workflows")
     _add_common_options(list_parser)
 
+    delete = workflow_subparsers.add_parser("delete", help="Delete a workflow")
+    _add_common_options(delete)
+    delete.add_argument("--id", required=True, help="Workflow session id")
+
     advance = workflow_subparsers.add_parser("advance", help="Advance a workflow")
     _add_common_options(advance)
     advance.add_argument("--id", required=True, help="Workflow session id")
@@ -125,6 +129,9 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
         _print_result(service.start_workflow(goal=args.goal), args.json)
     elif action == "list":
         _print_json({"workflows": service.list_workflows()})
+    elif action == "delete":
+        deleted = service.delete_workflow(args.id)
+        _print_json({"session_id": args.id, "deleted": deleted})
     elif action == "advance":
         _print_result(service.advance_workflow(args.id), args.json)
     elif action == "status":

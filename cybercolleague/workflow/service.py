@@ -10,6 +10,7 @@ from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 
 from .engine import WorkflowEngine, WorkflowTurn
 from .persistence import (
+    delete_workflow_snapshot,
     list_workflow_snapshots,
     load_workflow_session,
     save_workflow_snapshot,
@@ -165,6 +166,10 @@ class WorkflowService:
     def get_status(self, session_id: str) -> dict[str, Any]:
         """Return a compact status view for a persisted workflow."""
         return build_workflow_status(self.load_workflow(session_id))
+
+    def delete_workflow(self, session_id: str) -> bool:
+        """Delete a persisted workflow session."""
+        return delete_workflow_snapshot(session_id, base_dir=self.base_dir)
 
     def _advance_and_save(self, session: WorkflowSession) -> WorkflowServiceResult:
         engine = WorkflowEngine(session)

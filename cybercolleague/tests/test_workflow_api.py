@@ -41,6 +41,30 @@ class TestWorkflowAPI:
         assert len(workflows) == 1
         assert workflows[0]["goal"] == "Continue the research project"
 
+    def test_delete_workflow(self, client):
+        """Test deleting a workflow through the API."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Temporary workflow"},
+        )
+        session_id = created.json()["session_id"]
+
+        deleted = client.delete(f"/api/workflows/{session_id}")
+        status = client.get(f"/api/workflows/{session_id}/status")
+        listed = client.get("/api/workflows")
+
+        assert deleted.status_code == 200
+        assert deleted.json() == {"session_id": session_id, "deleted": True}
+        assert status.status_code == 404
+        assert listed.json()["workflows"] == []
+
+    def test_delete_missing_workflow_returns_404(self, client):
+        """Test deleting an unknown workflow returns not found."""
+        response = client.delete("/api/workflows/missing-session")
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Workflow session not found"
+
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""
         created = client.post(

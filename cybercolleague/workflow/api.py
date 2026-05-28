@@ -110,6 +110,21 @@ async def get_workflow_status(
     return _run_service_call(lambda: service.get_status(session_id))
 
 
+@router.delete("/{session_id}")
+async def delete_workflow(
+    session_id: str,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Delete a persisted workflow session."""
+    def action():
+        deleted = service.delete_workflow(session_id)
+        if not deleted:
+            raise FileNotFoundError(session_id)
+        return {"session_id": session_id, "deleted": True}
+
+    return _run_service_call(action)
+
+
 @router.post("/{session_id}/advance")
 async def advance_workflow(
     session_id: str,

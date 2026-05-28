@@ -104,6 +104,18 @@ class TestWorkflowService:
 
         assert goals == {"First", "Second"}
 
+    def test_delete_workflow_removes_snapshot(self, tmp_path):
+        """Test service can delete a persisted workflow."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Disposable workflow")
+
+        deleted = service.delete_workflow(started.session.work.id)
+        missing = service.delete_workflow(started.session.work.id)
+
+        assert deleted is True
+        assert missing is False
+        assert service.list_workflows() == []
+
     def test_record_checkpoint_persists_progress(self, tmp_path):
         """Test service records a workflow checkpoint."""
         service = WorkflowService(base_dir=tmp_path)
