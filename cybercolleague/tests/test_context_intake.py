@@ -110,6 +110,20 @@ class TestWorkspaceContext:
         assert pinned is True
         assert item.pinned is True
 
+    def test_set_item_pinned_toggles_pin_state(self):
+        """Test toggling an item's pinned state by id."""
+        context = WorkspaceContext(session_id="abc123")
+        item = context.add_user_note("Important note", pinned=True)
+
+        unpinned = context.set_item_pinned(item.id, False)
+        pinned = context.set_item_pinned(item.id, True)
+        missing = context.set_item_pinned("missing", True)
+
+        assert unpinned is True
+        assert pinned is True
+        assert missing is False
+        assert item.pinned is True
+
     def test_prompt_context_prioritizes_pinned_items(self):
         """Test prompt context puts pinned guidance first."""
         context = WorkspaceContext(session_id="abc123")

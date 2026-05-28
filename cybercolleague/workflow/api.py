@@ -39,6 +39,10 @@ class AddReferenceRequest(BaseModel):
     pinned: bool = False
 
 
+class SetContextPinRequest(BaseModel):
+    pinned: bool
+
+
 class OpenResourceRequest(BaseModel):
     source: str
     title: str = ""
@@ -84,6 +88,8 @@ def _run_service_call(action):
             status_code=404,
             detail="Workflow session not found",
         ) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -194,6 +200,23 @@ async def add_reference(
             uri_or_path=request.path,
             role=_parse_enum(ContextRole, request.role, "role"),
             importance=_parse_enum(ContextImportance, request.importance, "importance"),
+            pinned=request.pinned,
+        ).to_dict()
+    )
+
+
+@router.patch("/{session_id}/context/{item_id}/pin")
+async def set_context_pin(
+    session_id: str,
+    item_id: str,
+    request: SetContextPinRequest,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Pin or unpin a workflow context item."""
+    return _run_service_call(
+        lambda: service.set_context_pin(
+            session_id,
+            item_id,
             pinned=request.pinned,
         ).to_dict()
     )

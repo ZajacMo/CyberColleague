@@ -85,6 +85,31 @@ class TestWorkflowService:
         assert len(references) == 1
         assert references[0].title == "paper.pdf"
 
+    def test_set_context_pin_persists_pin_state(self, tmp_path):
+        """Test service can pin and unpin context items."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+        updated = service.add_context(
+            started.session.work.id,
+            "A note that starts unpinned.",
+            pinned=False,
+        )
+        item_id = updated.session.context.items[-1].id
+
+        pinned = service.set_context_pin(
+            started.session.work.id,
+            item_id,
+            pinned=True,
+        )
+        unpinned = service.set_context_pin(
+            started.session.work.id,
+            item_id,
+            pinned=False,
+        )
+
+        assert pinned.session.context.items[-1].pinned is True
+        assert unpinned.session.context.items[-1].pinned is False
+
     def test_open_resource_records_resource_event(self, tmp_path):
         """Test recording a user-opened resource."""
         service = WorkflowService(base_dir=tmp_path)

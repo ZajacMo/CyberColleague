@@ -152,9 +152,13 @@ class WorkspaceContext:
 
     def pin_item(self, item_id: str) -> bool:
         """Pin an item by id. Returns True when an item was found."""
+        return self.set_item_pinned(item_id, True)
+
+    def set_item_pinned(self, item_id: str, pinned: bool) -> bool:
+        """Set whether an item should be included as pinned context."""
         for item in self.items:
             if item.id == item_id:
-                item.pin()
+                item.pinned = pinned
                 return True
         return False
 

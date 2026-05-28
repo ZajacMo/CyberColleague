@@ -63,6 +63,12 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     )
     context.add_argument("--unpinned", action="store_true", help="Do not pin this context")
 
+    context_pin = workflow_subparsers.add_parser("context-pin", help="Pin or unpin context")
+    _add_common_options(context_pin)
+    context_pin.add_argument("--id", required=True, help="Workflow session id")
+    context_pin.add_argument("--item", required=True, help="Context item id")
+    context_pin.add_argument("--unpinned", action="store_true", help="Unpin instead of pin")
+
     answer = workflow_subparsers.add_parser("answer", help="Answer a workflow question")
     _add_common_options(answer)
     answer.add_argument("--id", required=True, help="Workflow session id")
@@ -157,6 +163,15 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 title=args.title,
                 role=ContextRole(args.role),
                 importance=ContextImportance(args.importance),
+                pinned=not args.unpinned,
+            ),
+            args.json,
+        )
+    elif action == "context-pin":
+        _print_result(
+            service.set_context_pin(
+                args.id,
+                args.item,
                 pinned=not args.unpinned,
             ),
             args.json,

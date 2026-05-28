@@ -184,6 +184,33 @@ class TestWorkflowAPI:
         assert checkpoint.status_code == 200
         assert checkpoint.json()["snapshot"]["events"]["events"]
 
+    def test_context_pin_endpoint(self, client):
+        """Test pinning and unpinning workflow context."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+        context = client.post(
+            f"/api/workflows/{session_id}/context",
+            json={"text": "Temporary context", "pinned": False},
+        )
+        item_id = context.json()["snapshot"]["context"]["items"][-1]["id"]
+
+        pinned = client.patch(
+            f"/api/workflows/{session_id}/context/{item_id}/pin",
+            json={"pinned": True},
+        )
+        unpinned = client.patch(
+            f"/api/workflows/{session_id}/context/{item_id}/pin",
+            json={"pinned": False},
+        )
+
+        assert pinned.status_code == 200
+        assert pinned.json()["snapshot"]["context"]["items"][-1]["pinned"] is True
+        assert unpinned.status_code == 200
+        assert unpinned.json()["snapshot"]["context"]["items"][-1]["pinned"] is False
+
     def test_invalid_enum_returns_422(self, client):
         """Test invalid enum values return a client error."""
         created = client.post(

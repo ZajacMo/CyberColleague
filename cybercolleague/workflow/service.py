@@ -113,6 +113,19 @@ class WorkflowService:
         )
         return self._advance_and_save(session)
 
+    def set_context_pin(
+        self,
+        session_id: str,
+        item_id: str,
+        *,
+        pinned: bool,
+    ) -> WorkflowServiceResult:
+        """Pin or unpin a workflow context item."""
+        session = self.load_workflow(session_id)
+        if not session.context.set_item_pinned(item_id, pinned):
+            raise LookupError(f"Context item not found: {item_id}")
+        return self._advance_and_save(session)
+
     def open_resource(
         self,
         session_id: str,
