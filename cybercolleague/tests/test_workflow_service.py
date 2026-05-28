@@ -104,6 +104,20 @@ class TestWorkflowService:
 
         assert goals == {"First", "Second"}
 
+    def test_get_status_returns_compact_view(self, tmp_path):
+        """Test service exposes a compact workflow status."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+        service.add_context(started.session.work.id, "Project plan matters.")
+
+        status = service.get_status(started.session.work.id)
+
+        assert status["session_id"] == started.session.work.id
+        assert status["goal"] == "Continue research"
+        assert status["context_count"] >= 2
+        assert status["active_questions"]
+        assert status["event_count"] >= 1
+
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
         service = WorkflowService(base_dir=tmp_path)

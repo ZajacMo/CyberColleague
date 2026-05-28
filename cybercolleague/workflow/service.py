@@ -16,6 +16,7 @@ from .persistence import (
 )
 from .session import WorkflowSession
 from .snapshot import build_workflow_snapshot
+from .status import build_workflow_status
 
 
 @dataclass
@@ -141,6 +142,10 @@ class WorkflowService:
     def list_workflows(self) -> list[dict[str, Any]]:
         """List persisted workflows."""
         return list_workflow_snapshots(base_dir=self.base_dir)
+
+    def get_status(self, session_id: str) -> dict[str, Any]:
+        """Return a compact status view for a persisted workflow."""
+        return build_workflow_status(self.load_workflow(session_id))
 
     def _advance_and_save(self, session: WorkflowSession) -> WorkflowServiceResult:
         engine = WorkflowEngine(session)

@@ -13,6 +13,7 @@ from .session import WorkflowSession
 from .service import WorkflowService, WorkflowServiceResult
 from .snapshot import WorkflowSnapshot, build_workflow_snapshot, restore_workflow_session
 from .state import TaskStatus, WorkSession
+from .status import build_workflow_status
 
 __all__ = [
     "ClarificationQuestion",
@@ -30,6 +31,7 @@ __all__ = [
     "WorkflowTurnKind",
     "build_initial_plan",
     "build_workflow_snapshot",
+    "build_workflow_status",
     "generate_clarifying_questions",
     "get_required_session_questions",
     "get_active_session_questions",
