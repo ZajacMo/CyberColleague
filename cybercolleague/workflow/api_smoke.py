@@ -1,0 +1,127 @@
+"""End-to-end smoke flow for workflow API endpoints."""
+
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from .service import WorkflowService
+
+
+def _expect_ok(response, label: str) -> dict[str, Any]:
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"{label} failed with {response.status_code}: {response.text}"
+        )
+    return response.json()
+
+
+def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
+    """Run a small workflow lifecycle through the HTTP API."""
+    try:
+        from fastapi.testclient import TestClient
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "Workflow API smoke requires FastAPI test dependencies. "
+            "Install the project web dependencies before running this script."
+        ) from exc
+
+    from cybercolleague.ui.main import app
+
+    from .api import get_workflow_service
+
+    root = base_dir or Path(tempfile.mkdtemp(prefix="cybercolleague-workflow-api-"))
+    previous_override = app.dependency_overrides.get(get_workflow_service)
+    app.dependency_overrides[get_workflow_service] = (
+        lambda: WorkflowService(base_dir=root)
+    )
+
+    try:
+        with TestClient(app) as client:
+            started = _expect_ok(
+                client.post(
+                    "/api/workflows",
+                    json={"goal": "Continue the research project"},
+                ),
+                "start workflow",
+            )
+            session_id = started["session_id"]
+
+            with_context = _expect_ok(
+                client.post(
+                    f"/api/workflows/{session_id}/context",
+                    json={
+                        "text": "The Obsidian project plan is the source of truth.",
+                        "title": "Project Plan",
+                    },
+                ),
+                "add context",
+            )
+            with_resource = _expect_ok(
+                client.post(
+                    f"/api/workflows/{session_id}/open",
+                    json={
+                        "source": "obsidian",
+                        "title": "Project Plan",
+                        "path": "obsidian://project-plan",
+                        "text": "User opened the project outline.",
+                        "pinned": True,
+                    },
+                ),
+                "open resource",
+            )
+            answered_output = _expect_ok(
+                client.post(
+                    f"/api/workflows/{session_id}/answer",
+                    json={
+                        "question_id": "missing_expected_output",
+                        "answer": "analysis and code changes",
+                    },
+                ),
+                "answer expected output",
+            )
+            ready = _expect_ok(
+                client.post(
+                    f"/api/workflows/{session_id}/answer",
+                    json={
+                        "question_id": "missing_execution_boundary",
+                        "answer": "ask before edits",
+                    },
+                ),
+                "answer execution boundary",
+            )
+            checkpoint = _expect_ok(
+                client.post(
+                    f"/api/workflows/{session_id}/checkpoint",
+                    json={"text": "Workflow API smoke reached ready_to_act."},
+                ),
+                "record checkpoint",
+            )
+            status = _expect_ok(
+                client.get(f"/api/workflows/{session_id}/status"),
+                "get status",
+            )
+            listed = _expect_ok(client.get("/api/workflows"), "list workflows")
+    finally:
+        if previous_override is None:
+            app.dependency_overrides.pop(get_workflow_service, None)
+        else:
+            app.dependency_overrides[get_workflow_service] = previous_override
+
+    return {
+        "base_dir": str(root),
+        "session_id": session_id,
+        "turns": [
+            started["turn"]["kind"],
+            with_context["turn"]["kind"],
+            with_resource["turn"]["kind"],
+            answered_output["turn"]["kind"],
+            ready["turn"]["kind"],
+            checkpoint["turn"]["kind"],
+        ],
+        "final_turn": checkpoint["turn"]["kind"],
+        "next_step": checkpoint["turn"]["next_step_title"],
+        "workflow_count": len(listed["workflows"]),
+        "status": status,
+    }
