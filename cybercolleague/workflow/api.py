@@ -17,6 +17,10 @@ class StartWorkflowRequest(BaseModel):
     goal: str = ""
 
 
+class UpdateGoalRequest(BaseModel):
+    goal: str
+
+
 class AddContextRequest(BaseModel):
     text: str
     title: str = ""
@@ -141,6 +145,18 @@ async def advance_workflow(
 ):
     """Advance a workflow."""
     return _run_service_call(lambda: service.advance_workflow(session_id).to_dict())
+
+
+@router.patch("/{session_id}/goal")
+async def update_goal(
+    session_id: str,
+    request: UpdateGoalRequest,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Update a workflow goal."""
+    return _run_service_call(
+        lambda: service.update_goal(session_id, request.goal).to_dict()
+    )
 
 
 @router.post("/{session_id}/context")

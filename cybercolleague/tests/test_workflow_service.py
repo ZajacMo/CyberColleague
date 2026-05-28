@@ -32,6 +32,21 @@ class TestWorkflowService:
         assert updated.session.context.get_pinned_items()
         assert "The Obsidian project plan is critical." in updated.snapshot_data["agent_context"]
 
+    def test_update_goal_persists_new_goal(self, tmp_path):
+        """Test updating a workflow goal records and persists the new goal."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        updated = service.update_goal(
+            started.session.work.id,
+            "Prepare the experiment reproduction script",
+        )
+        snapshot = service.get_snapshot(started.session.work.id)
+
+        assert updated.session.work.goal == "Prepare the experiment reproduction script"
+        assert snapshot["work"]["goal"] == "Prepare the experiment reproduction script"
+        assert snapshot["context"]["items"][-1]["role"] == "goal"
+
     def test_answer_question_moves_workflow_toward_ready(self, tmp_path):
         """Test answering required questions changes the workflow turn."""
         service = WorkflowService(base_dir=tmp_path)

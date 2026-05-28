@@ -61,6 +61,12 @@ class WorkflowService:
         """Load, advance, and persist an existing workflow."""
         return self._advance_and_save(self.load_workflow(session_id))
 
+    def update_goal(self, session_id: str, goal: str) -> WorkflowServiceResult:
+        """Update the workflow goal and persist the new turn."""
+        session = self.load_workflow(session_id)
+        session.add_user_goal(goal)
+        return self._advance_and_save(session)
+
     def add_context(
         self,
         session_id: str,

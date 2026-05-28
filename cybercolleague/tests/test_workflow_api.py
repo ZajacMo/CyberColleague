@@ -87,6 +87,28 @@ class TestWorkflowAPI:
         assert data["events"]["events"]
         assert data["turn"]["kind"] == "needs_clarification"
 
+    def test_update_workflow_goal(self, client):
+        """Test updating a workflow goal through the API."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        updated = client.patch(
+            f"/api/workflows/{session_id}/goal",
+            json={"goal": "Prepare the experiment reproduction script"},
+        )
+        snapshot = client.get(f"/api/workflows/{session_id}")
+
+        assert updated.status_code == 200
+        assert updated.json()["snapshot"]["work"]["goal"] == (
+            "Prepare the experiment reproduction script"
+        )
+        assert snapshot.json()["work"]["goal"] == (
+            "Prepare the experiment reproduction script"
+        )
+
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""
         created = client.post(
