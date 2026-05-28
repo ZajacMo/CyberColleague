@@ -131,3 +131,17 @@ class TestWorkflowAPI:
 
         assert response.status_code == 422
         assert "Invalid source" in response.json()["detail"]
+
+    def test_missing_workflow_returns_404(self, client):
+        """Test unknown workflow sessions return a not-found response."""
+        response = client.get("/api/workflows/missing-session/status")
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Workflow session not found"
+
+    def test_invalid_session_id_returns_422(self, client):
+        """Test unsafe session ids return a client error."""
+        response = client.get("/api/workflows/!!!/status")
+
+        assert response.status_code == 422
+        assert "session_id" in response.json()["detail"]

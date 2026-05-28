@@ -72,19 +72,33 @@ def _parse_enum(enum_type, value: str, field_name: str):
         ) from exc
 
 
+def _run_service_call(action):
+    try:
+        return action()
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="Workflow session not found",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.post("")
 async def start_workflow(
     request: StartWorkflowRequest,
     service: WorkflowService = Depends(get_workflow_service),
 ):
     """Start a workflow."""
-    return service.start_workflow(goal=request.goal).to_dict()
+    return _run_service_call(
+        lambda: service.start_workflow(goal=request.goal).to_dict()
+    )
 
 
 @router.get("")
 async def list_workflows(service: WorkflowService = Depends(get_workflow_service)):
     """List workflows."""
-    return {"workflows": service.list_workflows()}
+    return _run_service_call(lambda: {"workflows": service.list_workflows()})
 
 
 @router.get("/{session_id}/status")
@@ -93,7 +107,7 @@ async def get_workflow_status(
     service: WorkflowService = Depends(get_workflow_service),
 ):
     """Get compact workflow status."""
-    return service.get_status(session_id)
+    return _run_service_call(lambda: service.get_status(session_id))
 
 
 @router.post("/{session_id}/advance")
@@ -102,7 +116,7 @@ async def advance_workflow(
     service: WorkflowService = Depends(get_workflow_service),
 ):
     """Advance a workflow."""
-    return service.advance_workflow(session_id).to_dict()
+    return _run_service_call(lambda: service.advance_workflow(session_id).to_dict())
 
 
 @router.post("/{session_id}/context")
@@ -112,14 +126,16 @@ async def add_context(
     service: WorkflowService = Depends(get_workflow_service),
 ):
     """Add user context to a workflow."""
-    return service.add_context(
-        session_id,
-        request.text,
-        title=request.title,
-        role=_parse_enum(ContextRole, request.role, "role"),
-        importance=_parse_enum(ContextImportance, request.importance, "importance"),
-        pinned=request.pinned,
-    ).to_dict()
+    return _run_service_call(
+        lambda: service.add_context(
+            session_id,
+            request.text,
+            title=request.title,
+            role=_parse_enum(ContextRole, request.role, "role"),
+            importance=_parse_enum(ContextImportance, request.importance, "importance"),
+            pinned=request.pinned,
+        ).to_dict()
+    )
 
 
 @router.post("/{session_id}/reference")
@@ -129,16 +145,18 @@ async def add_reference(
     service: WorkflowService = Depends(get_workflow_service),
 ):
     """Add a reference to a workflow."""
-    return service.add_reference(
-        session_id,
-        source=_parse_enum(ContextSource, request.source, "source"),
-        content=request.text,
-        title=request.title,
-        uri_or_path=request.path,
-        role=_parse_enum(ContextRole, request.role, "role"),
-        importance=_parse_enum(ContextImportance, request.importance, "importance"),
-        pinned=request.pinned,
-    ).to_dict()
+    return _run_service_call(
+        lambda: service.add_reference(
+            session_id,
+            source=_parse_enum(ContextSource, request.source, "source"),
+            content=request.text,
+            title=request.title,
+            uri_or_path=request.path,
+            role=_parse_enum(ContextRole, request.role, "role"),
+            importance=_parse_enum(ContextImportance, request.importance, "importance"),
+            pinned=request.pinned,
+        ).to_dict()
+    )
 
 
 @router.post("/{session_id}/open")
@@ -148,15 +166,17 @@ async def open_resource(
     service: WorkflowService = Depends(get_workflow_service),
 ):
     """Record a user-opened resource."""
-    return service.open_resource(
-        session_id,
-        source=_parse_enum(ContextSource, request.source, "source"),
-        title=request.title,
-        uri_or_path=request.path,
-        description=request.text,
-        importance=_parse_enum(ContextImportance, request.importance, "importance"),
-        pinned=request.pinned,
-    ).to_dict()
+    return _run_service_call(
+        lambda: service.open_resource(
+            session_id,
+            source=_parse_enum(ContextSource, request.source, "source"),
+            title=request.title,
+            uri_or_path=request.path,
+            description=request.text,
+            importance=_parse_enum(ContextImportance, request.importance, "importance"),
+            pinned=request.pinned,
+        ).to_dict()
+    )
 
 
 @router.post("/{session_id}/answer")
@@ -166,11 +186,13 @@ async def answer_question(
     service: WorkflowService = Depends(get_workflow_service),
 ):
     """Answer a workflow clarification question."""
-    return service.answer_question(
-        session_id,
-        request.question_id,
-        request.answer,
-    ).to_dict()
+    return _run_service_call(
+        lambda: service.answer_question(
+            session_id,
+            request.question_id,
+            request.answer,
+        ).to_dict()
+    )
 
 
 @router.post("/{session_id}/checkpoint")
@@ -180,10 +202,12 @@ async def record_checkpoint(
     service: WorkflowService = Depends(get_workflow_service),
 ):
     """Record a workflow checkpoint."""
-    return service.record_checkpoint(
-        session_id,
-        request.text,
-        title=request.title,
-        importance=_parse_enum(ContextImportance, request.importance, "importance"),
-        completed_step=request.completed_step,
-    ).to_dict()
+    return _run_service_call(
+        lambda: service.record_checkpoint(
+            session_id,
+            request.text,
+            title=request.title,
+            importance=_parse_enum(ContextImportance, request.importance, "importance"),
+            completed_step=request.completed_step,
+        ).to_dict()
+    )
