@@ -1,0 +1,143 @@
+"""CLI helpers for workflow service operations."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+
+from .service import WorkflowService, WorkflowServiceResult
+
+
+def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
+    """Register workflow subcommands on the main CLI parser."""
+    parser = subparsers.add_parser("workflow", help="Workflow operations")
+
+    workflow_subparsers = parser.add_subparsers(dest="workflow_action")
+
+    start = workflow_subparsers.add_parser("start", help="Start a workflow")
+    _add_common_options(start)
+    start.add_argument("--goal", default="", help="Initial workflow goal")
+
+    list_parser = workflow_subparsers.add_parser("list", help="List workflows")
+    _add_common_options(list_parser)
+
+    advance = workflow_subparsers.add_parser("advance", help="Advance a workflow")
+    _add_common_options(advance)
+    advance.add_argument("--id", required=True, help="Workflow session id")
+
+    context = workflow_subparsers.add_parser("context", help="Add user context")
+    _add_common_options(context)
+    context.add_argument("--id", required=True, help="Workflow session id")
+    context.add_argument("--text", required=True, help="Context text")
+    context.add_argument("--title", default="", help="Context title")
+    context.add_argument("--role", default=ContextRole.IMPORTANT_NOTE.value)
+    context.add_argument("--importance", default=ContextImportance.HIGH.value)
+    context.add_argument("--unpinned", action="store_true", help="Do not pin this context")
+
+    answer = workflow_subparsers.add_parser("answer", help="Answer a workflow question")
+    _add_common_options(answer)
+    answer.add_argument("--id", required=True, help="Workflow session id")
+    answer.add_argument("--question", required=True, help="Question id")
+    answer.add_argument("--answer", required=True, help="Answer text")
+
+    reference = workflow_subparsers.add_parser("reference", help="Add a workflow reference")
+    _add_common_options(reference)
+    reference.add_argument("--id", required=True, help="Workflow session id")
+    reference.add_argument("--source", required=True, choices=[source.value for source in ContextSource])
+    reference.add_argument("--text", required=True, help="Reference summary")
+    reference.add_argument("--title", default="", help="Reference title")
+    reference.add_argument("--path", default="", help="Reference URI or local path")
+    reference.add_argument("--role", default=ContextRole.REFERENCE.value)
+    reference.add_argument("--importance", default=ContextImportance.MEDIUM.value)
+    reference.add_argument("--pinned", action="store_true", help="Pin this reference")
+
+
+def _add_common_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--base-dir",
+        help="Override workflow storage base directory",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print full JSON output",
+    )
+
+
+def handle_workflow_command(args: argparse.Namespace) -> None:
+    """Execute a workflow CLI command."""
+    service = WorkflowService(
+        base_dir=Path(args.base_dir) if args.base_dir else None,
+    )
+    action = args.workflow_action
+
+    if action == "start":
+        _print_result(service.start_workflow(goal=args.goal), args.json)
+    elif action == "list":
+        _print_json({"workflows": service.list_workflows()})
+    elif action == "advance":
+        _print_result(service.advance_workflow(args.id), args.json)
+    elif action == "context":
+        _print_result(
+            service.add_context(
+                args.id,
+                args.text,
+                title=args.title,
+                role=ContextRole(args.role),
+                importance=ContextImportance(args.importance),
+                pinned=not args.unpinned,
+            ),
+            args.json,
+        )
+    elif action == "answer":
+        _print_result(
+            service.answer_question(args.id, args.question, args.answer),
+            args.json,
+        )
+    elif action == "reference":
+        _print_result(
+            service.add_reference(
+                args.id,
+                source=ContextSource(args.source),
+                content=args.text,
+                title=args.title,
+                uri_or_path=args.path,
+                role=ContextRole(args.role),
+                importance=ContextImportance(args.importance),
+                pinned=args.pinned,
+            ),
+            args.json,
+        )
+    else:
+        raise SystemExit("Error: workflow action required")
+
+
+def _print_result(result: WorkflowServiceResult, full_json: bool) -> None:
+    if full_json:
+        _print_json(result.to_dict())
+        return
+
+    turn = result.turn
+    output = {
+        "session_id": result.session.work.id,
+        "turn": turn.kind.value,
+        "next_step": turn.next_step_title,
+        "questions": [
+            {
+                "id": question.id,
+                "question": question.question,
+                "required": question.required,
+            }
+            for question in turn.questions
+        ],
+        "saved_path": str(result.saved_path),
+    }
+    _print_json(output)
+
+
+def _print_json(data: dict[str, Any]) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2))

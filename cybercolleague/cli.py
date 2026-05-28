@@ -4,11 +4,12 @@ import argparse
 import asyncio
 import sys
 
-from structlog import get_logger
+try:
+    from structlog import get_logger
+except ModuleNotFoundError:
+    import logging
 
-from cybercolleague.config import get_settings
-from cybercolleague.logging_config import configure_logging
-from cybercolleague.ui.main import app
+    get_logger = logging.getLogger
 
 logger = get_logger(__name__)
 
@@ -39,6 +40,11 @@ def main():
     meeting_parser.add_argument("--platform", default="zoom", help="Meeting platform")
     meeting_parser.add_argument("--id", help="Meeting ID")
 
+    # Workflow command
+    from cybercolleague.workflow.cli import add_workflow_parser
+
+    add_workflow_parser(subparsers)
+
     args = parser.parse_args()
 
     if args.version:
@@ -46,21 +52,28 @@ def main():
         print(f"CyberColleague {__version__}")
         return
 
-    # Configure logging
-    configure_logging(args.log_level)
-    settings = get_settings()
+    # Configure logging lazily so lightweight commands do not require server deps.
+    try:
+        from cybercolleague.logging_config import configure_logging
+
+        configure_logging(args.log_level)
+    except ModuleNotFoundError:
+        pass
 
     if args.command == "server" or args.command is None:
         import uvicorn
-        logger.info(
-            "Starting CyberColleague server",
-            host=args.host,
-            port=args.port,
-        )
+        from cybercolleague.ui.main import app
+
+        logger.info(f"Starting CyberColleague server host={args.host} port={args.port}")
         uvicorn.run(app, host=args.host, port=args.port)
 
     elif args.command == "meeting":
         asyncio.run(handle_meeting_command(args))
+
+    elif args.command == "workflow":
+        from cybercolleague.workflow.cli import handle_workflow_command
+
+        handle_workflow_command(args)
 
     else:
         parser.print_help()
