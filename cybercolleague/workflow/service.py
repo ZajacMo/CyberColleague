@@ -139,6 +139,25 @@ class WorkflowService:
         session.answer_question(question_id, answer)
         return self._advance_and_save(session)
 
+    def record_checkpoint(
+        self,
+        session_id: str,
+        summary: str,
+        *,
+        title: str = "Workflow checkpoint",
+        importance: ContextImportance = ContextImportance.HIGH,
+        completed_step: str = "",
+    ) -> WorkflowServiceResult:
+        """Record a progress checkpoint and persist the workflow."""
+        session = self.load_workflow(session_id)
+        session.record_checkpoint(
+            summary,
+            title=title,
+            importance=importance,
+            completed_step=completed_step,
+        )
+        return self._advance_and_save(session)
+
     def list_workflows(self) -> list[dict[str, Any]]:
         """List persisted workflows."""
         return list_workflow_snapshots(base_dir=self.base_dir)

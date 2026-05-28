@@ -104,6 +104,24 @@ class TestWorkflowService:
 
         assert goals == {"First", "Second"}
 
+    def test_record_checkpoint_persists_progress(self, tmp_path):
+        """Test service records a workflow checkpoint."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        updated = service.record_checkpoint(
+            started.session.work.id,
+            "User confirmed the current plan is correct.",
+        )
+        checkpoint_events = [
+            event for event in updated.session.events.events
+            if event.event_type.value == "checkpoint_recorded"
+        ]
+
+        assert checkpoint_events
+        assert "current plan" in checkpoint_events[-1].summary
+        assert updated.session.context.get_pinned_items()
+
     def test_get_status_returns_compact_view(self, tmp_path):
         """Test service exposes a compact workflow status."""
         service = WorkflowService(base_dir=tmp_path)

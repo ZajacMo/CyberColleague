@@ -69,6 +69,14 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     opened.add_argument("--importance", default=ContextImportance.MEDIUM.value)
     opened.add_argument("--pinned", action="store_true", help="Pin this resource")
 
+    checkpoint = workflow_subparsers.add_parser("checkpoint", help="Record workflow progress")
+    _add_common_options(checkpoint)
+    checkpoint.add_argument("--id", required=True, help="Workflow session id")
+    checkpoint.add_argument("--text", required=True, help="Checkpoint summary")
+    checkpoint.add_argument("--title", default="Workflow checkpoint", help="Checkpoint title")
+    checkpoint.add_argument("--importance", default=ContextImportance.HIGH.value)
+    checkpoint.add_argument("--completed-step", default="", help="Optional completed step label")
+
 
 def _add_common_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -138,6 +146,17 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 description=args.text,
                 importance=ContextImportance(args.importance),
                 pinned=args.pinned,
+            ),
+            args.json,
+        )
+    elif action == "checkpoint":
+        _print_result(
+            service.record_checkpoint(
+                args.id,
+                args.text,
+                title=args.title,
+                importance=ContextImportance(args.importance),
+                completed_step=args.completed_step,
             ),
             args.json,
         )

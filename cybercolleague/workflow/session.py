@@ -151,6 +151,35 @@ class WorkflowSession:
         event.link_context_item(item.id)
         return item
 
+    def record_checkpoint(
+        self,
+        summary: str,
+        *,
+        title: str = "Workflow checkpoint",
+        importance: ContextImportance = ContextImportance.HIGH,
+        completed_step: str = "",
+    ) -> ContextItem:
+        """Record a durable progress checkpoint for the workflow."""
+        item = self.add_user_context(
+            summary,
+            title=title,
+            role=ContextRole.CURRENT_STATE,
+            importance=importance,
+            pinned=True,
+        )
+        if completed_step:
+            self.work.complete_step(completed_step)
+        self.events.record(
+            ContextEventType.CHECKPOINT_RECORDED,
+            summary,
+            actor=ContextEventActor.USER,
+            source=ContextSource.USER_TEXT,
+            importance=importance,
+            context_item_ids=[item.id],
+            payload={"title": title, "completed_step": completed_step},
+        )
+        return item
+
     def answer_question(self, question_id: str, answer: str) -> ContextItem | None:
         """Apply a user's answer to a known clarification question."""
         normalized = answer.strip()
