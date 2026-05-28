@@ -1,0 +1,133 @@
+"""Tests for workflow API endpoints."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from cybercolleague.workflow.api import get_workflow_service
+from cybercolleague.workflow.service import WorkflowService
+from cybercolleague.ui.main import app
+
+
+class TestWorkflowAPI:
+    """Test workflow HTTP endpoints."""
+
+    @pytest.fixture
+    def client(self, tmp_path):
+        """Create an API client backed by isolated workflow storage."""
+        app.dependency_overrides[get_workflow_service] = (
+            lambda: WorkflowService(base_dir=tmp_path)
+        )
+        try:
+            yield TestClient(app)
+        finally:
+            app.dependency_overrides.clear()
+
+    def test_start_and_list_workflows(self, client):
+        """Test starting and listing workflow sessions."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+
+        assert created.status_code == 200
+        data = created.json()
+        assert data["session_id"]
+        assert data["turn"]["kind"] == "needs_clarification"
+
+        listed = client.get("/api/workflows")
+
+        assert listed.status_code == 200
+        workflows = listed.json()["workflows"]
+        assert len(workflows) == 1
+        assert workflows[0]["goal"] == "Continue the research project"
+
+    def test_context_answers_and_status_flow(self, client):
+        """Test adding context, answering questions, and checking status."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        context = client.post(
+            f"/api/workflows/{session_id}/context",
+            json={
+                "text": "The Obsidian project plan is the source of truth.",
+                "title": "Project plan",
+            },
+        )
+        first_answer = client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={
+                "question_id": "missing_expected_output",
+                "answer": "analysis, code, and a clear checkpoint",
+            },
+        )
+        second_answer = client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={
+                "question_id": "missing_execution_boundary",
+                "answer": "ask before large edits",
+            },
+        )
+        status = client.get(f"/api/workflows/{session_id}/status")
+
+        assert context.status_code == 200
+        assert first_answer.status_code == 200
+        assert second_answer.status_code == 200
+        assert second_answer.json()["turn"]["kind"] == "ready_to_act"
+        assert status.status_code == 200
+        assert status.json()["context_count"] >= 2
+
+    def test_reference_open_and_checkpoint_endpoints(self, client):
+        """Test resource-oriented workflow endpoints."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        reference = client.post(
+            f"/api/workflows/{session_id}/reference",
+            json={
+                "source": "pdf",
+                "text": "The opened paper explains the baseline method.",
+                "title": "baseline.pdf",
+                "path": "/tmp/baseline.pdf",
+            },
+        )
+        opened = client.post(
+            f"/api/workflows/{session_id}/open",
+            json={
+                "source": "obsidian",
+                "title": "Research map",
+                "path": "obsidian://research-map",
+                "text": "User opened their project notes.",
+                "pinned": True,
+            },
+        )
+        checkpoint = client.post(
+            f"/api/workflows/{session_id}/checkpoint",
+            json={"text": "User confirmed the next implementation slice."},
+        )
+
+        assert reference.status_code == 200
+        assert opened.status_code == 200
+        assert checkpoint.status_code == 200
+        assert checkpoint.json()["snapshot"]["events"]["events"]
+
+    def test_invalid_enum_returns_422(self, client):
+        """Test invalid enum values return a client error."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        response = client.post(
+            f"/api/workflows/{session_id}/open",
+            json={"source": "not_a_source", "text": "bad source"},
+        )
+
+        assert response.status_code == 422
+        assert "Invalid source" in response.json()["detail"]
