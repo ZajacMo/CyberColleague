@@ -215,6 +215,18 @@ class TestWorkflowService:
         assert snapshot["events"]["events"]
         assert snapshot["turn"]["kind"] == "needs_clarification"
 
+    def test_get_activity_returns_recent_events(self, tmp_path):
+        """Test service exposes recent workflow events."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        activity = service.get_activity(started.session.work.id, limit=2)
+
+        assert activity["session_id"] == started.session.work.id
+        assert activity["event_count"] >= 2
+        assert len(activity["events"]) == 2
+        assert "event_type" in activity["events"][-1]
+
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
         service = WorkflowService(base_dir=tmp_path)

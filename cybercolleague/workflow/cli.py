@@ -42,6 +42,11 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     _add_common_options(status)
     status.add_argument("--id", required=True, help="Workflow session id")
 
+    activity = workflow_subparsers.add_parser("activity", help="Show workflow activity")
+    _add_common_options(activity)
+    activity.add_argument("--id", required=True, help="Workflow session id")
+    activity.add_argument("--limit", type=int, default=20, help="Number of events to show")
+
     show = workflow_subparsers.add_parser("show", help="Show full workflow snapshot")
     _add_common_options(show)
     show.add_argument("--id", required=True, help="Workflow session id")
@@ -153,6 +158,8 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
         _print_result(service.update_goal(args.id, args.text), args.json)
     elif action == "status":
         _print_json(service.get_status(args.id))
+    elif action == "activity":
+        _print_json(service.get_activity(args.id, limit=args.limit))
     elif action == "show":
         _print_json(service.get_snapshot(args.id))
     elif action == "context":

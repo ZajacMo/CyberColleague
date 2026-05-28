@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
@@ -118,6 +118,16 @@ async def get_workflow_status(
 ):
     """Get compact workflow status."""
     return _run_service_call(lambda: service.get_status(session_id))
+
+
+@router.get("/{session_id}/activity")
+async def get_workflow_activity(
+    session_id: str,
+    limit: int = Query(default=20, ge=0),
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Get recent workflow activity events."""
+    return _run_service_call(lambda: service.get_activity(session_id, limit=limit))
 
 
 @router.get("/{session_id}")

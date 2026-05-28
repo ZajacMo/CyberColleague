@@ -109,6 +109,22 @@ class TestWorkflowAPI:
             "Prepare the experiment reproduction script"
         )
 
+    def test_get_workflow_activity(self, client):
+        """Test fetching recent workflow activity events."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        response = client.get(f"/api/workflows/{session_id}/activity?limit=2")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["session_id"] == session_id
+        assert data["event_count"] >= 2
+        assert len(data["events"]) == 2
+
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""
         created = client.post(

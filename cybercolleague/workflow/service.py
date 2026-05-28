@@ -191,6 +191,20 @@ class WorkflowService:
         """Return the persisted full workflow snapshot."""
         return load_workflow_snapshot_data(session_id, base_dir=self.base_dir)
 
+    def get_activity(self, session_id: str, *, limit: int = 20) -> dict[str, Any]:
+        """Return recent workflow events for timeline-style views."""
+        snapshot = self.get_snapshot(session_id)
+        events = snapshot.get("events", {}).get("events", [])
+        if limit > 0:
+            selected = events[-limit:]
+        else:
+            selected = events
+        return {
+            "session_id": session_id,
+            "event_count": len(events),
+            "events": selected,
+        }
+
     def delete_workflow(self, session_id: str) -> bool:
         """Delete a persisted workflow session."""
         return delete_workflow_snapshot(session_id, base_dir=self.base_dir)
