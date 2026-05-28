@@ -120,6 +120,37 @@ class WorkflowSession:
         )
         return item
 
+    def record_opened_resource(
+        self,
+        *,
+        source: ContextSource,
+        title: str = "",
+        uri_or_path: str = "",
+        description: str = "",
+        importance: ContextImportance = ContextImportance.MEDIUM,
+        pinned: bool = False,
+    ) -> ContextItem:
+        """Record a resource the user opened or showed during work."""
+        content = description or "User opened or showed this resource."
+        item = ContextItem(
+            source=source,
+            role=ContextRole.REFERENCE,
+            title=title,
+            content=content,
+            uri_or_path=uri_or_path,
+            importance=importance,
+            pinned=pinned,
+        )
+        self.context.add_item(item)
+        event = self.events.record_resource_opened(
+            title,
+            source=source,
+            resource_uri=uri_or_path,
+            importance=importance,
+        )
+        event.link_context_item(item.id)
+        return item
+
     def answer_question(self, question_id: str, answer: str) -> ContextItem | None:
         """Apply a user's answer to a known clarification question."""
         normalized = answer.strip()

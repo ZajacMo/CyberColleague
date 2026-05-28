@@ -104,6 +104,29 @@ class WorkflowService:
         )
         return self._advance_and_save(session)
 
+    def open_resource(
+        self,
+        session_id: str,
+        *,
+        source: ContextSource,
+        title: str = "",
+        uri_or_path: str = "",
+        description: str = "",
+        importance: ContextImportance = ContextImportance.MEDIUM,
+        pinned: bool = False,
+    ) -> WorkflowServiceResult:
+        """Record a resource the user opened or showed while explaining work."""
+        session = self.load_workflow(session_id)
+        session.record_opened_resource(
+            source=source,
+            title=title,
+            uri_or_path=uri_or_path,
+            description=description,
+            importance=importance,
+            pinned=pinned,
+        )
+        return self._advance_and_save(session)
+
     def answer_question(
         self,
         session_id: str,

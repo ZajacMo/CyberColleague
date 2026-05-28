@@ -70,6 +70,29 @@ class TestWorkflowService:
         assert len(references) == 1
         assert references[0].title == "paper.pdf"
 
+    def test_open_resource_records_resource_event(self, tmp_path):
+        """Test recording a user-opened resource."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        updated = service.open_resource(
+            started.session.work.id,
+            source=ContextSource.OBSIDIAN,
+            title="Project Plan",
+            uri_or_path="obsidian://project-plan",
+            description="User says this is the project outline.",
+            pinned=True,
+        )
+
+        resource_events = [
+            event for event in updated.session.events.events
+            if event.event_type.value == "user_opened_resource"
+        ]
+
+        assert resource_events
+        assert resource_events[-1].resource_uri == "obsidian://project-plan"
+        assert updated.session.context.get_by_source(ContextSource.OBSIDIAN)
+
     def test_list_workflows(self, tmp_path):
         """Test service can list persisted workflows."""
         service = WorkflowService(base_dir=tmp_path)

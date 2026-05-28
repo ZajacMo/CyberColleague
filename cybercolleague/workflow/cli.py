@@ -55,6 +55,16 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     reference.add_argument("--importance", default=ContextImportance.MEDIUM.value)
     reference.add_argument("--pinned", action="store_true", help="Pin this reference")
 
+    opened = workflow_subparsers.add_parser("open", help="Record an opened resource")
+    _add_common_options(opened)
+    opened.add_argument("--id", required=True, help="Workflow session id")
+    opened.add_argument("--source", required=True, choices=[source.value for source in ContextSource])
+    opened.add_argument("--title", default="", help="Resource title")
+    opened.add_argument("--path", default="", help="Resource URI or local path")
+    opened.add_argument("--text", default="", help="What the user said about this resource")
+    opened.add_argument("--importance", default=ContextImportance.MEDIUM.value)
+    opened.add_argument("--pinned", action="store_true", help="Pin this resource")
+
 
 def _add_common_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -107,6 +117,19 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 title=args.title,
                 uri_or_path=args.path,
                 role=ContextRole(args.role),
+                importance=ContextImportance(args.importance),
+                pinned=args.pinned,
+            ),
+            args.json,
+        )
+    elif action == "open":
+        _print_result(
+            service.open_resource(
+                args.id,
+                source=ContextSource(args.source),
+                title=args.title,
+                uri_or_path=args.path,
+                description=args.text,
                 importance=ContextImportance(args.importance),
                 pinned=args.pinned,
             ),
