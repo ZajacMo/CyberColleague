@@ -37,6 +37,10 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     _add_common_options(status)
     status.add_argument("--id", required=True, help="Workflow session id")
 
+    show = workflow_subparsers.add_parser("show", help="Show full workflow snapshot")
+    _add_common_options(show)
+    show.add_argument("--id", required=True, help="Workflow session id")
+
     context = workflow_subparsers.add_parser("context", help="Add user context")
     _add_common_options(context)
     context.add_argument("--id", required=True, help="Workflow session id")
@@ -136,6 +140,8 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
         _print_result(service.advance_workflow(args.id), args.json)
     elif action == "status":
         _print_json(service.get_status(args.id))
+    elif action == "show":
+        _print_json(service.get_snapshot(args.id))
     elif action == "context":
         _print_result(
             service.add_context(

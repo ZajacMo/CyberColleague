@@ -12,6 +12,7 @@ from .engine import WorkflowEngine, WorkflowTurn
 from .persistence import (
     delete_workflow_snapshot,
     list_workflow_snapshots,
+    load_workflow_snapshot_data,
     load_workflow_session,
     save_workflow_snapshot,
 )
@@ -166,6 +167,10 @@ class WorkflowService:
     def get_status(self, session_id: str) -> dict[str, Any]:
         """Return a compact status view for a persisted workflow."""
         return build_workflow_status(self.load_workflow(session_id))
+
+    def get_snapshot(self, session_id: str) -> dict[str, Any]:
+        """Return the persisted full workflow snapshot."""
+        return load_workflow_snapshot_data(session_id, base_dir=self.base_dir)
 
     def delete_workflow(self, session_id: str) -> bool:
         """Delete a persisted workflow session."""

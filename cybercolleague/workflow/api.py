@@ -110,6 +110,15 @@ async def get_workflow_status(
     return _run_service_call(lambda: service.get_status(session_id))
 
 
+@router.get("/{session_id}")
+async def get_workflow_snapshot(
+    session_id: str,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Get the persisted full workflow snapshot."""
+    return _run_service_call(lambda: service.get_snapshot(session_id))
+
+
 @router.delete("/{session_id}")
 async def delete_workflow(
     session_id: str,

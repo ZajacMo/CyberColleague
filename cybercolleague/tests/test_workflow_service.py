@@ -148,6 +148,19 @@ class TestWorkflowService:
         assert status["active_questions"]
         assert status["event_count"] >= 1
 
+    def test_get_snapshot_returns_full_persisted_view(self, tmp_path):
+        """Test service exposes the full persisted workflow snapshot."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        snapshot = service.get_snapshot(started.session.work.id)
+
+        assert snapshot["work"]["id"] == started.session.work.id
+        assert snapshot["work"]["goal"] == "Continue research"
+        assert snapshot["context"]["items"]
+        assert snapshot["events"]["events"]
+        assert snapshot["turn"]["kind"] == "needs_clarification"
+
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
         service = WorkflowService(base_dir=tmp_path)

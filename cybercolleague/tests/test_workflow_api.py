@@ -65,6 +65,24 @@ class TestWorkflowAPI:
         assert response.status_code == 404
         assert response.json()["detail"] == "Workflow session not found"
 
+    def test_get_workflow_snapshot(self, client):
+        """Test fetching the full workflow snapshot."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        response = client.get(f"/api/workflows/{session_id}")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["work"]["id"] == session_id
+        assert data["work"]["goal"] == "Continue the research project"
+        assert data["context"]["items"]
+        assert data["events"]["events"]
+        assert data["turn"]["kind"] == "needs_clarification"
+
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""
         created = client.post(
