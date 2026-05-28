@@ -9,6 +9,7 @@ from typing import Any
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 
 from .engine import WorkflowEngine, WorkflowTurn
+from .handoff import build_workflow_handoff
 from .persistence import (
     delete_workflow_snapshot,
     list_workflow_snapshots,
@@ -235,6 +236,23 @@ class WorkflowService:
             "active_questions": questions,
             "agent_context": turn.get("agent_context") or snapshot.get("agent_context", ""),
         }
+
+    def get_handoff(
+        self,
+        session_id: str,
+        *,
+        activity_limit: int = 10,
+        context_limit: int = 8,
+    ) -> dict[str, Any]:
+        """Return a compact handoff package for the next agent action."""
+        snapshot = self.get_snapshot(session_id)
+        next_action = self.get_next_action(session_id)
+        return build_workflow_handoff(
+            snapshot,
+            next_action,
+            activity_limit=activity_limit,
+            context_limit=context_limit,
+        )
 
     def delete_workflow(self, session_id: str) -> bool:
         """Delete a persisted workflow session."""

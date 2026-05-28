@@ -142,6 +142,31 @@ class TestWorkflowAPI:
         assert data["should_ask_user"] is True
         assert data["blocking_questions"]
 
+    def test_get_workflow_handoff(self, client):
+        """Test fetching a compact workflow handoff package."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+        client.post(
+            f"/api/workflows/{session_id}/context",
+            json={"text": "The project plan is important.", "title": "Project Plan"},
+        )
+
+        response = client.get(
+            f"/api/workflows/{session_id}/handoff?activity_limit=2&context_limit=2"
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["session_id"] == session_id
+        assert data["can_act"] is False
+        assert data["blocking_questions"]
+        assert data["pinned_context"]
+        assert len(data["recent_activity"]) == 2
+        assert "Goal: Continue the research project" in data["handoff_prompt"]
+
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""
         created = client.post(

@@ -261,6 +261,47 @@ class TestWorkflowService:
         assert next_action["blocking_questions"] == []
         assert next_action["next_step"]["kind"] == "observe"
 
+    def test_get_handoff_packages_next_action_and_context(self, tmp_path):
+        """Test handoff packages the state an agent needs next."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+        service.add_context(
+            started.session.work.id,
+            "The Obsidian plan is the source of truth.",
+            title="Project Plan",
+        )
+
+        handoff = service.get_handoff(started.session.work.id, activity_limit=2)
+
+        assert handoff["session_id"] == started.session.work.id
+        assert handoff["can_act"] is False
+        assert handoff["blocking_questions"]
+        assert handoff["pinned_context"]
+        assert len(handoff["recent_activity"]) == 2
+        assert "Goal: Continue research" in handoff["handoff_prompt"]
+
+    def test_get_handoff_allows_ready_workflows(self, tmp_path):
+        """Test handoff reflects when a workflow is ready for action."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+        service.answer_question(
+            started.session.work.id,
+            "missing_expected_output",
+            "analysis and code",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_execution_boundary",
+            "ask before edits",
+        )
+
+        handoff = service.get_handoff(started.session.work.id)
+
+        assert handoff["can_act"] is True
+        assert handoff["should_ask_user"] is False
+        assert handoff["next_step"]["kind"] == "observe"
+        assert handoff["blocking_questions"] == []
+
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
         service = WorkflowService(base_dir=tmp_path)

@@ -51,6 +51,12 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     _add_common_options(next_action)
     next_action.add_argument("--id", required=True, help="Workflow session id")
 
+    handoff = workflow_subparsers.add_parser("handoff", help="Show workflow handoff package")
+    _add_common_options(handoff)
+    handoff.add_argument("--id", required=True, help="Workflow session id")
+    handoff.add_argument("--activity-limit", type=int, default=10, help="Recent events to include")
+    handoff.add_argument("--context-limit", type=int, default=8, help="Context items to include")
+
     show = workflow_subparsers.add_parser("show", help="Show full workflow snapshot")
     _add_common_options(show)
     show.add_argument("--id", required=True, help="Workflow session id")
@@ -166,6 +172,14 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
         _print_json(service.get_activity(args.id, limit=args.limit))
     elif action == "next":
         _print_json(service.get_next_action(args.id))
+    elif action == "handoff":
+        _print_json(
+            service.get_handoff(
+                args.id,
+                activity_limit=args.activity_limit,
+                context_limit=args.context_limit,
+            )
+        )
     elif action == "show":
         _print_json(service.get_snapshot(args.id))
     elif action == "context":

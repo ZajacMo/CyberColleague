@@ -110,6 +110,10 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
                 client.get(f"/api/workflows/{session_id}/next"),
                 "get next action",
             )
+            handoff = _expect_ok(
+                client.get(f"/api/workflows/{session_id}/handoff"),
+                "get handoff",
+            )
             listed = _expect_ok(client.get("/api/workflows"), "list workflows")
     finally:
         if previous_override is None:
@@ -135,5 +139,7 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "recent_activity_count": len(activity["events"]),
         "can_act": next_action["can_act"],
         "next_action": next_action["next_step_title"],
+        "handoff_can_act": handoff["can_act"],
+        "handoff_next_step": handoff["next_step_title"],
         "status": status,
     }

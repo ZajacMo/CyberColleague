@@ -139,6 +139,23 @@ async def get_workflow_next_action(
     return _run_service_call(lambda: service.get_next_action(session_id))
 
 
+@router.get("/{session_id}/handoff")
+async def get_workflow_handoff(
+    session_id: str,
+    activity_limit: int = Query(default=10, ge=0),
+    context_limit: int = Query(default=8, ge=0),
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Get a compact package for handing the workflow to an agent."""
+    return _run_service_call(
+        lambda: service.get_handoff(
+            session_id,
+            activity_limit=activity_limit,
+            context_limit=context_limit,
+        )
+    )
+
+
 @router.get("/{session_id}")
 async def get_workflow_snapshot(
     session_id: str,
