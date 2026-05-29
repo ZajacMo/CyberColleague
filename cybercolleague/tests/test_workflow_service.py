@@ -52,6 +52,16 @@ class TestWorkflowService:
         service = WorkflowService(base_dir=tmp_path)
         started = service.start_workflow("Continue research")
 
+        service.answer_question(
+            started.session.work.id,
+            "missing_project_scope",
+            "workflow module",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_core_context",
+            "The workflow module matters most.",
+        )
         after_output = service.answer_question(
             started.session.work.id,
             "missing_expected_output",
@@ -301,6 +311,16 @@ class TestWorkflowService:
         started = service.start_workflow("Continue research")
         service.answer_question(
             started.session.work.id,
+            "missing_project_scope",
+            "workflow module",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_core_context",
+            "The workflow module matters most.",
+        )
+        service.answer_question(
+            started.session.work.id,
             "missing_expected_output",
             "analysis and code",
         )
@@ -340,6 +360,16 @@ class TestWorkflowService:
         """Test handoff reflects when a workflow is ready for action."""
         service = WorkflowService(base_dir=tmp_path)
         started = service.start_workflow("Continue research")
+        service.answer_question(
+            started.session.work.id,
+            "missing_project_scope",
+            "workflow module",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_core_context",
+            "The workflow module matters most.",
+        )
         service.answer_question(
             started.session.work.id,
             "missing_expected_output",

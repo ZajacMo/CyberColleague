@@ -77,7 +77,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
                 id="missing_core_context",
                 question="有没有最重要的资料、笔记或背景需要我优先记住？",
                 reason="A desktop collaborator needs the user's priority context, not only the goal.",
-                required=False,
+                required=True,
                 answer_type=AnswerType.FREE_TEXT,
             )
         )
@@ -88,7 +88,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
                 id="reference_role_unclear",
                 question="你刚才给我的资料在这个任务里主要起什么作用？",
                 reason="References are more useful when their role in the task is explicit.",
-                required=False,
+                required=True,
                 answer_type=AnswerType.FREE_TEXT,
             )
         )

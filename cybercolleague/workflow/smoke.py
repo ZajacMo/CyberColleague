@@ -32,6 +32,11 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         description="User opened the project outline.",
         pinned=True,
     )
+    answered_scope = service.answer_question(
+        session_id,
+        "missing_project_scope",
+        "workflow module",
+    )
     answered_output = service.answer_question(
         session_id,
         "missing_expected_output",
@@ -55,6 +60,7 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
             started.turn.kind.value,
             with_context.turn.kind.value,
             with_resource.turn.kind.value,
+            answered_scope.turn.kind.value,
             answered_output.turn.kind.value,
             ready.turn.kind.value,
             checkpoint.turn.kind.value,

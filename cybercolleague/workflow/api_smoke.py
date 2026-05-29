@@ -97,6 +97,16 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
                 ),
                 "record tool result",
             )
+            answered_scope = _expect_ok(
+                client.post(
+                    f"/api/workflows/{session_id}/answer",
+                    json={
+                        "question_id": "missing_project_scope",
+                        "answer": "workflow module",
+                    },
+                ),
+                "answer project scope",
+            )
             answered_output = _expect_ok(
                 client.post(
                     f"/api/workflows/{session_id}/answer",
@@ -156,6 +166,7 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
             with_resource["turn"]["kind"],
             tool_request["turn"]["kind"],
             tool_result["turn"]["kind"],
+            answered_scope["turn"]["kind"],
             answered_output["turn"]["kind"],
             ready["turn"]["kind"],
             checkpoint["turn"]["kind"],

@@ -29,8 +29,8 @@ class TestClarification:
 
         assert "vague_goal" in question_ids
 
-    def test_missing_scope_is_optional(self):
-        """Test project scope question is useful but not blocking."""
+    def test_missing_scope_is_required(self):
+        """Test project scope question blocks scattered work."""
         session = WorkSession(goal="Add workflow state primitives")
 
         questions = generate_clarifying_questions(session)
@@ -39,7 +39,7 @@ class TestClarification:
             if question.id == "missing_project_scope"
         )
 
-        assert scope_question.required is False
+        assert scope_question.required is True
         assert scope_question.answer_type == AnswerType.CHOICE
 
     def test_known_scope_avoids_scope_question(self):

@@ -41,6 +41,8 @@ class TestWorkflowSnapshot:
         """Test snapshot output can be encoded as JSON."""
         session = WorkflowSession()
         session.add_user_goal("Continue the research project")
+        session.add_user_context("The workflow module matters most.")
+        session.answer_question("missing_project_scope", "workflow module")
         session.answer_question("missing_expected_output", "analysis")
         session.answer_question("missing_execution_boundary", "ask before edits")
         turn = WorkflowEngine(session=session).advance()
@@ -79,17 +81,20 @@ class TestWorkflowSnapshot:
         session = WorkflowSession()
         session.add_user_goal("Continue the research project")
         session.add_user_context("The workflow module matters most.")
+        session.answer_question("missing_project_scope", "workflow module")
         session.answer_question("missing_expected_output", "analysis")
         session.answer_question("missing_execution_boundary", "ask before edits")
         turn = WorkflowEngine(session=session).advance()
         data = build_workflow_snapshot(session, turn).to_dict()
 
         restored = restore_workflow_session(data)
+        restored_event_count = len(restored.events.events)
         restored_turn = WorkflowEngine(restored).advance()
 
         assert restored.work.id == session.work.id
         assert restored.work.goal == "Continue the research project"
         assert restored.work.known_facts["expected_output"] == "analysis"
         assert len(restored.context.items) == len(session.context.items)
-        assert len(restored.events.events) == len(session.events.events)
+        assert restored_event_count == len(session.events.events)
+        assert len(restored.events.events) >= restored_event_count
         assert restored_turn.kind == WorkflowTurnKind.READY_TO_ACT

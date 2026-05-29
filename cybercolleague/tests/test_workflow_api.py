@@ -182,6 +182,13 @@ class TestWorkflowAPI:
                 "title": "Project plan",
             },
         )
+        scope_answer = client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={
+                "question_id": "missing_project_scope",
+                "answer": "workflow module",
+            },
+        )
         first_answer = client.post(
             f"/api/workflows/{session_id}/answer",
             json={
@@ -199,6 +206,7 @@ class TestWorkflowAPI:
         status = client.get(f"/api/workflows/{session_id}/status")
 
         assert context.status_code == 200
+        assert scope_answer.status_code == 200
         assert first_answer.status_code == 200
         assert second_answer.status_code == 200
         assert second_answer.json()["turn"]["kind"] == "ready_to_act"

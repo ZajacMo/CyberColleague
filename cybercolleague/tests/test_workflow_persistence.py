@@ -22,6 +22,8 @@ class TestWorkflowPersistence:
         """Test a workflow snapshot round-trips through JSON storage."""
         session = WorkflowSession()
         session.add_user_goal("Continue research")
+        session.add_user_context("The workflow module matters most.")
+        session.answer_question("missing_project_scope", "workflow module")
         session.answer_question("missing_expected_output", "analysis")
         session.answer_question("missing_execution_boundary", "ask before edits")
         turn = WorkflowEngine(session).advance()
@@ -75,6 +77,8 @@ class TestWorkflowPersistence:
         """Test persisted snapshots can be restored into WorkflowSession."""
         session = WorkflowSession()
         session.add_user_goal("Restore me")
+        session.add_user_context("The workflow module matters most.")
+        session.answer_question("missing_project_scope", "workflow module")
         session.answer_question("missing_expected_output", "analysis")
         session.answer_question("missing_execution_boundary", "ask before edits")
         turn = WorkflowEngine(session).advance()

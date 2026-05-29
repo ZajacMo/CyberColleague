@@ -74,6 +74,7 @@ class TestWorkflowSession:
         """Test planning runs against the bound work session."""
         session = WorkflowSession()
         session.add_user_goal("Add a context bridge")
+        session.add_user_context("The workflow module matters most.")
         session.work.add_fact("project_scope", "workflow module")
         session.work.add_fact("expected_output", "code")
         session.work.add_fact("execution_boundary", "ask before edits")
@@ -90,6 +91,7 @@ class TestWorkflowSession:
         session = WorkflowSession()
         session.add_user_goal("Add a context bridge")
         session.work.add_fact("project_scope", "workflow module")
+        session.add_user_context("The workflow module matters most.")
 
         plan = session.build_initial_plan()
 
@@ -108,7 +110,10 @@ class TestWorkflowSession:
         session.add_user_goal("Add a context bridge")
         plan = session.build_initial_plan()
 
-        answered_question = plan.steps[0].title
+        answered_question = next(
+            step.title for step in plan.steps
+            if "最终交付" in step.title
+        )
         item = session.answer_question("missing_expected_output", "代码和简短说明")
 
         assert session.work.known_facts["expected_output"] == "代码和简短说明"
@@ -137,6 +142,7 @@ class TestWorkflowSession:
         session = WorkflowSession()
         session.add_user_goal("Add a context bridge")
         session.answer_question("missing_project_scope", "workflow module")
+        session.answer_question("missing_core_context", "The workflow module matters most.")
         session.answer_question("missing_expected_output", "code")
         session.answer_question("missing_execution_boundary", "ask before edits")
 
