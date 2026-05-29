@@ -35,6 +35,8 @@ class ContextEventType(Enum):
     PLAN_BUILT = "plan_built"
     TOOL_REQUESTED = "tool_requested"
     TOOL_RESULT_RECORDED = "tool_result_recorded"
+    VERIFICATION_RECORDED = "verification_recorded"
+    DELIVERY_RECORDED = "delivery_recorded"
     CHECKPOINT_RECORDED = "checkpoint_recorded"
 
 

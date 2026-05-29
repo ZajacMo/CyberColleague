@@ -218,6 +218,8 @@ class WorkflowSession:
     ):
         """Record that a tool action was requested or planned."""
         label = summary or f"Requested tool: {tool_name}"
+        self.work.transition(TaskStatus.ACTING)
+        self.work.add_pending_step(label)
         return self.events.record(
             ContextEventType.TOOL_REQUESTED,
             label,
@@ -242,6 +244,13 @@ class WorkflowSession:
         correlation_id: str = "",
     ):
         """Record the result of a tool action."""
+        label = summary or f"Tool result: {tool_name}"
+        if success:
+            step_to_complete = self.work.pending_steps[-1] if self.work.pending_steps else label
+            self.work.complete_step(step_to_complete)
+            self.work.transition(TaskStatus.VERIFYING)
+        else:
+            self.work.transition(TaskStatus.NEEDS_REVIEW)
         return self.events.record(
             ContextEventType.TOOL_RESULT_RECORDED,
             summary,
@@ -255,6 +264,49 @@ class WorkflowSession:
                 "output_preview": output_preview,
             },
             correlation_id=correlation_id or tool_name,
+        )
+
+    def record_verification(
+        self,
+        summary: str,
+        *,
+        success: bool = True,
+        evidence: str = "",
+        completed_step: str = "",
+    ):
+        """Record verification after an action or tool result."""
+        if completed_step:
+            self.work.complete_step(completed_step)
+        self.work.transition(TaskStatus.READY_TO_ACT if success else TaskStatus.NEEDS_REVIEW)
+        return self.events.record(
+            ContextEventType.VERIFICATION_RECORDED,
+            summary,
+            actor=ContextEventActor.ASSISTANT,
+            source=ContextSource.UNKNOWN,
+            importance=ContextImportance.MEDIUM if success else ContextImportance.HIGH,
+            status=ContextEventStatus.RECORDED if success else ContextEventStatus.NEEDS_REVIEW,
+            payload={
+                "success": success,
+                "evidence": evidence,
+                "completed_step": completed_step,
+            },
+        )
+
+    def record_delivery(
+        self,
+        summary: str,
+        *,
+        result_preview: str = "",
+    ):
+        """Record final or user-facing delivery of work."""
+        self.work.transition(TaskStatus.DELIVERED)
+        return self.events.record(
+            ContextEventType.DELIVERY_RECORDED,
+            summary,
+            actor=ContextEventActor.ASSISTANT,
+            source=ContextSource.UNKNOWN,
+            importance=ContextImportance.HIGH,
+            payload={"result_preview": result_preview},
         )
 
     def answer_question(self, question_id: str, answer: str) -> ContextItem | None:
@@ -393,7 +445,17 @@ class WorkflowSession:
             )
             return plan
 
+        previous_status = self.work.status
         plan = build_initial_plan(self.work)
+        if previous_status in {
+            TaskStatus.ACTING,
+            TaskStatus.VERIFYING,
+            TaskStatus.NEEDS_REVIEW,
+            TaskStatus.DELIVERED,
+            TaskStatus.DONE,
+            TaskStatus.ERROR,
+        }:
+            self.work.transition(previous_status)
         self.events.record(
             ContextEventType.PLAN_BUILT,
             f"Built initial plan with {len(plan.steps)} steps.",

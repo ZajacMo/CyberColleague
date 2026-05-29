@@ -234,6 +234,37 @@ class WorkflowService:
         )
         return self._advance_and_save(session)
 
+    def record_verification(
+        self,
+        session_id: str,
+        summary: str,
+        *,
+        success: bool = True,
+        evidence: str = "",
+        completed_step: str = "",
+    ) -> WorkflowServiceResult:
+        """Record verification of the latest action and persist the workflow."""
+        session = self.load_workflow(session_id)
+        session.record_verification(
+            summary,
+            success=success,
+            evidence=evidence,
+            completed_step=completed_step,
+        )
+        return self._advance_and_save(session)
+
+    def record_delivery(
+        self,
+        session_id: str,
+        summary: str,
+        *,
+        result_preview: str = "",
+    ) -> WorkflowServiceResult:
+        """Record a user-facing delivery and persist the workflow."""
+        session = self.load_workflow(session_id)
+        session.record_delivery(summary, result_preview=result_preview)
+        return self._advance_and_save(session)
+
     def list_workflows(self) -> list[dict[str, Any]]:
         """List persisted workflows."""
         return list_workflow_snapshots(base_dir=self.base_dir)
@@ -285,6 +316,7 @@ class WorkflowService:
         turn_kind = turn.get("kind", "")
         action_readiness = build_action_readiness(
             turn_kind=turn_kind,
+            workflow_status=work.get("status", ""),
             clarification_summary=clarification_summary,
             context_inventory=context_inventory,
             progress_summary=progress_summary,

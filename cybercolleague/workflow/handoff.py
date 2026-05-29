@@ -93,10 +93,17 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         progress = handoff["progress_summary"]
         lines.append("Progress summary:")
         lines.append(f"- Checkpoints: {progress.get('checkpoint_count', 0)}")
+        lines.append(f"- Verifications: {progress.get('verification_count', 0)}")
         lines.append(f"- Tool results: {progress.get('successful_tool_count', 0)} successful, {progress.get('failed_tool_count', 0)} failed")
         latest_checkpoint = progress.get("latest_checkpoint")
         if latest_checkpoint:
             lines.append(f"- Latest checkpoint: {latest_checkpoint.get('summary', '')}")
+        latest_verification = progress.get("latest_verification")
+        if latest_verification:
+            lines.append(f"- Latest verification: {latest_verification.get('summary', '')}")
+        latest_delivery = progress.get("latest_delivery")
+        if latest_delivery:
+            lines.append(f"- Latest delivery: {latest_delivery.get('summary', '')}")
         latest_tool_result = progress.get("latest_tool_result")
         if latest_tool_result:
             lines.append(f"- Latest tool result: {latest_tool_result.get('summary', '')}")

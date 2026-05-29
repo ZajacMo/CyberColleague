@@ -50,6 +50,7 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
 def build_action_readiness(
     *,
     turn_kind: str,
+    workflow_status: str = "",
     clarification_summary: dict[str, Any],
     context_inventory: dict[str, Any],
     progress_summary: dict[str, Any] | None = None,
@@ -68,8 +69,23 @@ def build_action_readiness(
     if progress_summary.get("failed_tool_count", 0) > 0:
         warnings.append("failed_tool_results")
 
-    can_act = turn_kind == "ready_to_act" and not blockers
-    if blockers:
+    terminal_statuses = {"DELIVERED", "DONE"}
+    can_act = (
+        turn_kind == "ready_to_act"
+        and workflow_status not in terminal_statuses
+        and workflow_status != "NEEDS_REVIEW"
+        and not blockers
+    )
+
+    if workflow_status in terminal_statuses:
+        recommended_focus = "done"
+    elif workflow_status == "NEEDS_REVIEW":
+        recommended_focus = "review_with_user"
+    elif workflow_status == "VERIFYING":
+        recommended_focus = "verify_result"
+    elif workflow_status == "ACTING":
+        recommended_focus = "continue_execution"
+    elif blockers:
         recommended_focus = "ask_user"
     elif warnings:
         recommended_focus = "clarify_or_observe"
@@ -90,6 +106,14 @@ def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:
         event for event in events
         if _event_value(event, "event_type") == "checkpoint_recorded"
     ]
+    verifications = [
+        event for event in events
+        if _event_value(event, "event_type") == "verification_recorded"
+    ]
+    deliveries = [
+        event for event in events
+        if _event_value(event, "event_type") == "delivery_recorded"
+    ]
     tool_requests = [
         event for event in events
         if _event_value(event, "event_type") == "tool_requested"
@@ -103,22 +127,34 @@ def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:
         if _event_payload(event).get("success") is False
         or _event_value(event, "status") == "error"
     ]
+    failed_verifications = [
+        event for event in verifications
+        if _event_payload(event).get("success") is False
+        or _event_value(event, "status") == "needs_review"
+    ]
     successful_tool_results = [
         event for event in tool_results
         if event not in failed_tool_results
     ]
     latest_checkpoint = checkpoints[-1] if checkpoints else None
+    latest_verification = verifications[-1] if verifications else None
+    latest_delivery = deliveries[-1] if deliveries else None
 
     return {
         "completed_steps": list(_work_value(work, "completed_steps") or []),
         "pending_steps": list(_work_value(work, "pending_steps") or []),
         "checkpoint_count": len(checkpoints),
         "latest_checkpoint": _event_to_summary(latest_checkpoint),
+        "verification_count": len(verifications),
+        "failed_verification_count": len(failed_verifications),
+        "latest_verification": _event_to_summary(latest_verification),
+        "delivered": bool(deliveries),
+        "latest_delivery": _event_to_summary(latest_delivery),
         "tool_request_count": len(tool_requests),
         "successful_tool_count": len(successful_tool_results),
         "failed_tool_count": len(failed_tool_results),
         "latest_tool_result": _event_to_summary(tool_results[-1] if tool_results else None),
-        "needs_review": bool(failed_tool_results),
+        "needs_review": bool(failed_tool_results or failed_verifications),
     }
 
 

@@ -4,6 +4,22 @@ from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 from cybercolleague.workflow import WorkflowService, WorkflowTurnKind
 
 
+def _make_ready_workflow(service: WorkflowService, goal: str = "Continue research"):
+    started = service.start_workflow(goal)
+    service.answer_question(started.session.work.id, "missing_project_scope", "workflow module")
+    service.answer_question(
+        started.session.work.id,
+        "missing_core_context",
+        "The workflow module matters most.",
+    )
+    service.answer_question(started.session.work.id, "missing_expected_output", "analysis and code")
+    return service.answer_question(
+        started.session.work.id,
+        "missing_execution_boundary",
+        "ask before edits",
+    )
+
+
 class TestWorkflowService:
     """Test high-level workflow service behavior."""
 
@@ -274,6 +290,32 @@ class TestWorkflowService:
         assert result_events[-1].payload["success"] is True
         assert result_events[-1].payload["output_preview"] == "33 passed"
 
+    def test_execution_lifecycle_preserves_acting_and_verifying_status(self, tmp_path):
+        """Test tool execution moves ready workflows through acting and verifying."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+
+        requested = service.record_tool_request(
+            ready.session.work.id,
+            "shell_exec",
+            summary="Run tests",
+            correlation_id="tool-1",
+        )
+        succeeded = service.record_tool_result(
+            ready.session.work.id,
+            "shell_exec",
+            summary="Tests passed",
+            success=True,
+            output_preview="33 passed",
+            correlation_id="tool-1",
+        )
+
+        assert requested.session.work.status.name == "ACTING"
+        assert requested.session.work.pending_steps == ["Run tests"]
+        assert succeeded.session.work.status.name == "VERIFYING"
+        assert "Run tests" in succeeded.session.work.completed_steps
+        assert succeeded.session.work.pending_steps == []
+
     def test_record_failed_tool_result_marks_error(self, tmp_path):
         """Test failed tool results are marked as errors."""
         service = WorkflowService(base_dir=tmp_path)
@@ -293,6 +335,24 @@ class TestWorkflowService:
 
         assert result_events[-1].status.value == "error"
         assert result_events[-1].payload["success"] is False
+
+    def test_failed_tool_result_moves_ready_workflow_to_review(self, tmp_path):
+        """Test failed tool results move ready workflows to review."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+
+        failed = service.record_tool_result(
+            ready.session.work.id,
+            "shell_exec",
+            summary="Tests failed",
+            success=False,
+            output_preview="1 failed",
+        )
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert failed.session.work.status.name == "NEEDS_REVIEW"
+        assert next_action["can_act"] is False
+        assert next_action["action_readiness"]["recommended_focus"] == "review_with_user"
 
     def test_get_status_returns_compact_view(self, tmp_path):
         """Test service exposes a compact workflow status."""
@@ -348,6 +408,63 @@ class TestWorkflowService:
         assert status["progress_summary"]["failed_tool_count"] == 1
         assert status["progress_summary"]["needs_review"] is True
         assert "Run tests" in status["progress_summary"]["completed_steps"]
+
+    def test_verification_and_delivery_close_execution_loop(self, tmp_path):
+        """Test verification and delivery create a durable execution loop."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.record_tool_request(
+            ready.session.work.id,
+            "shell_exec",
+            summary="Run tests",
+            correlation_id="tool-1",
+        )
+        service.record_tool_result(
+            ready.session.work.id,
+            "shell_exec",
+            summary="Tests passed",
+            success=True,
+            output_preview="33 passed",
+            correlation_id="tool-1",
+        )
+        verified = service.record_verification(
+            ready.session.work.id,
+            "Tests passed locally.",
+            success=True,
+            evidence="33 passed",
+        )
+        delivered = service.record_delivery(
+            ready.session.work.id,
+            "Delivered verified progress to the user.",
+            result_preview="Tests passed locally.",
+        )
+        status = service.get_status(ready.session.work.id)
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert verified.session.work.status.name == "READY_TO_ACT"
+        assert delivered.session.work.status.name == "DELIVERED"
+        assert status["progress_summary"]["verification_count"] == 1
+        assert status["progress_summary"]["delivered"] is True
+        assert next_action["can_act"] is False
+        assert next_action["action_readiness"]["recommended_focus"] == "done"
+
+    def test_failed_verification_moves_workflow_to_review(self, tmp_path):
+        """Test failed verification requests review instead of continuing."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+
+        failed = service.record_verification(
+            ready.session.work.id,
+            "Output did not match the requested result.",
+            success=False,
+            evidence="Mismatch in generated report.",
+        )
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert failed.session.work.status.name == "NEEDS_REVIEW"
+        assert next_action["progress_summary"]["failed_verification_count"] == 1
+        assert next_action["progress_summary"]["needs_review"] is True
+        assert next_action["action_readiness"]["recommended_focus"] == "review_with_user"
 
     def test_get_snapshot_returns_full_persisted_view(self, tmp_path):
         """Test service exposes the full persisted workflow snapshot."""
@@ -461,10 +578,11 @@ class TestWorkflowService:
 
         next_action = service.get_next_action(started.session.work.id)
 
-        assert next_action["can_act"] is True
+        assert next_action["can_act"] is False
         assert next_action["progress_summary"]["failed_tool_count"] == 1
         assert next_action["progress_summary"]["needs_review"] is True
         assert "failed_tool_results" in next_action["action_readiness"]["warnings"]
+        assert next_action["action_readiness"]["recommended_focus"] == "review_with_user"
 
     def test_get_next_action_warns_on_unresolved_reference_roles(self, tmp_path):
         """Test ready workflows can still warn about generic references."""

@@ -83,6 +83,18 @@ class ToolResultRecord(BaseModel):
     correlation_id: str = ""
 
 
+class VerificationRecord(BaseModel):
+    summary: str
+    success: bool = True
+    evidence: str = ""
+    completed_step: str = ""
+
+
+class DeliveryRecord(BaseModel):
+    summary: str
+    result_preview: str = ""
+
+
 def get_workflow_service() -> WorkflowService:
     """Return the workflow service used by API endpoints."""
     return WorkflowService()
@@ -374,5 +386,39 @@ async def record_tool_result(
             success=request.success,
             output_preview=request.output_preview,
             correlation_id=request.correlation_id,
+        ).to_dict()
+    )
+
+
+@router.post("/{session_id}/verification")
+async def record_verification(
+    session_id: str,
+    request: VerificationRecord,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Record verification for a workflow action."""
+    return _run_service_call(
+        lambda: service.record_verification(
+            session_id,
+            request.summary,
+            success=request.success,
+            evidence=request.evidence,
+            completed_step=request.completed_step,
+        ).to_dict()
+    )
+
+
+@router.post("/{session_id}/delivery")
+async def record_delivery(
+    session_id: str,
+    request: DeliveryRecord,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Record a user-facing delivery."""
+    return _run_service_call(
+        lambda: service.record_delivery(
+            session_id,
+            request.summary,
+            result_preview=request.result_preview,
         ).to_dict()
     )

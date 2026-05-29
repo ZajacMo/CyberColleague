@@ -355,6 +355,53 @@ class TestWorkflowAPI:
         assert "tool_requested" in event_types
         assert "tool_result_recorded" in event_types
 
+    def test_verification_and_delivery_endpoints(self, client):
+        """Test recording verification and delivery through the API."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+        client.post(
+            f"/api/workflows/{session_id}/context",
+            json={"text": "The workflow module matters most."},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_project_scope", "answer": "workflow module"},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_expected_output", "answer": "analysis and code"},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_execution_boundary", "answer": "ask before edits"},
+        )
+
+        verified = client.post(
+            f"/api/workflows/{session_id}/verification",
+            json={
+                "summary": "Tests passed locally.",
+                "success": True,
+                "evidence": "33 passed",
+            },
+        )
+        delivered = client.post(
+            f"/api/workflows/{session_id}/delivery",
+            json={
+                "summary": "Delivered verified progress.",
+                "result_preview": "Tests passed locally.",
+            },
+        )
+        next_action = client.get(f"/api/workflows/{session_id}/next")
+
+        assert verified.status_code == 200
+        assert delivered.status_code == 200
+        assert delivered.json()["snapshot"]["work"]["status"] == "DELIVERED"
+        assert next_action.json()["progress_summary"]["delivered"] is True
+        assert next_action.json()["action_readiness"]["recommended_focus"] == "done"
+
     def test_context_pin_endpoint(self, client):
         """Test pinning and unpinning workflow context."""
         created = client.post(
