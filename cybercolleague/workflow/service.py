@@ -19,7 +19,12 @@ from .persistence import (
 )
 from .session import WorkflowSession
 from .snapshot import build_workflow_snapshot
-from .status import build_clarification_summary, build_workflow_status
+from .status import (
+    build_action_readiness,
+    build_clarification_summary,
+    build_context_inventory,
+    build_workflow_status,
+)
 
 
 @dataclass
@@ -269,7 +274,15 @@ class WorkflowService:
             questions,
             required_questions=blocking_questions,
         )
+        context_inventory = build_context_inventory(
+            snapshot.get("context", {}).get("items", [])
+        )
         turn_kind = turn.get("kind", "")
+        action_readiness = build_action_readiness(
+            turn_kind=turn_kind,
+            clarification_summary=clarification_summary,
+            context_inventory=context_inventory,
+        )
         next_step = plan.get("next_step")
 
         return {
@@ -277,7 +290,7 @@ class WorkflowService:
             "goal": work.get("goal", ""),
             "status": work.get("status", ""),
             "turn": turn_kind,
-            "can_act": turn_kind == "ready_to_act" and not blocking_questions,
+            "can_act": action_readiness["can_act"],
             "should_ask_user": bool(blocking_questions) or turn_kind in {
                 "needs_goal",
                 "needs_clarification",
@@ -287,6 +300,8 @@ class WorkflowService:
             "blocking_questions": blocking_questions,
             "active_questions": questions,
             "clarification_summary": clarification_summary,
+            "context_inventory": context_inventory,
+            "action_readiness": action_readiness,
             "agent_context": turn.get("agent_context") or snapshot.get("agent_context", ""),
         }
 

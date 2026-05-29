@@ -37,6 +37,8 @@ def build_workflow_handoff(
         "next_step_title": next_action.get("next_step_title", ""),
         "blocking_questions": next_action.get("blocking_questions", []),
         "clarification_summary": next_action.get("clarification_summary", {}),
+        "context_inventory": next_action.get("context_inventory", {}),
+        "action_readiness": next_action.get("action_readiness", {}),
         "pinned_context": pinned_context,
         "recent_context": recent_context,
         "recent_activity": recent_activity,
@@ -67,6 +69,24 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
             f"- {question.get('id', '')}: {question.get('question', '')}"
             for question in handoff["blocking_questions"]
         )
+
+    if handoff["action_readiness"]:
+        readiness = handoff["action_readiness"]
+        lines.append("Action readiness:")
+        lines.append(f"- Recommended focus: {readiness.get('recommended_focus', 'unknown')}")
+        if readiness.get("blockers"):
+            lines.append(f"- Blockers: {', '.join(readiness['blockers'])}")
+        if readiness.get("warnings"):
+            lines.append(f"- Warnings: {', '.join(readiness['warnings'])}")
+
+    if handoff["context_inventory"]:
+        inventory = handoff["context_inventory"]
+        lines.append("Context inventory:")
+        lines.append(f"- Total context items: {inventory.get('total', 0)}")
+        lines.append(f"- Resources: {inventory.get('resource_count', 0)}")
+        unresolved = inventory.get("unresolved_reference_ids") or []
+        if unresolved:
+            lines.append(f"- Unresolved reference roles: {', '.join(unresolved)}")
 
     if handoff["pinned_context"]:
         lines.append("Pinned context:")

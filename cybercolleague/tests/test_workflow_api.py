@@ -143,6 +143,8 @@ class TestWorkflowAPI:
         assert data["blocking_questions"]
         assert data["clarification_summary"]["has_blockers"] is True
         assert data["clarification_summary"]["next_question"]["id"]
+        assert data["action_readiness"]["can_act"] is False
+        assert data["context_inventory"]["total"] >= 1
 
     def test_get_workflow_handoff(self, client):
         """Test fetching a compact workflow handoff package."""
@@ -166,9 +168,12 @@ class TestWorkflowAPI:
         assert data["can_act"] is False
         assert data["blocking_questions"]
         assert data["clarification_summary"]["has_blockers"] is True
+        assert data["action_readiness"]["recommended_focus"] == "ask_user"
+        assert data["context_inventory"]["total"] >= 2
         assert data["pinned_context"]
         assert len(data["recent_activity"]) == 2
         assert "Goal: Continue the research project" in data["handoff_prompt"]
+        assert "Context inventory:" in data["handoff_prompt"]
 
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""

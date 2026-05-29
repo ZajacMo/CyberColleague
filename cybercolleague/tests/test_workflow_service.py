@@ -308,6 +308,8 @@ class TestWorkflowService:
         assert status["active_questions"]
         assert status["clarification_summary"]["has_blockers"] is True
         assert status["clarification_summary"]["next_question"]["id"]
+        assert status["context_inventory"]["total"] >= 2
+        assert status["context_inventory"]["role_counts"]["goal"] == 1
         assert status["event_count"] >= 1
 
     def test_get_snapshot_returns_full_persisted_view(self, tmp_path):
@@ -347,6 +349,9 @@ class TestWorkflowService:
         assert next_action["blocking_questions"]
         assert next_action["clarification_summary"]["has_blockers"] is True
         assert next_action["clarification_summary"]["required_count"] >= 1
+        assert next_action["action_readiness"]["can_act"] is False
+        assert "clarification_required" in next_action["action_readiness"]["blockers"]
+        assert next_action["context_inventory"]["total"] >= 1
         assert next_action["next_step"]["kind"] == "ask_user"
 
     def test_get_next_action_allows_ready_workflows(self, tmp_path):
@@ -380,7 +385,59 @@ class TestWorkflowService:
         assert next_action["should_ask_user"] is False
         assert next_action["blocking_questions"] == []
         assert next_action["clarification_summary"]["has_blockers"] is False
+        assert next_action["action_readiness"]["can_act"] is True
+        assert next_action["action_readiness"]["recommended_focus"] == "execute_next_step"
         assert next_action["next_step"]["kind"] == "observe"
+
+    def test_get_next_action_warns_on_unresolved_reference_roles(self, tmp_path):
+        """Test ready workflows can still warn about generic references."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+        service.answer_question(
+            started.session.work.id,
+            "missing_project_scope",
+            "workflow module",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_core_context",
+            "The workflow module matters most.",
+        )
+        service.add_reference(
+            started.session.work.id,
+            title="brief.docx",
+            uri_or_path="/work/brief.docx",
+            content="User opened a project brief.",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "reference_role_unclear",
+            "This is background material.",
+        )
+        unresolved = service.add_reference(
+            started.session.work.id,
+            title="extra.pdf",
+            uri_or_path="/work/extra.pdf",
+            content="User opened an extra PDF.",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_expected_output",
+            "analysis and code",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_execution_boundary",
+            "ask before edits",
+        )
+
+        next_action = service.get_next_action(started.session.work.id)
+
+        assert next_action["can_act"] is True
+        assert "unresolved_reference_roles" in next_action["action_readiness"]["warnings"]
+        assert unresolved.session.context.items[-1].id in (
+            next_action["context_inventory"]["unresolved_reference_ids"]
+        )
 
     def test_get_handoff_packages_next_action_and_context(self, tmp_path):
         """Test handoff packages the state an agent needs next."""
@@ -398,9 +455,12 @@ class TestWorkflowService:
         assert handoff["can_act"] is False
         assert handoff["blocking_questions"]
         assert handoff["clarification_summary"]["has_blockers"] is True
+        assert handoff["action_readiness"]["recommended_focus"] == "ask_user"
+        assert handoff["context_inventory"]["total"] >= 2
         assert handoff["pinned_context"]
         assert len(handoff["recent_activity"]) == 2
         assert "Goal: Continue research" in handoff["handoff_prompt"]
+        assert "Context inventory:" in handoff["handoff_prompt"]
 
     def test_get_handoff_allows_ready_workflows(self, tmp_path):
         """Test handoff reflects when a workflow is ready for action."""
@@ -433,6 +493,7 @@ class TestWorkflowService:
         assert handoff["should_ask_user"] is False
         assert handoff["next_step"]["kind"] == "observe"
         assert handoff["blocking_questions"] == []
+        assert handoff["action_readiness"]["can_act"] is True
 
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
