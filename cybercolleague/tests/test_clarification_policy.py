@@ -85,6 +85,25 @@ class TestClarificationPolicy:
 
         assert "reference_role_unclear" not in question_ids
 
+    def test_typed_resource_role_does_not_ask_reference_role(self):
+        """Test resources with a specific role do not need role clarification."""
+        session = WorkflowSession()
+        session.add_user_goal("Continue my research project")
+        session.record_opened_resource(
+            source=ContextSource.DOCUMENT,
+            title="progress.docx",
+            description="User opened the latest progress report.",
+            role=ContextRole.CURRENT_STATE,
+        )
+        session.work.add_fact("project_scope", "research materials")
+        session.work.add_fact("expected_output", "analysis")
+        session.work.add_fact("execution_boundary", "ask before edits")
+
+        questions = generate_session_questions(session, record_events=False)
+        question_ids = {question.id for question in questions}
+
+        assert "reference_role_unclear" not in question_ids
+
     def test_missing_expected_output_and_execution_boundary_are_required(self):
         """Test deliverable and execution permissions are required questions."""
         session = WorkflowSession()

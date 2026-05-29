@@ -129,6 +129,12 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     opened.add_argument("--text", default="", help="What the user said about this resource")
     opened.add_argument("--mime-type", default="", help="Optional MIME type for source inference")
     opened.add_argument(
+        "--role",
+        default=ContextRole.REFERENCE.value,
+        choices=[role.value for role in ContextRole],
+        help="How this resource should be used in the workflow",
+    )
+    opened.add_argument(
         "--importance",
         default=ContextImportance.MEDIUM.value,
         choices=[importance.value for importance in ContextImportance],
@@ -261,6 +267,7 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 title=args.title,
                 uri_or_path=args.path,
                 description=args.text,
+                role=ContextRole(args.role),
                 importance=ContextImportance(args.importance),
                 pinned=args.pinned,
                 mime_type=args.mime_type,

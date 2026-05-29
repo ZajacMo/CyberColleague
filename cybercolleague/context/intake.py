@@ -125,6 +125,29 @@ class ContextRole(Enum):
     QUESTION = "question"
 
 
+def infer_context_role(text: str) -> ContextRole:
+    """Infer how a resource should be used from a short user explanation."""
+    normalized = text.strip().lower()
+    if not normalized:
+        return ContextRole.IMPORTANT_NOTE
+
+    if any(keyword in normalized for keyword in ("goal", "target", "deliverable", "output")):
+        return ContextRole.GOAL
+    if any(keyword in normalized for keyword in ("current", "progress", "state", "status")):
+        return ContextRole.CURRENT_STATE
+    if any(keyword in normalized for keyword in ("problem", "bug", "error", "issue", "failure")):
+        return ContextRole.PROBLEM
+    if any(keyword in normalized for keyword in ("constraint", "requirement", "rule", "must")):
+        return ContextRole.CONSTRAINT
+    if any(keyword in normalized for keyword in ("decision", "choice", "confirmed")):
+        return ContextRole.DECISION
+    if any(keyword in normalized for keyword in ("question", "unclear", "unknown")):
+        return ContextRole.QUESTION
+    if any(keyword in normalized for keyword in ("background", "reference", "context", "material")):
+        return ContextRole.BACKGROUND
+    return ContextRole.IMPORTANT_NOTE
+
+
 class ContextImportance(Enum):
     """User or system assigned importance for a context item."""
 
@@ -245,6 +268,14 @@ class WorkspaceContext:
         for item in self.items:
             if item.id == item_id:
                 item.pinned = pinned
+                return True
+        return False
+
+    def set_item_role(self, item_id: str, role: ContextRole) -> bool:
+        """Set how an item should be used by the workflow."""
+        for item in self.items:
+            if item.id == item_id:
+                item.role = role
                 return True
         return False
 

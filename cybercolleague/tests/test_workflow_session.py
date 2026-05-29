@@ -70,6 +70,26 @@ class TestWorkflowSession:
         assert session.events.events[-1].event_type == ContextEventType.REFERENCE_ADDED
         assert session.events.events[-1].resource_uri == "/research/paper.pdf"
 
+    def test_reference_role_answer_updates_latest_reference(self):
+        """Test answering a reference-role question updates the resource role."""
+        session = WorkflowSession()
+        item = session.add_reference(
+            source=ContextSource.DOCUMENT,
+            title="progress.docx",
+            uri_or_path="/work/progress.docx",
+            content="User opened a progress document.",
+        )
+
+        answer_item = session.answer_question(
+            "reference_role_unclear",
+            "This is the current progress report.",
+        )
+
+        assert item.role == ContextRole.CURRENT_STATE
+        assert item.metadata["role_explanation"] == "This is the current progress report."
+        assert answer_item is not None
+        assert answer_item.title == "Reference role"
+
     def test_build_initial_plan_uses_work_state(self):
         """Test planning runs against the bound work session."""
         session = WorkflowSession()

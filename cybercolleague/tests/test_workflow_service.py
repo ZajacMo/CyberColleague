@@ -1,6 +1,6 @@
 """Tests for workflow service operations."""
 
-from cybercolleague.context import ContextImportance, ContextSource
+from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 from cybercolleague.workflow import WorkflowService, WorkflowTurnKind
 
 
@@ -164,6 +164,24 @@ class TestWorkflowService:
 
         assert document.session.context.get_by_source(ContextSource.DOCUMENT)
         assert image.session.context.get_by_source(ContextSource.IMAGE)
+
+    def test_open_resource_records_specific_role(self, tmp_path):
+        """Test opened resources can carry a direct workflow role."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        updated = service.open_resource(
+            started.session.work.id,
+            title="error.png",
+            uri_or_path="/work/error.png",
+            description="User opened a screenshot of the error.",
+            role=ContextRole.PROBLEM,
+        )
+
+        item = updated.session.context.items[-1]
+
+        assert item.source == ContextSource.IMAGE
+        assert item.role == ContextRole.PROBLEM
 
     def test_list_workflows(self, tmp_path):
         """Test service can list persisted workflows."""

@@ -14,6 +14,7 @@ from cybercolleague.context import (
     ContextRole,
     ContextSource,
     WorkspaceContext,
+    infer_context_role,
     infer_context_source,
 )
 
@@ -143,6 +144,7 @@ class WorkflowSession:
         title: str = "",
         uri_or_path: str = "",
         description: str = "",
+        role: ContextRole = ContextRole.REFERENCE,
         importance: ContextImportance = ContextImportance.MEDIUM,
         pinned: bool = False,
         mime_type: str = "",
@@ -158,7 +160,7 @@ class WorkflowSession:
         content = description or "User opened or showed this resource."
         item = ContextItem(
             source=resolved_source,
-            role=ContextRole.REFERENCE,
+            role=role,
             title=title,
             content=content,
             uri_or_path=uri_or_path,
@@ -308,6 +310,7 @@ class WorkflowSession:
                 pinned=True,
             )
         if question_id == "reference_role_unclear":
+            self.apply_reference_role_answer(normalized)
             return self.add_user_context(
                 normalized,
                 title="Reference role",
@@ -323,6 +326,37 @@ class WorkflowSession:
             importance=ContextImportance.MEDIUM,
             pinned=False,
         )
+
+    def apply_reference_role_answer(self, answer: str) -> ContextItem | None:
+        """Apply a free-text role explanation to the latest generic reference."""
+        target = self._latest_generic_reference()
+        if target is None:
+            return None
+        inferred_role = infer_context_role(answer)
+        if inferred_role == ContextRole.IMPORTANT_NOTE:
+            inferred_role = ContextRole.BACKGROUND
+        target.role = inferred_role
+        target.metadata["role_explanation"] = answer
+        self.events.record(
+            ContextEventType.CONTEXT_ITEM_ADDED,
+            f"Updated reference role: {target.title or target.uri_or_path or target.id}",
+            actor=ContextEventActor.SYSTEM,
+            source=target.source,
+            importance=ContextImportance.MEDIUM,
+            context_item_ids=[target.id],
+            resource_uri=target.uri_or_path,
+            payload={
+                "role": inferred_role.value,
+                "role_explanation": answer,
+            },
+        )
+        return target
+
+    def _latest_generic_reference(self) -> ContextItem | None:
+        for item in reversed(self.context.items):
+            if item.role == ContextRole.REFERENCE:
+                return item
+        return None
 
     def build_initial_plan(self) -> TaskPlan:
         """Build a task plan from the current work state."""

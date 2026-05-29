@@ -14,6 +14,7 @@ from .intake import (
     ContextSource,
     WorkspaceContext,
     infer_context_source,
+    infer_context_role,
 )
 
 __all__ = [
@@ -28,4 +29,5 @@ __all__ = [
     "ContextSource",
     "WorkspaceContext",
     "infer_context_source",
+    "infer_context_role",
 ]

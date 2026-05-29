@@ -284,6 +284,29 @@ class TestWorkflowAPI:
         assert document.json()["snapshot"]["context"]["items"][-1]["source"] == "document"
         assert image.json()["snapshot"]["context"]["items"][-1]["source"] == "image"
 
+    def test_open_resource_accepts_role(self, client):
+        """Test API callers can mark what an opened resource means."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+
+        response = client.post(
+            f"/api/workflows/{session_id}/open",
+            json={
+                "title": "error.png",
+                "path": "/work/error.png",
+                "text": "User opened an error screenshot.",
+                "role": "problem",
+            },
+        )
+
+        assert response.status_code == 200
+        item = response.json()["snapshot"]["context"]["items"][-1]
+        assert item["source"] == "image"
+        assert item["role"] == "problem"
+
     def test_tool_request_and_result_endpoints(self, client):
         """Test recording tool execution trace through the API."""
         created = client.post(

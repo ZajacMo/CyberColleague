@@ -50,6 +50,7 @@ class OpenResourceRequest(BaseModel):
     path: str = ""
     text: str = ""
     mime_type: str = ""
+    role: str = ContextRole.REFERENCE.value
     importance: str = ContextImportance.MEDIUM.value
     pinned: bool = False
 
@@ -297,6 +298,7 @@ async def open_resource(
             title=request.title,
             uri_or_path=request.path,
             description=request.text,
+            role=_parse_enum(ContextRole, request.role, "role"),
             importance=_parse_enum(ContextImportance, request.importance, "importance"),
             pinned=request.pinned,
             mime_type=request.mime_type,

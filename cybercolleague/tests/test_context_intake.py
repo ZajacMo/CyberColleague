@@ -6,6 +6,7 @@ from cybercolleague.context.intake import (
     ContextRole,
     ContextSource,
     WorkspaceContext,
+    infer_context_role,
     infer_context_source,
 )
 
@@ -125,6 +126,24 @@ class TestWorkspaceContext:
         assert missing is False
         assert item.pinned is True
 
+    def test_set_item_role_updates_usage(self):
+        """Test context item role can be updated after user explanation."""
+        context = WorkspaceContext(session_id="abc123")
+        item = context.add_item(
+            ContextItem(
+                source=ContextSource.DOCUMENT,
+                role=ContextRole.REFERENCE,
+                content="A report the user opened.",
+            )
+        )
+
+        updated = context.set_item_role(item.id, ContextRole.CURRENT_STATE)
+        missing = context.set_item_role("missing", ContextRole.PROBLEM)
+
+        assert updated is True
+        assert missing is False
+        assert item.role == ContextRole.CURRENT_STATE
+
     def test_prompt_context_prioritizes_pinned_items(self):
         """Test prompt context puts pinned guidance first."""
         context = WorkspaceContext(session_id="abc123")
@@ -183,3 +202,20 @@ class TestContextSourceInference:
             title="report",
             mime_type="application/pdf",
         ) == ContextSource.PDF
+
+
+class TestContextRoleInference:
+    """Test broad resource role inference."""
+
+    def test_infers_common_resource_roles(self):
+        """Test short explanations map to workflow usage roles."""
+        cases = {
+            "This is the current progress report.": ContextRole.CURRENT_STATE,
+            "This file shows the main error.": ContextRole.PROBLEM,
+            "This document is background material.": ContextRole.BACKGROUND,
+            "This contains the final deliverable target.": ContextRole.GOAL,
+            "This records a confirmed decision.": ContextRole.DECISION,
+        }
+
+        for text, expected in cases.items():
+            assert infer_context_role(text) == expected
