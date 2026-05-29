@@ -14,6 +14,7 @@ from cybercolleague.context import (
     ContextRole,
     ContextSource,
     WorkspaceContext,
+    infer_context_source,
 )
 
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
@@ -90,62 +91,85 @@ class WorkflowSession:
     def add_reference(
         self,
         *,
-        source: ContextSource,
         content: str,
+        source: ContextSource = ContextSource.UNKNOWN,
         title: str = "",
         uri_or_path: str = "",
         role: ContextRole = ContextRole.REFERENCE,
         importance: ContextImportance = ContextImportance.MEDIUM,
         pinned: bool = False,
+        mime_type: str = "",
     ) -> ContextItem:
         """Record a file, webpage, note, dataset, or other task reference."""
+        resolved_source = source
+        if resolved_source == ContextSource.UNKNOWN:
+            resolved_source = infer_context_source(
+                uri_or_path=uri_or_path,
+                title=title,
+                mime_type=mime_type,
+            )
         item = ContextItem(
-            source=source,
+            source=resolved_source,
             role=role,
             title=title,
             content=content,
             uri_or_path=uri_or_path,
             importance=importance,
             pinned=pinned,
+            metadata={"mime_type": mime_type} if mime_type else {},
         )
         self.context.add_item(item)
         self.events.record(
             ContextEventType.REFERENCE_ADDED,
             content,
             actor=ContextEventActor.USER,
-            source=source,
+            source=resolved_source,
             importance=importance,
             context_item_ids=[item.id],
             resource_uri=uri_or_path,
-            payload={"title": title, "role": role.value, "pinned": pinned},
+            payload={
+                "title": title,
+                "role": role.value,
+                "pinned": pinned,
+                "mime_type": mime_type,
+            },
         )
         return item
 
     def record_opened_resource(
         self,
         *,
-        source: ContextSource,
+        source: ContextSource = ContextSource.UNKNOWN,
         title: str = "",
         uri_or_path: str = "",
         description: str = "",
         importance: ContextImportance = ContextImportance.MEDIUM,
         pinned: bool = False,
+        mime_type: str = "",
     ) -> ContextItem:
         """Record a resource the user opened or showed during work."""
+        resolved_source = source
+        if resolved_source == ContextSource.UNKNOWN:
+            resolved_source = infer_context_source(
+                uri_or_path=uri_or_path,
+                title=title,
+                mime_type=mime_type,
+            )
         content = description or "User opened or showed this resource."
         item = ContextItem(
-            source=source,
+            source=resolved_source,
             role=ContextRole.REFERENCE,
             title=title,
             content=content,
             uri_or_path=uri_or_path,
             importance=importance,
             pinned=pinned,
+            metadata={"mime_type": mime_type} if mime_type else {},
         )
         self.context.add_item(item)
         event = self.events.record_resource_opened(
             title,
-            source=source,
+            source=resolved_source,
             resource_uri=uri_or_path,
             importance=importance,
         )

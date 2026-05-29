@@ -93,10 +93,16 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     reference = workflow_subparsers.add_parser("reference", help="Add a workflow reference")
     _add_common_options(reference)
     reference.add_argument("--id", required=True, help="Workflow session id")
-    reference.add_argument("--source", required=True, choices=[source.value for source in ContextSource])
+    reference.add_argument(
+        "--source",
+        default=ContextSource.UNKNOWN.value,
+        choices=[source.value for source in ContextSource],
+        help="Reference source type; inferred from path/title when omitted",
+    )
     reference.add_argument("--text", required=True, help="Reference summary")
     reference.add_argument("--title", default="", help="Reference title")
     reference.add_argument("--path", default="", help="Reference URI or local path")
+    reference.add_argument("--mime-type", default="", help="Optional MIME type for source inference")
     reference.add_argument(
         "--role",
         default=ContextRole.REFERENCE.value,
@@ -112,10 +118,16 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     opened = workflow_subparsers.add_parser("open", help="Record an opened resource")
     _add_common_options(opened)
     opened.add_argument("--id", required=True, help="Workflow session id")
-    opened.add_argument("--source", required=True, choices=[source.value for source in ContextSource])
+    opened.add_argument(
+        "--source",
+        default=ContextSource.UNKNOWN.value,
+        choices=[source.value for source in ContextSource],
+        help="Resource source type; inferred from path/title when omitted",
+    )
     opened.add_argument("--title", default="", help="Resource title")
     opened.add_argument("--path", default="", help="Resource URI or local path")
     opened.add_argument("--text", default="", help="What the user said about this resource")
+    opened.add_argument("--mime-type", default="", help="Optional MIME type for source inference")
     opened.add_argument(
         "--importance",
         default=ContextImportance.MEDIUM.value,
@@ -237,6 +249,7 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 role=ContextRole(args.role),
                 importance=ContextImportance(args.importance),
                 pinned=args.pinned,
+                mime_type=args.mime_type,
             ),
             args.json,
         )
@@ -250,6 +263,7 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 description=args.text,
                 importance=ContextImportance(args.importance),
                 pinned=args.pinned,
+                mime_type=args.mime_type,
             ),
             args.json,
         )

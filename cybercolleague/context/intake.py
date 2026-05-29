@@ -6,7 +6,9 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
+from pathlib import PurePath
 from typing import Any
+from urllib.parse import urlparse
 
 
 class ContextSource(Enum):
@@ -17,12 +19,96 @@ class ContextSource(Enum):
     SCREEN = "screen"
     FILE = "file"
     PDF = "pdf"
+    DOCUMENT = "document"
+    IMAGE = "image"
+    SPREADSHEET = "spreadsheet"
+    PRESENTATION = "presentation"
     WEBPAGE = "webpage"
     OBSIDIAN = "obsidian"
     CODE = "code"
     TERMINAL = "terminal"
     DATASET = "dataset"
     UNKNOWN = "unknown"
+
+
+_CODE_SUFFIXES = {
+    ".c",
+    ".cc",
+    ".cpp",
+    ".css",
+    ".go",
+    ".html",
+    ".java",
+    ".js",
+    ".jsx",
+    ".json",
+    ".md",
+    ".py",
+    ".rs",
+    ".sh",
+    ".sql",
+    ".ts",
+    ".tsx",
+    ".yaml",
+    ".yml",
+}
+_DATASET_SUFFIXES = {".csv", ".db", ".jsonl", ".parquet", ".sqlite", ".tsv"}
+_DOCUMENT_SUFFIXES = {".doc", ".docx", ".odt", ".pages", ".rtf", ".txt"}
+_IMAGE_SUFFIXES = {".bmp", ".gif", ".heic", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff", ".webp"}
+_PRESENTATION_SUFFIXES = {".key", ".ppt", ".pptx"}
+_SPREADSHEET_SUFFIXES = {".numbers", ".ods", ".xls", ".xlsx"}
+
+
+def infer_context_source(
+    *,
+    uri_or_path: str = "",
+    title: str = "",
+    mime_type: str = "",
+) -> ContextSource:
+    """Infer a broad context source from a URL, local path, title, or MIME type."""
+    normalized_mime = mime_type.strip().lower()
+    if normalized_mime:
+        if normalized_mime == "application/pdf":
+            return ContextSource.PDF
+        if normalized_mime.startswith("image/"):
+            return ContextSource.IMAGE
+        if normalized_mime in {"text/html", "application/xhtml+xml"}:
+            return ContextSource.WEBPAGE
+        if "spreadsheet" in normalized_mime or "excel" in normalized_mime:
+            return ContextSource.SPREADSHEET
+        if "presentation" in normalized_mime or "powerpoint" in normalized_mime:
+            return ContextSource.PRESENTATION
+        if "wordprocessingml" in normalized_mime or "msword" in normalized_mime:
+            return ContextSource.DOCUMENT
+
+    value = (uri_or_path or title).strip()
+    if not value:
+        return ContextSource.UNKNOWN
+
+    parsed = urlparse(value)
+    if parsed.scheme in {"http", "https"}:
+        return ContextSource.WEBPAGE
+    if parsed.scheme == "obsidian":
+        return ContextSource.OBSIDIAN
+
+    suffix = PurePath(parsed.path or value).suffix.lower()
+    if suffix == ".pdf":
+        return ContextSource.PDF
+    if suffix in _IMAGE_SUFFIXES:
+        return ContextSource.IMAGE
+    if suffix in _DOCUMENT_SUFFIXES:
+        return ContextSource.DOCUMENT
+    if suffix in _SPREADSHEET_SUFFIXES:
+        return ContextSource.SPREADSHEET
+    if suffix in _PRESENTATION_SUFFIXES:
+        return ContextSource.PRESENTATION
+    if suffix in _DATASET_SUFFIXES:
+        return ContextSource.DATASET
+    if suffix in _CODE_SUFFIXES:
+        return ContextSource.CODE
+    if suffix:
+        return ContextSource.FILE
+    return ContextSource.UNKNOWN
 
 
 class ContextRole(Enum):

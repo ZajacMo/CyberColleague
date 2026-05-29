@@ -6,8 +6,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from cybercolleague.context import ContextSource
-
 from .service import WorkflowService
 
 
@@ -21,15 +19,14 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
 
     with_context = service.add_context(
         session_id,
-        "The Obsidian project plan is the source of truth.",
-        title="Project Plan",
+        "The project brief and current result chart are the source of truth.",
+        title="Project materials",
     )
     with_resource = service.open_resource(
         session_id,
-        source=ContextSource.OBSIDIAN,
-        title="Project Plan",
-        uri_or_path="obsidian://project-plan",
-        description="User opened the project outline.",
+        title="research-brief.docx",
+        uri_or_path="/work/research-brief.docx",
+        description="User opened the current project brief.",
         pinned=True,
     )
     answered_scope = service.answer_question(

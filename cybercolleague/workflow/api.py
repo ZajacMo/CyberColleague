@@ -30,10 +30,11 @@ class AddContextRequest(BaseModel):
 
 
 class AddReferenceRequest(BaseModel):
-    source: str
+    source: str = ""
     text: str
     title: str = ""
     path: str = ""
+    mime_type: str = ""
     role: str = ContextRole.REFERENCE.value
     importance: str = ContextImportance.MEDIUM.value
     pinned: bool = False
@@ -44,10 +45,11 @@ class SetContextPinRequest(BaseModel):
 
 
 class OpenResourceRequest(BaseModel):
-    source: str
+    source: str = ""
     title: str = ""
     path: str = ""
     text: str = ""
+    mime_type: str = ""
     importance: str = ContextImportance.MEDIUM.value
     pinned: bool = False
 
@@ -94,6 +96,12 @@ def _parse_enum(enum_type, value: str, field_name: str):
             status_code=422,
             detail=f"Invalid {field_name}: {value!r}. Expected one of: {allowed}",
         ) from exc
+
+
+def _parse_context_source(value: str) -> ContextSource:
+    if not value:
+        return ContextSource.UNKNOWN
+    return _parse_enum(ContextSource, value, "source")
 
 
 def _run_service_call(action):
@@ -246,13 +254,14 @@ async def add_reference(
     return _run_service_call(
         lambda: service.add_reference(
             session_id,
-            source=_parse_enum(ContextSource, request.source, "source"),
             content=request.text,
+            source=_parse_context_source(request.source),
             title=request.title,
             uri_or_path=request.path,
             role=_parse_enum(ContextRole, request.role, "role"),
             importance=_parse_enum(ContextImportance, request.importance, "importance"),
             pinned=request.pinned,
+            mime_type=request.mime_type,
         ).to_dict()
     )
 
@@ -284,12 +293,13 @@ async def open_resource(
     return _run_service_call(
         lambda: service.open_resource(
             session_id,
-            source=_parse_enum(ContextSource, request.source, "source"),
+            source=_parse_context_source(request.source),
             title=request.title,
             uri_or_path=request.path,
             description=request.text,
             importance=_parse_enum(ContextImportance, request.importance, "importance"),
             pinned=request.pinned,
+            mime_type=request.mime_type,
         ).to_dict()
     )
 

@@ -52,8 +52,8 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
                 client.post(
                     f"/api/workflows/{session_id}/context",
                     json={
-                        "text": "The Obsidian project plan is the source of truth.",
-                        "title": "Project Plan",
+                        "text": "The project brief and result image are the source of truth.",
+                        "title": "Project materials",
                     },
                 ),
                 "add context",
@@ -62,10 +62,9 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
                 client.post(
                     f"/api/workflows/{session_id}/open",
                     json={
-                        "source": "obsidian",
-                        "title": "Project Plan",
-                        "path": "obsidian://project-plan",
-                        "text": "User opened the project outline.",
+                        "title": "result.png",
+                        "path": "/work/result.png",
+                        "text": "User opened the latest result image.",
                         "pinned": True,
                     },
                 ),
@@ -91,7 +90,7 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
                         "tool_name": "screen_observe",
                         "summary": "Workspace observation recorded",
                         "success": True,
-                        "output_preview": "project plan visible",
+                        "output_preview": "project brief and result image visible",
                         "correlation_id": "smoke-tool-1",
                     },
                 ),

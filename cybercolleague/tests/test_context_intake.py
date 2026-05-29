@@ -6,6 +6,7 @@ from cybercolleague.context.intake import (
     ContextRole,
     ContextSource,
     WorkspaceContext,
+    infer_context_source,
 )
 
 
@@ -151,3 +152,34 @@ class TestWorkspaceContext:
         context = WorkspaceContext(session_id="abc123")
 
         assert context.build_prompt_context() == "Workspace context: none"
+
+
+class TestContextSourceInference:
+    """Test broad resource source inference."""
+
+    def test_infers_common_office_and_media_sources(self):
+        """Test common work files map to useful source types."""
+        cases = {
+            "paper.pdf": ContextSource.PDF,
+            "proposal.docx": ContextSource.DOCUMENT,
+            "diagram.png": ContextSource.IMAGE,
+            "analysis.xlsx": ContextSource.SPREADSHEET,
+            "slides.pptx": ContextSource.PRESENTATION,
+            "https://example.com/project": ContextSource.WEBPAGE,
+            "src/app.py": ContextSource.CODE,
+            "data/results.csv": ContextSource.DATASET,
+        }
+
+        for value, expected in cases.items():
+            assert infer_context_source(uri_or_path=value) == expected
+
+    def test_mime_type_takes_priority(self):
+        """Test MIME type can identify resources before file extension."""
+        assert infer_context_source(
+            uri_or_path="download",
+            mime_type="image/png",
+        ) == ContextSource.IMAGE
+        assert infer_context_source(
+            title="report",
+            mime_type="application/pdf",
+        ) == ContextSource.PDF

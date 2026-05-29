@@ -143,6 +143,28 @@ class TestWorkflowService:
         assert resource_events[-1].resource_uri == "obsidian://project-plan"
         assert updated.session.context.get_by_source(ContextSource.OBSIDIAN)
 
+    def test_open_resource_infers_source_from_path(self, tmp_path):
+        """Test opened files can infer their source type from the path."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+
+        document = service.open_resource(
+            started.session.work.id,
+            title="Research Brief",
+            uri_or_path="/work/research-brief.docx",
+            description="User opened a Word document with task notes.",
+            pinned=True,
+        )
+        image = service.open_resource(
+            started.session.work.id,
+            title="Result Plot",
+            uri_or_path="/work/result-plot.png",
+            description="User opened a chart image.",
+        )
+
+        assert document.session.context.get_by_source(ContextSource.DOCUMENT)
+        assert image.session.context.get_by_source(ContextSource.IMAGE)
+
     def test_list_workflows(self, tmp_path):
         """Test service can list persisted workflows."""
         service = WorkflowService(base_dir=tmp_path)

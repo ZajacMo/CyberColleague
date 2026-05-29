@@ -93,24 +93,26 @@ class WorkflowService:
         self,
         session_id: str,
         *,
-        source: ContextSource,
         content: str,
+        source: ContextSource = ContextSource.UNKNOWN,
         title: str = "",
         uri_or_path: str = "",
         role: ContextRole = ContextRole.REFERENCE,
         importance: ContextImportance = ContextImportance.MEDIUM,
         pinned: bool = False,
+        mime_type: str = "",
     ) -> WorkflowServiceResult:
         """Add a document, note, dataset, webpage, or code reference."""
         session = self.load_workflow(session_id)
         session.add_reference(
-            source=source,
             content=content,
+            source=source,
             title=title,
             uri_or_path=uri_or_path,
             role=role,
             importance=importance,
             pinned=pinned,
+            mime_type=mime_type,
         )
         return self._advance_and_save(session)
 
@@ -131,12 +133,13 @@ class WorkflowService:
         self,
         session_id: str,
         *,
-        source: ContextSource,
+        source: ContextSource = ContextSource.UNKNOWN,
         title: str = "",
         uri_or_path: str = "",
         description: str = "",
         importance: ContextImportance = ContextImportance.MEDIUM,
         pinned: bool = False,
+        mime_type: str = "",
     ) -> WorkflowServiceResult:
         """Record a resource the user opened or showed while explaining work."""
         session = self.load_workflow(session_id)
@@ -147,6 +150,7 @@ class WorkflowService:
             description=description,
             importance=importance,
             pinned=pinned,
+            mime_type=mime_type,
         )
         return self._advance_and_save(session)
 
