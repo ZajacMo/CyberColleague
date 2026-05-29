@@ -91,7 +91,7 @@ app.include_router(workflow_router)
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request):
     """Root page with simple UI."""
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request, "index.html")
 
 
 @app.get("/api/meetings")

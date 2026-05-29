@@ -141,6 +141,8 @@ class TestWorkflowAPI:
         assert data["can_act"] is False
         assert data["should_ask_user"] is True
         assert data["blocking_questions"]
+        assert data["clarification_summary"]["has_blockers"] is True
+        assert data["clarification_summary"]["next_question"]["id"]
 
     def test_get_workflow_handoff(self, client):
         """Test fetching a compact workflow handoff package."""
@@ -163,6 +165,7 @@ class TestWorkflowAPI:
         assert data["session_id"] == session_id
         assert data["can_act"] is False
         assert data["blocking_questions"]
+        assert data["clarification_summary"]["has_blockers"] is True
         assert data["pinned_context"]
         assert len(data["recent_activity"]) == 2
         assert "Goal: Continue the research project" in data["handoff_prompt"]
@@ -212,6 +215,7 @@ class TestWorkflowAPI:
         assert second_answer.json()["turn"]["kind"] == "ready_to_act"
         assert status.status_code == 200
         assert status.json()["context_count"] >= 2
+        assert status.json()["clarification_summary"]["has_blockers"] is False
 
     def test_reference_open_and_checkpoint_endpoints(self, client):
         """Test resource-oriented workflow endpoints."""

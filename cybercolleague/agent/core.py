@@ -26,6 +26,16 @@ from cybercolleague.meeting.state import MeetingState, MeetingStatus
 logger = structlog.get_logger()
 
 
+class FallbackAgent:
+    """Small local fallback used when Hermes is not installed."""
+
+    def chat(self, message: str, stream_callback=None) -> str:
+        return (
+            "Hermes is not available in this environment yet. "
+            f"I received your message and can continue once the agent runtime is configured: {message}"
+        )
+
+
 class CyberColleagueAgent:
     """Meeting-aware agent that delegates to Hermes AIAgent."""
 
@@ -45,13 +55,18 @@ class CyberColleagueAgent:
         try:
             from run_agent import AIAgent
         except ModuleNotFoundError:
-            raise RuntimeError(
-                "Hermes not found. Ensure /opt/hermes is available "
-                "or the run_agent module is on PYTHONPATH."
+            logger.warning(
+                "Hermes runtime not found; using local fallback agent",
+                hermes_root=str(HERMES_ROOT),
             )
+            return FallbackAgent()
 
         # Get API key from Hermes auth system
-        api_key = self._resolve_api_key()
+        try:
+            api_key = self._resolve_api_key()
+        except ValueError as exc:
+            logger.warning("Hermes credentials unavailable; using local fallback agent", error=str(exc))
+            return FallbackAgent()
 
         # Base URL: strip /v1 for Anthropic SDK (it adds /v1/messages internally)
         base_url = self.settings.llm_base_url

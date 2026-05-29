@@ -27,6 +27,11 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         "active_questions": [_question_to_dict(question) for question in active_questions],
         "required_questions": [_question_to_dict(question) for question in required_questions],
         "pending_questions": [_question_to_dict(question) for question in pending_questions],
+        "clarification_summary": build_clarification_summary(
+            active_questions,
+            required_questions=required_questions,
+            pending_questions=pending_questions,
+        ),
         "context_count": len(session.context.items),
         "pinned_context_count": len(pinned_items),
         "event_count": len(session.events.events),
@@ -37,7 +42,51 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
     }
 
 
+def build_clarification_summary(
+    active_questions: list[Any],
+    *,
+    required_questions: list[Any] | None = None,
+    pending_questions: list[Any] | None = None,
+) -> dict[str, Any]:
+    """Summarize the clarification queue for UI and agent callers."""
+    required_questions = required_questions or []
+    pending_questions = pending_questions or []
+    next_question = _first_question(required_questions, pending_questions, active_questions)
+
+    return {
+        "has_blockers": bool(required_questions),
+        "active_count": len(active_questions),
+        "required_count": len(required_questions),
+        "pending_count": len(pending_questions),
+        "blocking_question_ids": [
+            _question_id(question)
+            for question in required_questions
+        ],
+        "pending_question_ids": [
+            _question_id(question)
+            for question in pending_questions
+        ],
+        "next_question": _question_to_dict(next_question) if next_question else None,
+    }
+
+
+def _first_question(*question_groups: list[Any]) -> Any | None:
+    for questions in question_groups:
+        if questions:
+            return questions[0]
+    return None
+
+
+def _question_id(question: Any) -> str:
+    if isinstance(question, dict):
+        return str(question.get("id", ""))
+    return str(question.id)
+
+
 def _question_to_dict(question) -> dict[str, Any]:
+    if isinstance(question, dict):
+        return question
+
     return {
         "id": question.id,
         "question": question.question,

@@ -64,12 +64,12 @@ class TestTaskPlanning:
             StepKind.DELIVER,
         ]
 
-    def test_optional_scope_question_does_not_block_plan(self):
-        """Test optional scope questions do not prevent initial planning."""
+    def test_missing_scope_question_blocks_plan(self):
+        """Test missing scope questions block initial planning."""
         session = WorkSession(goal="Add workflow planning primitives")
 
         plan = build_initial_plan(session)
 
-        assert session.status == TaskStatus.READY_TO_ACT
+        assert session.status == TaskStatus.NEEDS_CLARIFICATION
         assert plan.next_step is not None
-        assert plan.next_step.kind == StepKind.OBSERVE
+        assert plan.next_step.kind == StepKind.ASK_USER

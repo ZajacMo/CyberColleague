@@ -19,7 +19,7 @@ from .persistence import (
 )
 from .session import WorkflowSession
 from .snapshot import build_workflow_snapshot
-from .status import build_workflow_status
+from .status import build_clarification_summary, build_workflow_status
 
 
 @dataclass
@@ -259,6 +259,10 @@ class WorkflowService:
             question for question in questions
             if question.get("required")
         ]
+        clarification_summary = build_clarification_summary(
+            questions,
+            required_questions=blocking_questions,
+        )
         turn_kind = turn.get("kind", "")
         next_step = plan.get("next_step")
 
@@ -276,6 +280,7 @@ class WorkflowService:
             "next_step_title": turn.get("next_step_title", ""),
             "blocking_questions": blocking_questions,
             "active_questions": questions,
+            "clarification_summary": clarification_summary,
             "agent_context": turn.get("agent_context") or snapshot.get("agent_context", ""),
         }
 

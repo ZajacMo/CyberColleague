@@ -36,6 +36,7 @@ def build_workflow_handoff(
         "next_step": next_action.get("next_step"),
         "next_step_title": next_action.get("next_step_title", ""),
         "blocking_questions": next_action.get("blocking_questions", []),
+        "clarification_summary": next_action.get("clarification_summary", {}),
         "pinned_context": pinned_context,
         "recent_context": recent_context,
         "recent_activity": recent_activity,

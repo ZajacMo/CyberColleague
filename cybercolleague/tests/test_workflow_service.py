@@ -266,6 +266,8 @@ class TestWorkflowService:
         assert status["goal"] == "Continue research"
         assert status["context_count"] >= 2
         assert status["active_questions"]
+        assert status["clarification_summary"]["has_blockers"] is True
+        assert status["clarification_summary"]["next_question"]["id"]
         assert status["event_count"] >= 1
 
     def test_get_snapshot_returns_full_persisted_view(self, tmp_path):
@@ -303,6 +305,8 @@ class TestWorkflowService:
         assert next_action["can_act"] is False
         assert next_action["should_ask_user"] is True
         assert next_action["blocking_questions"]
+        assert next_action["clarification_summary"]["has_blockers"] is True
+        assert next_action["clarification_summary"]["required_count"] >= 1
         assert next_action["next_step"]["kind"] == "ask_user"
 
     def test_get_next_action_allows_ready_workflows(self, tmp_path):
@@ -335,6 +339,7 @@ class TestWorkflowService:
         assert next_action["can_act"] is True
         assert next_action["should_ask_user"] is False
         assert next_action["blocking_questions"] == []
+        assert next_action["clarification_summary"]["has_blockers"] is False
         assert next_action["next_step"]["kind"] == "observe"
 
     def test_get_handoff_packages_next_action_and_context(self, tmp_path):
@@ -352,6 +357,7 @@ class TestWorkflowService:
         assert handoff["session_id"] == started.session.work.id
         assert handoff["can_act"] is False
         assert handoff["blocking_questions"]
+        assert handoff["clarification_summary"]["has_blockers"] is True
         assert handoff["pinned_context"]
         assert len(handoff["recent_activity"]) == 2
         assert "Goal: Continue research" in handoff["handoff_prompt"]
