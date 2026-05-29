@@ -23,6 +23,7 @@ from .status import (
     build_action_readiness,
     build_clarification_summary,
     build_context_inventory,
+    build_progress_summary,
     build_workflow_status,
 )
 
@@ -277,11 +278,16 @@ class WorkflowService:
         context_inventory = build_context_inventory(
             snapshot.get("context", {}).get("items", [])
         )
+        progress_summary = build_progress_summary(
+            work,
+            snapshot.get("events", {}).get("events", []),
+        )
         turn_kind = turn.get("kind", "")
         action_readiness = build_action_readiness(
             turn_kind=turn_kind,
             clarification_summary=clarification_summary,
             context_inventory=context_inventory,
+            progress_summary=progress_summary,
         )
         next_step = plan.get("next_step")
 
@@ -301,6 +307,7 @@ class WorkflowService:
             "active_questions": questions,
             "clarification_summary": clarification_summary,
             "context_inventory": context_inventory,
+            "progress_summary": progress_summary,
             "action_readiness": action_readiness,
             "agent_context": turn.get("agent_context") or snapshot.get("agent_context", ""),
         }

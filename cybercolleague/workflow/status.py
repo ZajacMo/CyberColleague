@@ -33,6 +33,10 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
             pending_questions=pending_questions,
         ),
         "context_inventory": build_context_inventory(session.context.items),
+        "progress_summary": build_progress_summary(
+            session.work,
+            session.events.events,
+        ),
         "context_count": len(session.context.items),
         "pinned_context_count": len(pinned_items),
         "event_count": len(session.events.events),
@@ -48,10 +52,12 @@ def build_action_readiness(
     turn_kind: str,
     clarification_summary: dict[str, Any],
     context_inventory: dict[str, Any],
+    progress_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a compact readiness view for deciding whether an agent can act."""
     blockers = []
     warnings = []
+    progress_summary = progress_summary or {}
 
     if clarification_summary.get("has_blockers"):
         blockers.append("clarification_required")
@@ -59,6 +65,8 @@ def build_action_readiness(
         blockers.append("no_context")
     if context_inventory.get("unresolved_reference_ids"):
         warnings.append("unresolved_reference_roles")
+    if progress_summary.get("failed_tool_count", 0) > 0:
+        warnings.append("failed_tool_results")
 
     can_act = turn_kind == "ready_to_act" and not blockers
     if blockers:
@@ -73,6 +81,44 @@ def build_action_readiness(
         "blockers": blockers,
         "warnings": warnings,
         "recommended_focus": recommended_focus,
+    }
+
+
+def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:
+    """Summarize workflow progress, checkpoints, and tool outcomes."""
+    checkpoints = [
+        event for event in events
+        if _event_value(event, "event_type") == "checkpoint_recorded"
+    ]
+    tool_requests = [
+        event for event in events
+        if _event_value(event, "event_type") == "tool_requested"
+    ]
+    tool_results = [
+        event for event in events
+        if _event_value(event, "event_type") == "tool_result_recorded"
+    ]
+    failed_tool_results = [
+        event for event in tool_results
+        if _event_payload(event).get("success") is False
+        or _event_value(event, "status") == "error"
+    ]
+    successful_tool_results = [
+        event for event in tool_results
+        if event not in failed_tool_results
+    ]
+    latest_checkpoint = checkpoints[-1] if checkpoints else None
+
+    return {
+        "completed_steps": list(_work_value(work, "completed_steps") or []),
+        "pending_steps": list(_work_value(work, "pending_steps") or []),
+        "checkpoint_count": len(checkpoints),
+        "latest_checkpoint": _event_to_summary(latest_checkpoint),
+        "tool_request_count": len(tool_requests),
+        "successful_tool_count": len(successful_tool_results),
+        "failed_tool_count": len(failed_tool_results),
+        "latest_tool_result": _event_to_summary(tool_results[-1] if tool_results else None),
+        "needs_review": bool(failed_tool_results),
     }
 
 
@@ -182,6 +228,44 @@ def _item_value(item: Any, field_name: str) -> Any:
     if hasattr(value, "value"):
         return value.value
     return value
+
+
+def _work_value(work: Any, field_name: str) -> Any:
+    if isinstance(work, dict):
+        return work.get(field_name, "")
+    return getattr(work, field_name, "")
+
+
+def _event_value(event: Any, field_name: str) -> Any:
+    if isinstance(event, dict):
+        return event.get(field_name, "")
+    value = getattr(event, field_name, "")
+    if hasattr(value, "value"):
+        return value.value
+    return value
+
+
+def _event_payload(event: Any) -> dict[str, Any]:
+    if event is None:
+        return {}
+    if isinstance(event, dict):
+        return event.get("payload", {})
+    return getattr(event, "payload", {})
+
+
+def _event_to_summary(event: Any | None) -> dict[str, Any] | None:
+    if event is None:
+        return None
+    created_at = _event_value(event, "created_at")
+    if hasattr(created_at, "isoformat"):
+        created_at = created_at.isoformat()
+    return {
+        "id": _event_value(event, "id"),
+        "event_type": _event_value(event, "event_type"),
+        "summary": _event_value(event, "summary"),
+        "status": _event_value(event, "status"),
+        "created_at": created_at,
+    }
 
 
 def _question_to_dict(question) -> dict[str, Any]:

@@ -38,6 +38,7 @@ def build_workflow_handoff(
         "blocking_questions": next_action.get("blocking_questions", []),
         "clarification_summary": next_action.get("clarification_summary", {}),
         "context_inventory": next_action.get("context_inventory", {}),
+        "progress_summary": next_action.get("progress_summary", {}),
         "action_readiness": next_action.get("action_readiness", {}),
         "pinned_context": pinned_context,
         "recent_context": recent_context,
@@ -87,6 +88,18 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         unresolved = inventory.get("unresolved_reference_ids") or []
         if unresolved:
             lines.append(f"- Unresolved reference roles: {', '.join(unresolved)}")
+
+    if handoff["progress_summary"]:
+        progress = handoff["progress_summary"]
+        lines.append("Progress summary:")
+        lines.append(f"- Checkpoints: {progress.get('checkpoint_count', 0)}")
+        lines.append(f"- Tool results: {progress.get('successful_tool_count', 0)} successful, {progress.get('failed_tool_count', 0)} failed")
+        latest_checkpoint = progress.get("latest_checkpoint")
+        if latest_checkpoint:
+            lines.append(f"- Latest checkpoint: {latest_checkpoint.get('summary', '')}")
+        latest_tool_result = progress.get("latest_tool_result")
+        if latest_tool_result:
+            lines.append(f"- Latest tool result: {latest_tool_result.get('summary', '')}")
 
     if handoff["pinned_context"]:
         lines.append("Pinned context:")

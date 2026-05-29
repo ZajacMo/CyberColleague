@@ -310,7 +310,44 @@ class TestWorkflowService:
         assert status["clarification_summary"]["next_question"]["id"]
         assert status["context_inventory"]["total"] >= 2
         assert status["context_inventory"]["role_counts"]["goal"] == 1
+        assert status["progress_summary"]["checkpoint_count"] == 0
+        assert status["progress_summary"]["tool_request_count"] == 0
         assert status["event_count"] >= 1
+
+    def test_get_status_includes_progress_summary(self, tmp_path):
+        """Test status summarizes checkpoints and tool outcomes."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+        service.record_tool_request(
+            started.session.work.id,
+            "shell_exec",
+            summary="Run tests",
+            correlation_id="tool-1",
+        )
+        service.record_tool_result(
+            started.session.work.id,
+            "shell_exec",
+            summary="Tests failed",
+            success=False,
+            output_preview="1 failed",
+            correlation_id="tool-1",
+        )
+        service.record_checkpoint(
+            started.session.work.id,
+            "Investigated the failing test.",
+            completed_step="Run tests",
+        )
+
+        status = service.get_status(started.session.work.id)
+
+        assert status["progress_summary"]["checkpoint_count"] == 1
+        assert status["progress_summary"]["latest_checkpoint"]["summary"] == (
+            "Investigated the failing test."
+        )
+        assert status["progress_summary"]["tool_request_count"] == 1
+        assert status["progress_summary"]["failed_tool_count"] == 1
+        assert status["progress_summary"]["needs_review"] is True
+        assert "Run tests" in status["progress_summary"]["completed_steps"]
 
     def test_get_snapshot_returns_full_persisted_view(self, tmp_path):
         """Test service exposes the full persisted workflow snapshot."""
@@ -387,7 +424,47 @@ class TestWorkflowService:
         assert next_action["clarification_summary"]["has_blockers"] is False
         assert next_action["action_readiness"]["can_act"] is True
         assert next_action["action_readiness"]["recommended_focus"] == "execute_next_step"
+        assert next_action["progress_summary"]["needs_review"] is False
         assert next_action["next_step"]["kind"] == "observe"
+
+    def test_get_next_action_warns_after_failed_tool_result(self, tmp_path):
+        """Test failed tool results remain visible to the next action view."""
+        service = WorkflowService(base_dir=tmp_path)
+        started = service.start_workflow("Continue research")
+        service.answer_question(
+            started.session.work.id,
+            "missing_project_scope",
+            "workflow module",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_core_context",
+            "The workflow module matters most.",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_expected_output",
+            "analysis and code",
+        )
+        service.answer_question(
+            started.session.work.id,
+            "missing_execution_boundary",
+            "ask before edits",
+        )
+        service.record_tool_result(
+            started.session.work.id,
+            "shell_exec",
+            summary="Tests failed",
+            success=False,
+            output_preview="1 failed",
+        )
+
+        next_action = service.get_next_action(started.session.work.id)
+
+        assert next_action["can_act"] is True
+        assert next_action["progress_summary"]["failed_tool_count"] == 1
+        assert next_action["progress_summary"]["needs_review"] is True
+        assert "failed_tool_results" in next_action["action_readiness"]["warnings"]
 
     def test_get_next_action_warns_on_unresolved_reference_roles(self, tmp_path):
         """Test ready workflows can still warn about generic references."""
@@ -457,10 +534,12 @@ class TestWorkflowService:
         assert handoff["clarification_summary"]["has_blockers"] is True
         assert handoff["action_readiness"]["recommended_focus"] == "ask_user"
         assert handoff["context_inventory"]["total"] >= 2
+        assert handoff["progress_summary"]["checkpoint_count"] == 0
         assert handoff["pinned_context"]
         assert len(handoff["recent_activity"]) == 2
         assert "Goal: Continue research" in handoff["handoff_prompt"]
         assert "Context inventory:" in handoff["handoff_prompt"]
+        assert "Progress summary:" in handoff["handoff_prompt"]
 
     def test_get_handoff_allows_ready_workflows(self, tmp_path):
         """Test handoff reflects when a workflow is ready for action."""
