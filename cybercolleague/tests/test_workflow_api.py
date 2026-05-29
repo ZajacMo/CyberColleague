@@ -172,11 +172,13 @@ class TestWorkflowAPI:
         assert data["action_readiness"]["recommended_focus"] == "ask_user"
         assert data["context_inventory"]["total"] >= 2
         assert data["progress_summary"]["checkpoint_count"] == 0
+        assert data["loop_progress"]["current_stage"] == "clarification"
         assert data["pinned_context"]
         assert len(data["recent_activity"]) == 2
         assert "Goal: Continue the research project" in data["handoff_prompt"]
         assert "Context inventory:" in data["handoff_prompt"]
         assert "Progress summary:" in data["handoff_prompt"]
+        assert "Workflow loop:" in data["handoff_prompt"]
 
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""
@@ -372,6 +374,13 @@ class TestWorkflowAPI:
         )
         client.post(
             f"/api/workflows/{session_id}/answer",
+            json={
+                "question_id": "missing_core_context",
+                "answer": "The workflow module matters most.",
+            },
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
             json={"question_id": "missing_expected_output", "answer": "analysis and code"},
         )
         client.post(
@@ -401,6 +410,48 @@ class TestWorkflowAPI:
         assert delivered.json()["snapshot"]["work"]["status"] == "DELIVERED"
         assert next_action.json()["progress_summary"]["delivered"] is True
         assert next_action.json()["action_readiness"]["recommended_focus"] == "done"
+
+    def test_review_endpoint(self, client):
+        """Test recording a user review decision through the API."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+        client.post(
+            f"/api/workflows/{session_id}/context",
+            json={"text": "The workflow module matters most."},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_project_scope", "answer": "workflow module"},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_expected_output", "answer": "analysis and code"},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_execution_boundary", "answer": "ask before edits"},
+        )
+
+        review = client.post(
+            f"/api/workflows/{session_id}/review",
+            json={
+                "summary": "User requested a clearer final summary.",
+                "decision": "changes_requested",
+                "next_step": "Rewrite final summary",
+            },
+        )
+        next_action = client.get(f"/api/workflows/{session_id}/next")
+
+        assert review.status_code == 200
+        assert review.json()["snapshot"]["work"]["status"] == "READY_TO_ACT"
+        assert "Rewrite final summary" in review.json()["snapshot"]["work"]["pending_steps"]
+        assert next_action.json()["progress_summary"]["latest_review_decision"] == (
+            "changes_requested"
+        )
+        assert next_action.json()["loop_progress"]["current_stage"] == "execution"
 
     def test_context_pin_endpoint(self, client):
         """Test pinning and unpinning workflow context."""

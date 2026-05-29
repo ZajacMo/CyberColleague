@@ -10,6 +10,7 @@ from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 
 from .engine import WorkflowEngine, WorkflowTurn
 from .handoff import build_workflow_handoff
+from .loop import build_loop_progress
 from .persistence import (
     delete_workflow_snapshot,
     list_workflow_snapshots,
@@ -265,6 +266,19 @@ class WorkflowService:
         session.record_delivery(summary, result_preview=result_preview)
         return self._advance_and_save(session)
 
+    def record_review(
+        self,
+        session_id: str,
+        summary: str,
+        *,
+        decision: str,
+        next_step: str = "",
+    ) -> WorkflowServiceResult:
+        """Record a user review decision and persist the workflow."""
+        session = self.load_workflow(session_id)
+        session.record_review(summary, decision=decision, next_step=next_step)
+        return self._advance_and_save(session)
+
     def list_workflows(self) -> list[dict[str, Any]]:
         """List persisted workflows."""
         return list_workflow_snapshots(base_dir=self.base_dir)
@@ -313,6 +327,11 @@ class WorkflowService:
             work,
             snapshot.get("events", {}).get("events", []),
         )
+        loop_progress = build_loop_progress(
+            work,
+            snapshot.get("context", {}).get("items", []),
+            snapshot.get("events", {}).get("events", []),
+        )
         turn_kind = turn.get("kind", "")
         action_readiness = build_action_readiness(
             turn_kind=turn_kind,
@@ -340,6 +359,7 @@ class WorkflowService:
             "clarification_summary": clarification_summary,
             "context_inventory": context_inventory,
             "progress_summary": progress_summary,
+            "loop_progress": loop_progress,
             "action_readiness": action_readiness,
             "agent_context": turn.get("agent_context") or snapshot.get("agent_context", ""),
         }

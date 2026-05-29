@@ -9,6 +9,7 @@ from .clarification_policy import (
     get_pending_session_questions,
     get_required_session_questions,
 )
+from .loop import build_loop_progress
 from .session import WorkflowSession
 
 
@@ -35,6 +36,11 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         "context_inventory": build_context_inventory(session.context.items),
         "progress_summary": build_progress_summary(
             session.work,
+            session.events.events,
+        ),
+        "loop_progress": build_loop_progress(
+            session.work,
+            session.context.items,
             session.events.events,
         ),
         "context_count": len(session.context.items),
@@ -68,6 +74,8 @@ def build_action_readiness(
         warnings.append("unresolved_reference_roles")
     if progress_summary.get("failed_tool_count", 0) > 0:
         warnings.append("failed_tool_results")
+    if progress_summary.get("failed_verification_count", 0) > 0:
+        warnings.append("failed_verifications")
 
     terminal_statuses = {"DELIVERED", "DONE"}
     can_act = (
@@ -81,6 +89,8 @@ def build_action_readiness(
         recommended_focus = "done"
     elif workflow_status == "NEEDS_REVIEW":
         recommended_focus = "review_with_user"
+    elif workflow_status == "WAITING_FOR_USER":
+        recommended_focus = "wait_for_user"
     elif workflow_status == "VERIFYING":
         recommended_focus = "verify_result"
     elif workflow_status == "ACTING":
@@ -114,6 +124,10 @@ def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:
         event for event in events
         if _event_value(event, "event_type") == "delivery_recorded"
     ]
+    reviews = [
+        event for event in events
+        if _event_value(event, "event_type") == "review_recorded"
+    ]
     tool_requests = [
         event for event in events
         if _event_value(event, "event_type") == "tool_requested"
@@ -139,6 +153,8 @@ def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:
     latest_checkpoint = checkpoints[-1] if checkpoints else None
     latest_verification = verifications[-1] if verifications else None
     latest_delivery = deliveries[-1] if deliveries else None
+    latest_review = reviews[-1] if reviews else None
+    status_name = _state_name(_work_value(work, "status"))
 
     return {
         "completed_steps": list(_work_value(work, "completed_steps") or []),
@@ -148,13 +164,16 @@ def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:
         "verification_count": len(verifications),
         "failed_verification_count": len(failed_verifications),
         "latest_verification": _event_to_summary(latest_verification),
+        "review_count": len(reviews),
+        "latest_review": _event_to_summary(latest_review),
+        "latest_review_decision": _event_payload(latest_review).get("decision", ""),
         "delivered": bool(deliveries),
         "latest_delivery": _event_to_summary(latest_delivery),
         "tool_request_count": len(tool_requests),
         "successful_tool_count": len(successful_tool_results),
         "failed_tool_count": len(failed_tool_results),
         "latest_tool_result": _event_to_summary(tool_results[-1] if tool_results else None),
-        "needs_review": bool(failed_tool_results or failed_verifications),
+        "needs_review": status_name == "NEEDS_REVIEW",
     }
 
 
@@ -270,6 +289,12 @@ def _work_value(work: Any, field_name: str) -> Any:
     if isinstance(work, dict):
         return work.get(field_name, "")
     return getattr(work, field_name, "")
+
+
+def _state_name(value: Any) -> str:
+    if hasattr(value, "name"):
+        return str(value.name)
+    return str(value or "")
 
 
 def _event_value(event: Any, field_name: str) -> Any:

@@ -309,6 +309,51 @@ class WorkflowSession:
             payload={"result_preview": result_preview},
         )
 
+    def record_review(
+        self,
+        summary: str,
+        *,
+        decision: str,
+        next_step: str = "",
+    ):
+        """Record a user review decision after verification or delivery."""
+        normalized = decision.strip().lower()
+        allowed = {"approved", "changes_requested", "blocked", "rejected"}
+        if normalized not in allowed:
+            raise ValueError(
+                "review decision must be one of: approved, changes_requested, blocked, rejected"
+            )
+
+        if normalized == "approved":
+            self.work.transition(TaskStatus.READY_TO_ACT)
+        elif normalized == "changes_requested":
+            self.work.transition(TaskStatus.READY_TO_ACT)
+            if next_step:
+                self.work.add_pending_step(next_step)
+        elif normalized == "blocked":
+            self.work.transition(TaskStatus.WAITING_FOR_USER)
+            if next_step:
+                self.work.add_question(next_step)
+        else:
+            self.work.transition(TaskStatus.NEEDS_REVIEW)
+
+        return self.events.record(
+            ContextEventType.REVIEW_RECORDED,
+            summary,
+            actor=ContextEventActor.USER,
+            source=ContextSource.USER_TEXT,
+            importance=ContextImportance.HIGH,
+            status=(
+                ContextEventStatus.APPLIED
+                if normalized in {"approved", "changes_requested"}
+                else ContextEventStatus.NEEDS_REVIEW
+            ),
+            payload={
+                "decision": normalized,
+                "next_step": next_step,
+            },
+        )
+
     def answer_question(self, question_id: str, answer: str) -> ContextItem | None:
         """Apply a user's answer to a known clarification question."""
         normalized = answer.strip()
@@ -452,6 +497,7 @@ class WorkflowSession:
             TaskStatus.VERIFYING,
             TaskStatus.NEEDS_REVIEW,
             TaskStatus.DELIVERED,
+            TaskStatus.WAITING_FOR_USER,
             TaskStatus.DONE,
             TaskStatus.ERROR,
         }:

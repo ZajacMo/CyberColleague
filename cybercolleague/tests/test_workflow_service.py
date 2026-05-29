@@ -199,6 +199,30 @@ class TestWorkflowService:
         assert item.source == ContextSource.IMAGE
         assert item.role == ContextRole.PROBLEM
 
+    def test_loop_progress_tracks_observed_resource_sources(self, tmp_path):
+        """Test workflow loop progress summarizes observed work materials."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.open_resource(
+            ready.session.work.id,
+            title="paper.pdf",
+            uri_or_path="/tmp/paper.pdf",
+            description="The paper is the main reference.",
+            pinned=True,
+        )
+        service.open_resource(
+            ready.session.work.id,
+            title="notes.docx",
+            uri_or_path="/tmp/notes.docx",
+            description="The notes describe the expected writeup.",
+        )
+
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert next_action["loop_progress"]["resource_count"] == 2
+        assert next_action["loop_progress"]["resource_sources"] == ["document", "pdf"]
+        assert "observation" not in next_action["loop_progress"]["missing_stages"]
+
     def test_list_workflows(self, tmp_path):
         """Test service can list persisted workflows."""
         service = WorkflowService(base_dir=tmp_path)
@@ -372,12 +396,14 @@ class TestWorkflowService:
         assert status["context_inventory"]["role_counts"]["goal"] == 1
         assert status["progress_summary"]["checkpoint_count"] == 0
         assert status["progress_summary"]["tool_request_count"] == 0
+        assert status["loop_progress"]["current_stage"] == "clarification"
+        assert status["loop_progress"]["pinned_context_count"] >= 1
         assert status["event_count"] >= 1
 
     def test_get_status_includes_progress_summary(self, tmp_path):
         """Test status summarizes checkpoints and tool outcomes."""
         service = WorkflowService(base_dir=tmp_path)
-        started = service.start_workflow("Continue research")
+        started = _make_ready_workflow(service)
         service.record_tool_request(
             started.session.work.id,
             "shell_exec",
@@ -407,6 +433,8 @@ class TestWorkflowService:
         assert status["progress_summary"]["tool_request_count"] == 1
         assert status["progress_summary"]["failed_tool_count"] == 1
         assert status["progress_summary"]["needs_review"] is True
+        assert status["loop_progress"]["current_stage"] == "review"
+        assert "review" in status["loop_progress"]["attention_stages"]
         assert "Run tests" in status["progress_summary"]["completed_steps"]
 
     def test_verification_and_delivery_close_execution_loop(self, tmp_path):
@@ -447,6 +475,8 @@ class TestWorkflowService:
         assert status["progress_summary"]["delivered"] is True
         assert next_action["can_act"] is False
         assert next_action["action_readiness"]["recommended_focus"] == "done"
+        assert next_action["loop_progress"]["current_stage"] == "delivery"
+        assert next_action["loop_progress"]["next_stage"] == ""
 
     def test_failed_verification_moves_workflow_to_review(self, tmp_path):
         """Test failed verification requests review instead of continuing."""
@@ -464,6 +494,84 @@ class TestWorkflowService:
         assert failed.session.work.status.name == "NEEDS_REVIEW"
         assert next_action["progress_summary"]["failed_verification_count"] == 1
         assert next_action["progress_summary"]["needs_review"] is True
+        assert next_action["action_readiness"]["recommended_focus"] == "review_with_user"
+        assert next_action["loop_progress"]["current_stage"] == "review"
+
+    def test_review_approval_resolves_needs_review(self, tmp_path):
+        """Test user approval returns a reviewed workflow to ready."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.record_verification(
+            ready.session.work.id,
+            "Output needs review.",
+            success=False,
+            evidence="Mismatch",
+        )
+
+        reviewed = service.record_review(
+            ready.session.work.id,
+            "User accepted the result after explanation.",
+            decision="approved",
+        )
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert reviewed.session.work.status.name == "READY_TO_ACT"
+        assert next_action["progress_summary"]["review_count"] == 1
+        assert next_action["progress_summary"]["latest_review_decision"] == "approved"
+        assert next_action["progress_summary"]["needs_review"] is False
+        assert next_action["can_act"] is True
+
+    def test_review_changes_requested_adds_pending_step(self, tmp_path):
+        """Test user change requests reopen action with a concrete pending step."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.record_verification(
+            ready.session.work.id,
+            "Output needs review.",
+            success=False,
+        )
+
+        reviewed = service.record_review(
+            ready.session.work.id,
+            "User wants a clearer summary.",
+            decision="changes_requested",
+            next_step="Rewrite delivery summary",
+        )
+
+        assert reviewed.session.work.status.name == "READY_TO_ACT"
+        assert "Rewrite delivery summary" in reviewed.session.work.pending_steps
+
+    def test_review_blocked_waits_for_user(self, tmp_path):
+        """Test blocked review moves workflow to waiting-for-user."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+
+        reviewed = service.record_review(
+            ready.session.work.id,
+            "User needs to provide missing credentials.",
+            decision="blocked",
+            next_step="Provide credentials",
+        )
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert reviewed.session.work.status.name == "WAITING_FOR_USER"
+        assert "Provide credentials" in reviewed.session.work.open_questions
+        assert next_action["action_readiness"]["recommended_focus"] == "wait_for_user"
+
+    def test_review_rejected_remains_in_review(self, tmp_path):
+        """Test rejected review keeps workflow in review."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+
+        reviewed = service.record_review(
+            ready.session.work.id,
+            "User rejected the result.",
+            decision="rejected",
+        )
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert reviewed.session.work.status.name == "NEEDS_REVIEW"
+        assert next_action["can_act"] is False
         assert next_action["action_readiness"]["recommended_focus"] == "review_with_user"
 
     def test_get_snapshot_returns_full_persisted_view(self, tmp_path):
@@ -653,11 +761,13 @@ class TestWorkflowService:
         assert handoff["action_readiness"]["recommended_focus"] == "ask_user"
         assert handoff["context_inventory"]["total"] >= 2
         assert handoff["progress_summary"]["checkpoint_count"] == 0
+        assert handoff["loop_progress"]["current_stage"] == "clarification"
         assert handoff["pinned_context"]
         assert len(handoff["recent_activity"]) == 2
         assert "Goal: Continue research" in handoff["handoff_prompt"]
         assert "Context inventory:" in handoff["handoff_prompt"]
         assert "Progress summary:" in handoff["handoff_prompt"]
+        assert "Workflow loop:" in handoff["handoff_prompt"]
 
     def test_get_handoff_allows_ready_workflows(self, tmp_path):
         """Test handoff reflects when a workflow is ready for action."""
@@ -691,6 +801,8 @@ class TestWorkflowService:
         assert handoff["next_step"]["kind"] == "observe"
         assert handoff["blocking_questions"] == []
         assert handoff["action_readiness"]["can_act"] is True
+        assert handoff["loop_progress"]["current_stage"] == "execution"
+        assert "clarification" not in handoff["loop_progress"]["attention_stages"]
 
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""

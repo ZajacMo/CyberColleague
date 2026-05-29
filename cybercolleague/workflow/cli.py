@@ -171,6 +171,32 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     tool_result.add_argument("--correlation-id", default="", help="Optional request/result id")
     tool_result.add_argument("--failed", action="store_true", help="Mark the tool result as failed")
 
+    verification = workflow_subparsers.add_parser("verification", help="Record verification")
+    _add_common_options(verification)
+    verification.add_argument("--id", required=True, help="Workflow session id")
+    verification.add_argument("--summary", required=True, help="Verification summary")
+    verification.add_argument("--evidence", default="", help="Evidence or output checked")
+    verification.add_argument("--completed-step", default="", help="Optional completed step label")
+    verification.add_argument("--failed", action="store_true", help="Mark verification as failed")
+
+    delivery = workflow_subparsers.add_parser("delivery", help="Record user-facing delivery")
+    _add_common_options(delivery)
+    delivery.add_argument("--id", required=True, help="Workflow session id")
+    delivery.add_argument("--summary", required=True, help="Delivery summary")
+    delivery.add_argument("--result-preview", default="", help="Short preview of delivered result")
+
+    review = workflow_subparsers.add_parser("review", help="Record user review decision")
+    _add_common_options(review)
+    review.add_argument("--id", required=True, help="Workflow session id")
+    review.add_argument("--summary", required=True, help="Review summary")
+    review.add_argument(
+        "--decision",
+        required=True,
+        choices=["approved", "changes_requested", "blocked", "rejected"],
+        help="User review decision",
+    )
+    review.add_argument("--next-step", default="", help="Follow-up question or change request")
+
 
 def _add_common_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
@@ -306,6 +332,36 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 success=not args.failed,
                 output_preview=args.output_preview,
                 correlation_id=args.correlation_id,
+            ),
+            args.json,
+        )
+    elif action == "verification":
+        _print_result(
+            service.record_verification(
+                args.id,
+                args.summary,
+                success=not args.failed,
+                evidence=args.evidence,
+                completed_step=args.completed_step,
+            ),
+            args.json,
+        )
+    elif action == "delivery":
+        _print_result(
+            service.record_delivery(
+                args.id,
+                args.summary,
+                result_preview=args.result_preview,
+            ),
+            args.json,
+        )
+    elif action == "review":
+        _print_result(
+            service.record_review(
+                args.id,
+                args.summary,
+                decision=args.decision,
+                next_step=args.next_step,
             ),
             args.json,
         )

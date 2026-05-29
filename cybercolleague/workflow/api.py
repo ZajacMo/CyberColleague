@@ -95,6 +95,12 @@ class DeliveryRecord(BaseModel):
     result_preview: str = ""
 
 
+class ReviewRecord(BaseModel):
+    summary: str
+    decision: str
+    next_step: str = ""
+
+
 def get_workflow_service() -> WorkflowService:
     """Return the workflow service used by API endpoints."""
     return WorkflowService()
@@ -420,5 +426,22 @@ async def record_delivery(
             session_id,
             request.summary,
             result_preview=request.result_preview,
+        ).to_dict()
+    )
+
+
+@router.post("/{session_id}/review")
+async def record_review(
+    session_id: str,
+    request: ReviewRecord,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Record a user review decision."""
+    return _run_service_call(
+        lambda: service.record_review(
+            session_id,
+            request.summary,
+            decision=request.decision,
+            next_step=request.next_step,
         ).to_dict()
     )

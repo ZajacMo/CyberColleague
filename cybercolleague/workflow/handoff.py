@@ -39,6 +39,7 @@ def build_workflow_handoff(
         "clarification_summary": next_action.get("clarification_summary", {}),
         "context_inventory": next_action.get("context_inventory", {}),
         "progress_summary": next_action.get("progress_summary", {}),
+        "loop_progress": next_action.get("loop_progress", {}),
         "action_readiness": next_action.get("action_readiness", {}),
         "pinned_context": pinned_context,
         "recent_context": recent_context,
@@ -101,12 +102,27 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         latest_verification = progress.get("latest_verification")
         if latest_verification:
             lines.append(f"- Latest verification: {latest_verification.get('summary', '')}")
+        latest_review = progress.get("latest_review")
+        if latest_review:
+            lines.append(f"- Latest review: {latest_review.get('summary', '')}")
         latest_delivery = progress.get("latest_delivery")
         if latest_delivery:
             lines.append(f"- Latest delivery: {latest_delivery.get('summary', '')}")
         latest_tool_result = progress.get("latest_tool_result")
         if latest_tool_result:
             lines.append(f"- Latest tool result: {latest_tool_result.get('summary', '')}")
+
+    if handoff["loop_progress"]:
+        loop = handoff["loop_progress"]
+        lines.append("Workflow loop:")
+        lines.append(f"- Current stage: {loop.get('current_stage', 'unknown')}")
+        lines.append(f"- Next incomplete stage: {loop.get('next_stage', 'unknown')}")
+        if loop.get("attention_stages"):
+            lines.append(f"- Needs attention: {', '.join(loop['attention_stages'])}")
+        if loop.get("missing_stages"):
+            lines.append(f"- Missing stages: {', '.join(loop['missing_stages'])}")
+        if loop.get("resource_sources"):
+            lines.append(f"- Observed sources: {', '.join(loop['resource_sources'])}")
 
     if handoff["pinned_context"]:
         lines.append("Pinned context:")
