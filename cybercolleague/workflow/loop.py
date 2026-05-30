@@ -1,4 +1,13 @@
-"""Workflow loop progress helpers."""
+"""Workflow loop progress helpers.
+
+NOTE: needs redesign — the ``observation`` stage is currently passive. It
+only counts context items that the user explicitly pushed in through the
+CLI/API (``add_context``, ``add_reference``, ``open_resource``). The
+product vision needs an active observer that watches the user's screen,
+opened files, PDFs, and code without being told. Replace the current
+``observation_evidence_count`` heuristic with signals from a real
+observer module once it exists.
+"""
 
 from __future__ import annotations
 
