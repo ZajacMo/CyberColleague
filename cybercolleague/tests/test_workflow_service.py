@@ -288,7 +288,12 @@ class TestWorkflowService:
             "paper.pdf"
         )
         assert "paper.pdf" in next_action["workflow_guidance"]["suggested_question"]
+        assert next_action["workflow_guidance"]["conversation_prompt"]["mode"] == "ask"
+        assert next_action["workflow_guidance"]["conversation_prompt"]["save_as"] == (
+            "resource_context"
+        )
         assert next_action["next_action_summary"]["requires_user_input"] is True
+        assert next_action["next_action_summary"]["conversation_mode"] == "ask"
         assert handoff["context_inventory"]["resource_followups"][-1]["title"] == (
             "paper.pdf"
         )
@@ -742,11 +747,15 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == (
             "request_confirmation"
         )
+        assert next_action["workflow_guidance"]["conversation_prompt"]["mode"] == (
+            "confirm"
+        )
         assert next_action["next_action_summary"]["intent"] == "execute_step"
         assert next_action["next_action_summary"]["readiness_score"] == 90
         assert next_action["next_action_summary"]["first_step_kind"] == (
             "request_confirmation"
         )
+        assert next_action["next_action_summary"]["conversation_mode"] == "confirm"
 
     def test_get_next_action_warns_after_failed_tool_result(self, tmp_path):
         """Test failed tool results remain visible to the next action view."""

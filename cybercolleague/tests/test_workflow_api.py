@@ -151,11 +151,14 @@ class TestWorkflowAPI:
         assert data["workflow_guidance"]["execution_risk"] == "user_input_required"
         assert data["workflow_guidance"]["display_message"]
         assert data["workflow_guidance"]["suggested_question"]
+        assert data["workflow_guidance"]["conversation_prompt"]["mode"] == "ask"
+        assert data["workflow_guidance"]["conversation_prompt"]["utterance"]
         assert data["workflow_guidance"]["action_plan"][0]["kind"] == "ask_user"
         assert data["action_readiness"]["readiness_score"] < 50
         assert data["next_action_summary"]["intent"] == "ask_user"
         assert data["next_action_summary"]["readiness_score"] < 50
         assert data["next_action_summary"]["first_step_kind"] == "ask_user"
+        assert data["next_action_summary"]["conversation_mode"] == "ask"
 
     def test_get_workflow_handoff(self, client):
         """Test fetching a compact workflow handoff package."""
@@ -188,6 +191,7 @@ class TestWorkflowAPI:
         assert data["workflow_guidance"]["action_plan"]
         assert data["next_action_summary"]["intent"] == "ask_user"
         assert data["next_action_summary"]["first_step_kind"] == "ask_user"
+        assert data["next_action_summary"]["conversation_mode"] == "ask"
         assert "operator_brief" in data
         assert "Intent: ask_user" in data["operator_brief"]
         assert data["activity_summary"]["event_count"] == 2
@@ -199,6 +203,7 @@ class TestWorkflowAPI:
         assert "Workflow loop:" in data["handoff_prompt"]
         assert "Workflow guidance:" in data["handoff_prompt"]
         assert "Next action summary:" in data["handoff_prompt"]
+        assert "Conversation mode: ask" in data["handoff_prompt"]
 
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""

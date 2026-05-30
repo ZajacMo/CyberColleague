@@ -160,6 +160,7 @@ def build_next_action_summary(
     """Build a compact, stable summary of the next assistant move."""
     target = guidance.get("suggested_target") or {}
     action_plan = guidance.get("action_plan") or []
+    conversation_prompt = guidance.get("conversation_prompt") or {}
     first_step = action_plan[0] if action_plan else {}
     target_label = target.get("title") or target.get("uri_or_path") or target.get("id") or ""
     return {
@@ -172,6 +173,7 @@ def build_next_action_summary(
         "target": target_label,
         "target_source": target.get("source", ""),
         "first_step_kind": first_step.get("kind", ""),
+        "conversation_mode": conversation_prompt.get("mode", ""),
         "requires_user_input": guidance.get("should_ask_user", False),
         "requires_confirmation": guidance.get("requires_confirmation", False),
     }
@@ -187,6 +189,12 @@ def _guidance(
     execution_boundary: str = "",
     requires_confirmation: bool = False,
 ) -> dict[str, Any]:
+    display_message = _display_message(
+        primary_intent,
+        suggested_action=suggested_action,
+        suggested_question=suggested_question,
+        suggested_target=suggested_target or {},
+    )
     return {
         "primary_intent": primary_intent,
         "priority": _priority_for_intent(primary_intent),
@@ -196,11 +204,14 @@ def _guidance(
         ),
         "suggested_action": suggested_action,
         "suggested_question": suggested_question,
-        "display_message": _display_message(
+        "display_message": display_message,
+        "conversation_prompt": _conversation_prompt(
             primary_intent,
+            display_message=display_message,
             suggested_action=suggested_action,
             suggested_question=suggested_question,
             suggested_target=suggested_target or {},
+            requires_confirmation=requires_confirmation,
         ),
         "decision_options": _decision_options(
             primary_intent,
@@ -343,6 +354,57 @@ def _decision_options(
             {"id": "defer", "label": "稍后再说"},
         ]
     return []
+
+
+def _conversation_prompt(
+    primary_intent: str,
+    *,
+    display_message: str,
+    suggested_action: str,
+    suggested_question: str,
+    suggested_target: dict[str, Any],
+    requires_confirmation: bool,
+) -> dict[str, str]:
+    if suggested_question:
+        expected_reply = "User answer to the requested clarification."
+        save_as = "workflow_context"
+        if primary_intent in {"ask_resource_detail", "clarify_reference"}:
+            expected_reply = "Resource role, key detail, or how the material should guide the task."
+            save_as = "resource_context"
+        return {
+            "mode": "ask",
+            "utterance": suggested_question,
+            "expected_reply": expected_reply,
+            "save_as": save_as,
+        }
+    if primary_intent in {"execute_step", "continue_execution"} and requires_confirmation:
+        return {
+            "mode": "confirm",
+            "utterance": "我已经知道下一步要做什么。开始改文件或运行工具前，你确认我继续吗？",
+            "expected_reply": "Approval, restriction, or changed execution boundary.",
+            "save_as": "execution_boundary",
+        }
+    if primary_intent == "wait_for_user":
+        return {
+            "mode": "wait",
+            "utterance": display_message or suggested_action,
+            "expected_reply": "Missing user input.",
+            "save_as": "workflow_context",
+        }
+    target_label = (
+        suggested_target.get("title")
+        or suggested_target.get("uri_or_path")
+        or suggested_target.get("id", "")
+    )
+    utterance = display_message or suggested_action
+    if target_label and primary_intent in {"verify_result", "deliver_result"}:
+        utterance = f"{utterance} 相关材料：{target_label}"
+    return {
+        "mode": "inform",
+        "utterance": utterance,
+        "expected_reply": "",
+        "save_as": "",
+    }
 
 
 def _needs_observation(loop_progress: dict[str, Any]) -> bool:

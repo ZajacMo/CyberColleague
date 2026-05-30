@@ -151,6 +151,10 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         if guidance.get("display_message"):
             lines.append(f"- Display message: {guidance['display_message']}")
         lines.append(f"- Suggested action: {guidance.get('suggested_action', '')}")
+        if guidance.get("conversation_prompt"):
+            prompt = guidance["conversation_prompt"]
+            lines.append(f"- Conversation mode: {prompt.get('mode', 'inform')}")
+            lines.append(f"- Say to user: {prompt.get('utterance', '')}")
         if guidance.get("execution_boundary"):
             lines.append(f"- Execution boundary: {guidance['execution_boundary']}")
         if guidance.get("requires_confirmation"):
