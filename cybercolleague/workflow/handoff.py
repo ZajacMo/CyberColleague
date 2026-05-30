@@ -107,6 +107,13 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
             )
         if guidance.get("suggested_question"):
             lines.append(f"- Suggested question: {guidance['suggested_question']}")
+        if guidance.get("decision_options"):
+            option_labels = [
+                option.get("label", "")
+                for option in guidance["decision_options"]
+                if option.get("label")
+            ]
+            lines.append(f"- Decision options: {', '.join(option_labels)}")
         if guidance.get("rationale_codes"):
             lines.append(f"- Rationale: {', '.join(guidance['rationale_codes'])}")
         if guidance.get("action_plan"):

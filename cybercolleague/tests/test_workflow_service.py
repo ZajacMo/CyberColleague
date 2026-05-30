@@ -776,6 +776,9 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["display_message"] == (
             "先确认 extra.pdf 在任务里的作用。"
         )
+        assert next_action["workflow_guidance"]["decision_options"][0]["id"] == (
+            "core_evidence"
+        )
         assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == "ask_user"
 
     def test_guidance_asks_source_specific_resource_questions(self, tmp_path):
@@ -797,6 +800,7 @@ class TestWorkflowService:
         assert guidance["suggested_target"]["source"] == "image"
         assert "result.png" in guidance["suggested_question"]
         assert "结果图" in guidance["suggested_question"]
+        assert guidance["decision_options"][0]["id"] == "result_chart"
         assert "Extract visible labels" in guidance["inspection_hints"][1]
 
     def test_guidance_recommends_verification_after_successful_tool(self, tmp_path):
@@ -935,6 +939,9 @@ class TestWorkflowService:
         assert "Separate core claims" in handoff["workflow_guidance"]["inspection_hints"][1]
         assert "Suggested target: pdf paper.pdf" in handoff["handoff_prompt"]
         assert "Inspection hints:" in handoff["handoff_prompt"]
+        assert "Decision options: 核心依据, 背景材料, 提取部分内容" in (
+            handoff["handoff_prompt"]
+        )
         assert "Unresolved resources: paper.pdf" in handoff["handoff_prompt"]
         assert "Action plan:" in handoff["handoff_prompt"]
         assert "Display message: 先确认 paper.pdf 在任务里的作用。" in (

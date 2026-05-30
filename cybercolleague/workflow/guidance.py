@@ -166,6 +166,10 @@ def _guidance(
             suggested_question=suggested_question,
             suggested_target=suggested_target or {},
         ),
+        "decision_options": _decision_options(
+            primary_intent,
+            suggested_target=suggested_target or {},
+        ),
         "rationale_codes": rationale_codes,
         "should_ask_user": bool(suggested_question),
         "suggested_target": suggested_target or {},
@@ -244,6 +248,57 @@ def _display_message(
     if primary_intent == "complete":
         return "当前工作已经交付完成。"
     return suggested_action
+
+
+def _decision_options(
+    primary_intent: str,
+    *,
+    suggested_target: dict[str, Any],
+) -> list[dict[str, str]]:
+    source = suggested_target.get("source", "")
+    if primary_intent == "clarify_reference":
+        if source == "pdf":
+            return [
+                {"id": "core_evidence", "label": "核心依据"},
+                {"id": "background", "label": "背景材料"},
+                {"id": "extract_section", "label": "提取部分内容"},
+            ]
+        if source == "document":
+            return [
+                {"id": "summarize", "label": "总结内容"},
+                {"id": "edit", "label": "按它修改"},
+                {"id": "requirements", "label": "作为要求"},
+            ]
+        if source == "image":
+            return [
+                {"id": "result_chart", "label": "结果图"},
+                {"id": "error_screenshot", "label": "问题截图"},
+                {"id": "extract_visible_info", "label": "读出信息"},
+            ]
+        if source == "code":
+            return [
+                {"id": "modify", "label": "需要修改"},
+                {"id": "inspect", "label": "需要检查"},
+                {"id": "reference_only", "label": "仅作参考"},
+            ]
+        return [
+            {"id": "important_context", "label": "重要上下文"},
+            {"id": "reference_only", "label": "仅作参考"},
+            {"id": "ignore_for_now", "label": "暂时忽略"},
+        ]
+    if primary_intent == "review_with_user":
+        return [
+            {"id": "approved", "label": "接受当前结果"},
+            {"id": "changes_requested", "label": "需要修改"},
+            {"id": "blocked", "label": "先暂停"},
+        ]
+    if primary_intent == "ask_user":
+        return [
+            {"id": "answer_now", "label": "现在回答"},
+            {"id": "show_material", "label": "先展示资料"},
+            {"id": "defer", "label": "稍后再说"},
+        ]
+    return []
 
 
 def _needs_observation(loop_progress: dict[str, Any]) -> bool:
