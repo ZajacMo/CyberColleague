@@ -556,6 +556,31 @@ class TestWorkflowAPI:
         assert item["pinned"] is True
         assert "Methods section is the key evidence." in item["content"]
 
+    def test_empty_context_update_returns_422(self, client):
+        """Test empty context updates are rejected by the API."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+        opened = client.post(
+            f"/api/workflows/{session_id}/open",
+            json={
+                "title": "paper.pdf",
+                "path": "/work/paper.pdf",
+                "text": "User opened this paper.",
+            },
+        )
+        item_id = opened.json()["snapshot"]["context"]["items"][-1]["id"]
+
+        response = client.patch(
+            f"/api/workflows/{session_id}/context/{item_id}",
+            json={},
+        )
+
+        assert response.status_code == 422
+        assert "At least one context update" in response.json()["detail"]
+
     def test_invalid_enum_returns_422(self, client):
         """Test invalid enum values return a client error."""
         created = client.post(

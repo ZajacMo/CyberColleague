@@ -1,5 +1,7 @@
 """Tests for workflow service operations."""
 
+import pytest
+
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 from cybercolleague.workflow import WorkflowService, WorkflowTurnKind
 
@@ -176,6 +178,21 @@ class TestWorkflowService:
         assert update_events[-1].payload["note"] == (
             "Methods section is the key evidence."
         )
+
+    def test_update_context_item_requires_a_change(self, tmp_path):
+        """Test empty context updates are rejected."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        opened = service.open_resource(
+            ready.session.work.id,
+            title="paper.pdf",
+            uri_or_path="/work/paper.pdf",
+            description="User opened this paper.",
+        )
+        item_id = opened.session.context.items[-1].id
+
+        with pytest.raises(ValueError, match="At least one context update"):
+            service.update_context_item(ready.session.work.id, item_id)
 
     def test_open_resource_records_resource_event(self, tmp_path):
         """Test recording a user-opened resource."""

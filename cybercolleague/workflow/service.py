@@ -154,6 +154,13 @@ class WorkflowService:
         note: str = "",
     ) -> WorkflowServiceResult:
         """Update how a context item should guide the workflow."""
+        if (
+            role is None
+            and importance is None
+            and pinned is None
+            and not note.strip()
+        ):
+            raise ValueError("At least one context update field is required")
         session = self.load_workflow(session_id)
         item = session.context.update_item(
             item_id,
