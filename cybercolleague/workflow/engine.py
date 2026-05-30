@@ -53,6 +53,7 @@ class WorkflowTurn:
                     "reason": question.reason,
                     "required": question.required,
                     "answer_type": question.answer_type.value,
+                    "interrupt_cost": question.interrupt_cost.value,
                 }
                 for question in self.questions
             ],

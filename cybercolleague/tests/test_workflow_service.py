@@ -7,19 +7,22 @@ from cybercolleague.workflow import WorkflowService, WorkflowTurnKind
 
 
 def _make_ready_workflow(service: WorkflowService, goal: str = "Continue research"):
+    """Build a workflow that has already collected the optional facts.
+
+    Sets the facts directly through the session so the helper does not
+    burn through the interrupt budget — these answers represent test
+    preconditions, not real user-facing interrupts.
+    """
     started = service.start_workflow(goal)
-    service.answer_question(started.session.work.id, "missing_project_scope", "workflow module")
-    service.answer_question(
-        started.session.work.id,
-        "missing_core_context",
+    session = service.load_workflow(started.session.work.id)
+    session.add_user_context(
         "The workflow module matters most.",
+        title="Core context",
     )
-    service.answer_question(started.session.work.id, "missing_expected_output", "analysis and code")
-    return service.answer_question(
-        started.session.work.id,
-        "missing_execution_boundary",
-        "ask before edits",
-    )
+    session.work.add_fact("project_scope", "workflow module")
+    session.work.add_fact("expected_output", "analysis and code")
+    session.work.add_fact("execution_boundary", "ask before edits")
+    return service._advance_and_save(session)
 
 
 class TestWorkflowService:
@@ -924,16 +927,16 @@ class TestWorkflowService:
         """Test ready workflows can still warn about generic references."""
         service = WorkflowService(base_dir=tmp_path)
         started = service.start_workflow("Continue research")
-        service.answer_question(
-            started.session.work.id,
-            "missing_project_scope",
-            "workflow module",
-        )
-        service.answer_question(
-            started.session.work.id,
-            "missing_core_context",
+        session = service.load_workflow(started.session.work.id)
+        session.work.set_interrupt_budget(20)
+        session.add_user_context(
             "The workflow module matters most.",
+            title="Core context",
         )
+        session.work.add_fact("project_scope", "workflow module")
+        session.work.add_fact("expected_output", "analysis and code")
+        session.work.add_fact("execution_boundary", "ask before edits")
+        service._advance_and_save(session)
         service.add_reference(
             started.session.work.id,
             title="brief.docx",
@@ -950,16 +953,6 @@ class TestWorkflowService:
             title="extra.pdf",
             uri_or_path="/work/extra.pdf",
             content="User opened an extra PDF.",
-        )
-        service.answer_question(
-            started.session.work.id,
-            "missing_expected_output",
-            "analysis and code",
-        )
-        service.answer_question(
-            started.session.work.id,
-            "missing_execution_boundary",
-            "ask before edits",
         )
 
         next_action = service.get_next_action(started.session.work.id)

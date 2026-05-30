@@ -396,6 +396,12 @@ class WorkflowService:
         )
         next_step = plan.get("next_step")
         next_step_title = turn.get("next_step_title", "")
+        interrupt_budget = work.get("interrupt_budget", 0)
+        interrupts_used = work.get("interrupts_used", 0)
+        interrupts_remaining = work.get(
+            "interrupts_remaining",
+            max(0, interrupt_budget - interrupts_used),
+        )
         workflow_guidance = build_workflow_guidance(
             status=work.get("status", ""),
             next_step_title=next_step_title,
@@ -406,6 +412,7 @@ class WorkflowService:
             progress_summary=progress_summary,
             loop_progress=loop_progress,
             action_readiness=action_readiness,
+            interrupts_remaining=interrupts_remaining,
         )
         next_action_summary = build_next_action_summary(
             workflow_guidance,
@@ -423,6 +430,9 @@ class WorkflowService:
             "goal": work.get("goal", ""),
             "status": work.get("status", ""),
             "turn": turn_kind,
+            "interrupt_budget": interrupt_budget,
+            "interrupts_used": interrupts_used,
+            "interrupts_remaining": interrupts_remaining,
             "can_act": action_readiness["can_act"],
             "should_ask_user": (
                 bool(blocking_questions)

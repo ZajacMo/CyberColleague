@@ -423,6 +423,7 @@ def _print_result(result: WorkflowServiceResult, full_json: bool) -> None:
                 "id": question.id,
                 "question": question.question,
                 "required": question.required,
+                "interrupt_cost": question.interrupt_cost.value,
             }
             for question in turn.questions
         ],

@@ -389,6 +389,7 @@ class WorkflowSession:
             normalized,
             correlation_id=question_id,
         )
+        self.work.record_interrupt()
         for event in self.events.get_by_correlation(question_id):
             if event.event_type == ContextEventType.ASSISTANT_ASKED:
                 event.mark_applied()

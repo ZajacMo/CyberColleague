@@ -16,6 +16,19 @@ class AnswerType(Enum):
     CONFIRMATION = "confirmation"
 
 
+class InterruptCost(Enum):
+    """How disruptive asking this question is to the user.
+
+    Used by the workflow guidance layer together with the session's
+    interrupt budget to decide whether to actually surface the question
+    or quietly defer it.
+    """
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
 @dataclass(frozen=True)
 class ClarificationQuestion:
     """A user-facing question that unlocks the next workflow step."""
@@ -25,6 +38,7 @@ class ClarificationQuestion:
     reason: str
     required: bool = True
     answer_type: AnswerType = AnswerType.FREE_TEXT
+    interrupt_cost: InterruptCost = InterruptCost.MEDIUM
 
 
 _VAGUE_GOALS = {
@@ -50,6 +64,7 @@ def generate_clarifying_questions(session: WorkSession) -> list[ClarificationQue
                 id="missing_goal",
                 question="你希望我完成什么具体目标？",
                 reason="A workflow needs a concrete goal before planning or tool use.",
+                interrupt_cost=InterruptCost.HIGH,
             )
         )
         return questions
@@ -60,6 +75,7 @@ def generate_clarifying_questions(session: WorkSession) -> list[ClarificationQue
                 id="vague_goal",
                 question="你希望我产出代码、文档、分析，还是操作步骤？",
                 reason="The current goal is too broad to choose a next action confidently.",
+                interrupt_cost=InterruptCost.HIGH,
             )
         )
 
@@ -71,6 +87,7 @@ def generate_clarifying_questions(session: WorkSession) -> list[ClarificationQue
                 reason="Knowing the scope keeps changes small and prevents scattered edits.",
                 required=False,
                 answer_type=AnswerType.CHOICE,
+                interrupt_cost=InterruptCost.LOW,
             )
         )
 

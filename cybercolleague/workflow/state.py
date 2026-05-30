@@ -25,6 +25,9 @@ class TaskStatus(Enum):
     ERROR = auto()
 
 
+DEFAULT_INTERRUPT_BUDGET = 5
+
+
 @dataclass
 class WorkSession:
     """Shared state for one user goal across dialogue, observation, and tools."""
@@ -37,6 +40,8 @@ class WorkSession:
     assumptions: list[str] = field(default_factory=list)
     completed_steps: list[str] = field(default_factory=list)
     pending_steps: list[str] = field(default_factory=list)
+    interrupt_budget: int = DEFAULT_INTERRUPT_BUDGET
+    interrupts_used: int = 0
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -87,6 +92,23 @@ class WorkSession:
             self.completed_steps.append(step)
         self._touch()
 
+    def record_interrupt(self) -> int:
+        """Increment the interrupt counter and return the remaining budget."""
+        self.interrupts_used += 1
+        self._touch()
+        return self.interrupts_remaining()
+
+    def interrupts_remaining(self) -> int:
+        """Return how many interrupts the assistant still has left."""
+        return max(0, self.interrupt_budget - self.interrupts_used)
+
+    def set_interrupt_budget(self, budget: int) -> None:
+        """Adjust the maximum allowed interrupts for this session."""
+        if budget < 0:
+            raise ValueError("interrupt_budget must be non-negative")
+        self.interrupt_budget = budget
+        self._touch()
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize this work session to a JSON-friendly dict."""
         return {
@@ -98,6 +120,9 @@ class WorkSession:
             "assumptions": self.assumptions,
             "completed_steps": self.completed_steps,
             "pending_steps": self.pending_steps,
+            "interrupt_budget": self.interrupt_budget,
+            "interrupts_used": self.interrupts_used,
+            "interrupts_remaining": self.interrupts_remaining(),
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
         }
@@ -114,6 +139,8 @@ class WorkSession:
             assumptions=data.get("assumptions", []),
             completed_steps=data.get("completed_steps", []),
             pending_steps=data.get("pending_steps", []),
+            interrupt_budget=data.get("interrupt_budget", DEFAULT_INTERRUPT_BUDGET),
+            interrupts_used=data.get("interrupts_used", 0),
             created_at=datetime.fromisoformat(data["created_at"]),
             updated_at=datetime.fromisoformat(data["updated_at"]),
         )

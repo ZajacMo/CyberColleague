@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from cybercolleague.context import ContextEventType, ContextRole, ContextSource
 
-from .clarification import AnswerType, ClarificationQuestion, generate_clarifying_questions
+from .clarification import (
+    AnswerType,
+    ClarificationQuestion,
+    InterruptCost,
+    generate_clarifying_questions,
+)
 from .guidance import build_resource_role_question
 from .session import WorkflowSession
 
@@ -98,6 +103,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
                 reason="A desktop collaborator needs the user's priority context, not only the goal.",
                 required=False,
                 answer_type=AnswerType.FREE_TEXT,
+                interrupt_cost=InterruptCost.MEDIUM,
             )
         )
 
@@ -110,6 +116,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
                 reason="References are more useful when their role in the task is explicit.",
                 required=False,
                 answer_type=AnswerType.FREE_TEXT,
+                interrupt_cost=InterruptCost.MEDIUM,
             )
         )
 
@@ -121,6 +128,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
                 reason="The workflow needs a deliverable target before deciding when the task is done.",
                 required=False,
                 answer_type=AnswerType.CHOICE,
+                interrupt_cost=InterruptCost.LOW,
             )
         )
 
@@ -132,6 +140,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
                 reason="Spend, deploy, and external-message actions need explicit user permission; routine edits run autonomously.",
                 required=False,
                 answer_type=AnswerType.FREE_TEXT,
+                interrupt_cost=InterruptCost.HIGH,
             )
         )
 

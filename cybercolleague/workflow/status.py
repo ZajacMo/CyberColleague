@@ -54,6 +54,7 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         progress_summary=progress_summary,
         loop_progress=loop_progress,
         action_readiness=action_readiness,
+        interrupts_remaining=session.work.interrupts_remaining(),
     )
     workflow_health = build_workflow_health(
         action_readiness=action_readiness,
@@ -66,6 +67,9 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         "session_id": session.work.id,
         "goal": session.work.goal,
         "status": status_name,
+        "interrupt_budget": session.work.interrupt_budget,
+        "interrupts_used": session.work.interrupts_used,
+        "interrupts_remaining": session.work.interrupts_remaining(),
         "known_facts": session.work.known_facts,
         "active_questions": [_question_to_dict(question) for question in active_questions],
         "required_questions": [_question_to_dict(question) for question in required_questions],
@@ -574,4 +578,5 @@ def _question_to_dict(question) -> dict[str, Any]:
         "reason": question.reason,
         "required": question.required,
         "answer_type": question.answer_type.value,
+        "interrupt_cost": question.interrupt_cost.value,
     }

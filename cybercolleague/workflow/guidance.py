@@ -22,6 +22,7 @@ def build_workflow_guidance(
     loop_progress: dict[str, Any] | None = None,
     action_readiness: dict[str, Any] | None = None,
     pending_action_dimension: str = DEFAULT_DIMENSION,
+    interrupts_remaining: int | None = None,
 ) -> dict[str, Any]:
     """Build a concrete next move for an assistant or UI surface."""
     known_facts = known_facts or {}
@@ -36,6 +37,9 @@ def build_workflow_guidance(
     requires_confirmation = _boundary_requires_confirmation(
         execution_boundary,
         dimension=pending_action_dimension,
+    )
+    budget_exhausted = (
+        interrupts_remaining is not None and interrupts_remaining <= 0
     )
 
     if status in {"DELIVERED", "DONE"}:
@@ -60,14 +64,17 @@ def build_workflow_guidance(
 
     if blocking_questions or clarification_summary.get("has_blockers"):
         question = _next_question(blocking_questions, clarification_summary)
-        return _guidance(
-            "ask_user",
-            "Ask the highest-priority blocking clarification question.",
-            question or "我还缺一个关键信息，能补充一下吗？",
-            ["clarification_required"],
-            execution_boundary=execution_boundary_display,
-            requires_confirmation=requires_confirmation,
-        )
+        if not budget_exhausted or _has_high_cost_question(
+            blocking_questions, clarification_summary
+        ):
+            return _guidance(
+                "ask_user",
+                "Ask the highest-priority blocking clarification question.",
+                question or "我还缺一个关键信息，能补充一下吗？",
+                ["clarification_required"],
+                execution_boundary=execution_boundary_display,
+                requires_confirmation=requires_confirmation,
+            )
 
     if status == "NEEDS_REVIEW":
         return _guidance(
@@ -89,7 +96,7 @@ def build_workflow_guidance(
             requires_confirmation=requires_confirmation,
         )
 
-    if context_inventory.get("unresolved_reference_ids"):
+    if context_inventory.get("unresolved_reference_ids") and not budget_exhausted:
         resource = _first_unresolved_resource(context_inventory)
         return _guidance(
             "clarify_reference",
@@ -101,7 +108,7 @@ def build_workflow_guidance(
             requires_confirmation=requires_confirmation,
         )
 
-    if context_inventory.get("resource_followups"):
+    if context_inventory.get("resource_followups") and not budget_exhausted:
         resource = _first_resource_followup(context_inventory)
         return _guidance(
             "ask_resource_detail",
@@ -113,7 +120,7 @@ def build_workflow_guidance(
             requires_confirmation=requires_confirmation,
         )
 
-    if _needs_observation(loop_progress):
+    if _needs_observation(loop_progress) and not budget_exhausted:
         return _guidance(
             "observe_context",
             "Record the important screen, file, webpage, image, document, or user context before acting.",
@@ -241,6 +248,20 @@ def _guidance(
             requires_confirmation=requires_confirmation,
         ),
     }
+
+
+def _has_high_cost_question(
+    blocking_questions: list[dict[str, Any]],
+    clarification_summary: dict[str, Any],
+) -> bool:
+    """Return True when any blocking question is too important to defer."""
+    for question in blocking_questions:
+        if str(question.get("interrupt_cost", "medium")).lower() == "high":
+            return True
+    next_question = clarification_summary.get("next_question") or {}
+    if str(next_question.get("interrupt_cost", "medium")).lower() == "high":
+        return True
+    return False
 
 
 def _next_question(
