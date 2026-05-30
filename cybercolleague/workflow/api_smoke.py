@@ -204,6 +204,7 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "workflow_health_score": health["score"],
         "readiness_score": next_action["action_readiness"]["readiness_score"],
         "operator_brief": handoff["operator_brief"],
+        "operator_brief_has_health": "Health:" in handoff["operator_brief"],
         "handoff_activity_count": handoff["activity_summary"]["event_count"],
         "handoff_readiness_score": handoff["action_readiness"]["readiness_score"],
         "handoff_can_act": handoff["can_act"],

@@ -1068,6 +1068,7 @@ class TestWorkflowService:
         assert handoff["workflow_guidance"]["primary_intent"] == "ask_user"
         assert handoff["workflow_guidance"]["priority"] == "critical"
         assert "Intent: ask_user" in handoff["operator_brief"]
+        assert "Health: blocked" in handoff["operator_brief"]
         assert handoff["context_inventory"]["total"] >= 2
         assert handoff["progress_summary"]["checkpoint_count"] == 0
         assert handoff["loop_progress"]["current_stage"] == "clarification"

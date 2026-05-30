@@ -77,6 +77,7 @@ def _build_activity_summary(events: list[dict[str, Any]]) -> dict[str, Any]:
 def _build_operator_brief(handoff: dict[str, Any]) -> str:
     guidance = handoff.get("workflow_guidance") or {}
     readiness = handoff.get("action_readiness") or {}
+    health = handoff.get("workflow_health") or {}
     loop = handoff.get("loop_progress") or {}
     parts = [
         f"Goal: {handoff.get('goal') or 'unknown'}",
@@ -92,6 +93,10 @@ def _build_operator_brief(handoff: dict[str, Any]) -> str:
         parts.append(f"Blockers: {', '.join(readiness['blockers'])}")
     if readiness.get("warnings"):
         parts.append(f"Warnings: {', '.join(readiness['warnings'])}")
+    if health:
+        parts.append(
+            f"Health: {health.get('state', 'unknown')}/{health.get('score', 0)}"
+        )
     if loop.get("current_stage"):
         parts.append(f"Stage: {loop['current_stage']}")
     return _clip_text(" | ".join(parts), limit=600)

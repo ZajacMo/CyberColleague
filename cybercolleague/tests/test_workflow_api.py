@@ -200,6 +200,7 @@ class TestWorkflowAPI:
         assert data["next_action_summary"]["conversation_mode"] == "ask"
         assert "operator_brief" in data
         assert "Intent: ask_user" in data["operator_brief"]
+        assert "Health: blocked" in data["operator_brief"]
         assert data["activity_summary"]["event_count"] == 2
         assert data["pinned_context"]
         assert len(data["recent_activity"]) == 2
