@@ -398,6 +398,7 @@ class TestWorkflowService:
         assert status["progress_summary"]["tool_request_count"] == 0
         assert status["loop_progress"]["current_stage"] == "clarification"
         assert status["loop_progress"]["pinned_context_count"] >= 1
+        assert status["workflow_guidance"]["primary_intent"] == "ask_user"
         assert status["event_count"] >= 1
 
     def test_get_status_includes_progress_summary(self, tmp_path):
@@ -473,10 +474,14 @@ class TestWorkflowService:
         assert delivered.session.work.status.name == "DELIVERED"
         assert status["progress_summary"]["verification_count"] == 1
         assert status["progress_summary"]["delivered"] is True
+        assert status["workflow_guidance"]["primary_intent"] == "complete"
+        assert status["workflow_guidance"]["should_ask_user"] is False
         assert next_action["can_act"] is False
         assert next_action["action_readiness"]["recommended_focus"] == "done"
         assert next_action["loop_progress"]["current_stage"] == "delivery"
         assert next_action["loop_progress"]["next_stage"] == ""
+        assert next_action["workflow_guidance"]["primary_intent"] == "complete"
+        assert next_action["workflow_guidance"]["should_ask_user"] is False
 
     def test_failed_verification_moves_workflow_to_review(self, tmp_path):
         """Test failed verification requests review instead of continuing."""
@@ -615,6 +620,9 @@ class TestWorkflowService:
         assert "clarification_required" in next_action["action_readiness"]["blockers"]
         assert next_action["context_inventory"]["total"] >= 1
         assert next_action["next_step"]["kind"] == "ask_user"
+        assert next_action["workflow_guidance"]["primary_intent"] == "ask_user"
+        assert next_action["workflow_guidance"]["should_ask_user"] is True
+        assert next_action["workflow_guidance"]["suggested_question"]
 
     def test_get_next_action_allows_ready_workflows(self, tmp_path):
         """Test next action shows when the assistant can act."""
@@ -651,6 +659,8 @@ class TestWorkflowService:
         assert next_action["action_readiness"]["recommended_focus"] == "execute_next_step"
         assert next_action["progress_summary"]["needs_review"] is False
         assert next_action["next_step"]["kind"] == "observe"
+        assert next_action["workflow_guidance"]["primary_intent"] == "execute_step"
+        assert next_action["workflow_guidance"]["should_ask_user"] is False
 
     def test_get_next_action_warns_after_failed_tool_result(self, tmp_path):
         """Test failed tool results remain visible to the next action view."""
@@ -691,6 +701,8 @@ class TestWorkflowService:
         assert next_action["progress_summary"]["needs_review"] is True
         assert "failed_tool_results" in next_action["action_readiness"]["warnings"]
         assert next_action["action_readiness"]["recommended_focus"] == "review_with_user"
+        assert next_action["workflow_guidance"]["primary_intent"] == "review_with_user"
+        assert "needs_review" in next_action["workflow_guidance"]["rationale_codes"]
 
     def test_get_next_action_warns_on_unresolved_reference_roles(self, tmp_path):
         """Test ready workflows can still warn about generic references."""
@@ -741,6 +753,52 @@ class TestWorkflowService:
         assert unresolved.session.context.items[-1].id in (
             next_action["context_inventory"]["unresolved_reference_ids"]
         )
+        assert next_action["workflow_guidance"]["primary_intent"] == "clarify_reference"
+        assert next_action["workflow_guidance"]["should_ask_user"] is True
+
+    def test_guidance_recommends_verification_after_successful_tool(self, tmp_path):
+        """Test guidance asks to verify successful actions before delivery."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.record_tool_request(
+            ready.session.work.id,
+            "shell_exec",
+            summary="Run tests",
+            correlation_id="tool-1",
+        )
+        service.record_tool_result(
+            ready.session.work.id,
+            "shell_exec",
+            summary="Tests passed",
+            success=True,
+            output_preview="33 passed",
+            correlation_id="tool-1",
+        )
+
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert next_action["workflow_guidance"]["primary_intent"] == "verify_result"
+        assert "verification_required" in (
+            next_action["workflow_guidance"]["rationale_codes"]
+        )
+
+    def test_guidance_recommends_delivery_after_verification(self, tmp_path):
+        """Test guidance asks to deliver after a successful verification."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.record_verification(
+            ready.session.work.id,
+            "Tests passed locally.",
+            success=True,
+            evidence="33 passed",
+        )
+
+        next_action = service.get_next_action(ready.session.work.id)
+
+        assert next_action["workflow_guidance"]["primary_intent"] == "deliver_result"
+        assert "verified_not_delivered" in (
+            next_action["workflow_guidance"]["rationale_codes"]
+        )
 
     def test_get_handoff_packages_next_action_and_context(self, tmp_path):
         """Test handoff packages the state an agent needs next."""
@@ -759,6 +817,7 @@ class TestWorkflowService:
         assert handoff["blocking_questions"]
         assert handoff["clarification_summary"]["has_blockers"] is True
         assert handoff["action_readiness"]["recommended_focus"] == "ask_user"
+        assert handoff["workflow_guidance"]["primary_intent"] == "ask_user"
         assert handoff["context_inventory"]["total"] >= 2
         assert handoff["progress_summary"]["checkpoint_count"] == 0
         assert handoff["loop_progress"]["current_stage"] == "clarification"
@@ -768,6 +827,7 @@ class TestWorkflowService:
         assert "Context inventory:" in handoff["handoff_prompt"]
         assert "Progress summary:" in handoff["handoff_prompt"]
         assert "Workflow loop:" in handoff["handoff_prompt"]
+        assert "Workflow guidance:" in handoff["handoff_prompt"]
 
     def test_get_handoff_allows_ready_workflows(self, tmp_path):
         """Test handoff reflects when a workflow is ready for action."""
@@ -803,6 +863,7 @@ class TestWorkflowService:
         assert handoff["action_readiness"]["can_act"] is True
         assert handoff["loop_progress"]["current_stage"] == "execution"
         assert "clarification" not in handoff["loop_progress"]["attention_stages"]
+        assert handoff["workflow_guidance"]["primary_intent"] == "execute_step"
 
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""

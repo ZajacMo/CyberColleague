@@ -49,6 +49,7 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "Workflow smoke reached ready_to_act.",
     )
     status = service.get_status(session_id)
+    next_action = service.get_next_action(session_id)
 
     return {
         "base_dir": str(root),
@@ -64,6 +65,8 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         ],
         "final_turn": checkpoint.turn.kind.value,
         "next_step": checkpoint.turn.next_step_title,
+        "guidance_intent": next_action["workflow_guidance"]["primary_intent"],
+        "guidance_action": next_action["workflow_guidance"]["suggested_action"],
         "workflow_count": len(service.list_workflows()),
         "status": status,
     }

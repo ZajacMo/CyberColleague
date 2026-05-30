@@ -146,6 +146,8 @@ class TestWorkflowAPI:
         assert data["action_readiness"]["can_act"] is False
         assert data["context_inventory"]["total"] >= 1
         assert data["progress_summary"]["checkpoint_count"] == 0
+        assert data["workflow_guidance"]["primary_intent"] == "ask_user"
+        assert data["workflow_guidance"]["suggested_question"]
 
     def test_get_workflow_handoff(self, client):
         """Test fetching a compact workflow handoff package."""
@@ -173,12 +175,14 @@ class TestWorkflowAPI:
         assert data["context_inventory"]["total"] >= 2
         assert data["progress_summary"]["checkpoint_count"] == 0
         assert data["loop_progress"]["current_stage"] == "clarification"
+        assert data["workflow_guidance"]["primary_intent"] == "ask_user"
         assert data["pinned_context"]
         assert len(data["recent_activity"]) == 2
         assert "Goal: Continue the research project" in data["handoff_prompt"]
         assert "Context inventory:" in data["handoff_prompt"]
         assert "Progress summary:" in data["handoff_prompt"]
         assert "Workflow loop:" in data["handoff_prompt"]
+        assert "Workflow guidance:" in data["handoff_prompt"]
 
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""
@@ -410,6 +414,7 @@ class TestWorkflowAPI:
         assert delivered.json()["snapshot"]["work"]["status"] == "DELIVERED"
         assert next_action.json()["progress_summary"]["delivered"] is True
         assert next_action.json()["action_readiness"]["recommended_focus"] == "done"
+        assert next_action.json()["workflow_guidance"]["primary_intent"] == "complete"
 
     def test_review_endpoint(self, client):
         """Test recording a user review decision through the API."""
@@ -452,6 +457,7 @@ class TestWorkflowAPI:
             "changes_requested"
         )
         assert next_action.json()["loop_progress"]["current_stage"] == "execution"
+        assert next_action.json()["workflow_guidance"]["primary_intent"] == "execute_step"
 
     def test_context_pin_endpoint(self, client):
         """Test pinning and unpinning workflow context."""

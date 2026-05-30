@@ -9,6 +9,7 @@ from typing import Any
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 
 from .engine import WorkflowEngine, WorkflowTurn
+from .guidance import build_workflow_guidance
 from .handoff import build_workflow_handoff
 from .loop import build_loop_progress
 from .persistence import (
@@ -341,6 +342,17 @@ class WorkflowService:
             progress_summary=progress_summary,
         )
         next_step = plan.get("next_step")
+        next_step_title = turn.get("next_step_title", "")
+        workflow_guidance = build_workflow_guidance(
+            status=work.get("status", ""),
+            next_step_title=next_step_title,
+            blocking_questions=blocking_questions,
+            clarification_summary=clarification_summary,
+            context_inventory=context_inventory,
+            progress_summary=progress_summary,
+            loop_progress=loop_progress,
+            action_readiness=action_readiness,
+        )
 
         return {
             "session_id": session_id,
@@ -353,7 +365,7 @@ class WorkflowService:
                 "needs_clarification",
             },
             "next_step": next_step,
-            "next_step_title": turn.get("next_step_title", ""),
+            "next_step_title": next_step_title,
             "blocking_questions": blocking_questions,
             "active_questions": questions,
             "clarification_summary": clarification_summary,
@@ -361,6 +373,7 @@ class WorkflowService:
             "progress_summary": progress_summary,
             "loop_progress": loop_progress,
             "action_readiness": action_readiness,
+            "workflow_guidance": workflow_guidance,
             "agent_context": turn.get("agent_context") or snapshot.get("agent_context", ""),
         }
 

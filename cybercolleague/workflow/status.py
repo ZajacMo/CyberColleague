@@ -9,6 +9,7 @@ from .clarification_policy import (
     get_pending_session_questions,
     get_required_session_questions,
 )
+from .guidance import build_workflow_guidance
 from .loop import build_loop_progress
 from .session import WorkflowSession
 
@@ -19,6 +20,21 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
     required_questions = get_required_session_questions(session)
     pending_questions = get_pending_session_questions(session)
     pinned_items = session.context.get_pinned_items()
+    clarification_summary = build_clarification_summary(
+        active_questions,
+        required_questions=required_questions,
+        pending_questions=pending_questions,
+    )
+    context_inventory = build_context_inventory(session.context.items)
+    progress_summary = build_progress_summary(
+        session.work,
+        session.events.events,
+    )
+    loop_progress = build_loop_progress(
+        session.work,
+        session.context.items,
+        session.events.events,
+    )
 
     return {
         "session_id": session.work.id,
@@ -28,20 +44,19 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         "active_questions": [_question_to_dict(question) for question in active_questions],
         "required_questions": [_question_to_dict(question) for question in required_questions],
         "pending_questions": [_question_to_dict(question) for question in pending_questions],
-        "clarification_summary": build_clarification_summary(
-            active_questions,
-            required_questions=required_questions,
-            pending_questions=pending_questions,
-        ),
-        "context_inventory": build_context_inventory(session.context.items),
-        "progress_summary": build_progress_summary(
-            session.work,
-            session.events.events,
-        ),
-        "loop_progress": build_loop_progress(
-            session.work,
-            session.context.items,
-            session.events.events,
+        "clarification_summary": clarification_summary,
+        "context_inventory": context_inventory,
+        "progress_summary": progress_summary,
+        "loop_progress": loop_progress,
+        "workflow_guidance": build_workflow_guidance(
+            status=session.work.status.name,
+            blocking_questions=[
+                _question_to_dict(question) for question in required_questions
+            ],
+            clarification_summary=clarification_summary,
+            context_inventory=context_inventory,
+            progress_summary=progress_summary,
+            loop_progress=loop_progress,
         ),
         "context_count": len(session.context.items),
         "pinned_context_count": len(pinned_items),

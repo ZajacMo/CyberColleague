@@ -177,7 +177,10 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "recent_activity_count": len(activity["events"]),
         "can_act": next_action["can_act"],
         "next_action": next_action["next_step_title"],
+        "guidance_intent": next_action["workflow_guidance"]["primary_intent"],
+        "guidance_action": next_action["workflow_guidance"]["suggested_action"],
         "handoff_can_act": handoff["can_act"],
         "handoff_next_step": handoff["next_step_title"],
+        "handoff_guidance_intent": handoff["workflow_guidance"]["primary_intent"],
         "status": status,
     }

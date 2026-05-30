@@ -41,6 +41,7 @@ def build_workflow_handoff(
         "progress_summary": next_action.get("progress_summary", {}),
         "loop_progress": next_action.get("loop_progress", {}),
         "action_readiness": next_action.get("action_readiness", {}),
+        "workflow_guidance": next_action.get("workflow_guidance", {}),
         "pinned_context": pinned_context,
         "recent_context": recent_context,
         "recent_activity": recent_activity,
@@ -80,6 +81,16 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
             lines.append(f"- Blockers: {', '.join(readiness['blockers'])}")
         if readiness.get("warnings"):
             lines.append(f"- Warnings: {', '.join(readiness['warnings'])}")
+
+    if handoff["workflow_guidance"]:
+        guidance = handoff["workflow_guidance"]
+        lines.append("Workflow guidance:")
+        lines.append(f"- Intent: {guidance.get('primary_intent', 'unknown')}")
+        lines.append(f"- Suggested action: {guidance.get('suggested_action', '')}")
+        if guidance.get("suggested_question"):
+            lines.append(f"- Suggested question: {guidance['suggested_question']}")
+        if guidance.get("rationale_codes"):
+            lines.append(f"- Rationale: {', '.join(guidance['rationale_codes'])}")
 
     if handoff["context_inventory"]:
         inventory = handoff["context_inventory"]
