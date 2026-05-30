@@ -663,6 +663,9 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["should_ask_user"] is False
         assert next_action["workflow_guidance"]["execution_boundary"] == "ask before edits"
         assert next_action["workflow_guidance"]["requires_confirmation"] is True
+        assert next_action["workflow_guidance"]["execution_risk"] == (
+            "confirmation_required"
+        )
         assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == (
             "request_confirmation"
         )
@@ -763,6 +766,9 @@ class TestWorkflowService:
         )
         assert next_action["workflow_guidance"]["primary_intent"] == "clarify_reference"
         assert next_action["workflow_guidance"]["priority"] == "high"
+        assert next_action["workflow_guidance"]["execution_risk"] == (
+            "user_input_required"
+        )
         assert next_action["workflow_guidance"]["should_ask_user"] is True
         assert next_action["workflow_guidance"]["suggested_target"]["source"] == "pdf"
         assert next_action["workflow_guidance"]["suggested_target"]["title"] == "extra.pdf"
@@ -811,6 +817,7 @@ class TestWorkflowService:
         next_action = service.get_next_action(ready.session.work.id)
 
         assert next_action["workflow_guidance"]["primary_intent"] == "verify_result"
+        assert next_action["workflow_guidance"]["execution_risk"] == "low"
         assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == "verify"
         assert "verification_required" in (
             next_action["workflow_guidance"]["rationale_codes"]
@@ -865,6 +872,7 @@ class TestWorkflowService:
         assert "Workflow loop:" in handoff["handoff_prompt"]
         assert "Workflow guidance:" in handoff["handoff_prompt"]
         assert "Priority: critical" in handoff["handoff_prompt"]
+        assert "Execution risk: user_input_required" in handoff["handoff_prompt"]
 
     def test_get_handoff_allows_ready_workflows(self, tmp_path):
         """Test handoff reflects when a workflow is ready for action."""

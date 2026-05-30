@@ -154,6 +154,10 @@ def _guidance(
     return {
         "primary_intent": primary_intent,
         "priority": _priority_for_intent(primary_intent),
+        "execution_risk": _execution_risk_for_intent(
+            primary_intent,
+            requires_confirmation=requires_confirmation,
+        ),
         "suggested_action": suggested_action,
         "suggested_question": suggested_question,
         "rationale_codes": rationale_codes,
@@ -188,6 +192,22 @@ def _priority_for_intent(primary_intent: str) -> str:
     if primary_intent == "complete":
         return "done"
     return "normal"
+
+
+def _execution_risk_for_intent(
+    primary_intent: str,
+    *,
+    requires_confirmation: bool,
+) -> str:
+    if primary_intent in {"ask_user", "clarify_reference", "review_with_user", "wait_for_user"}:
+        return "user_input_required"
+    if primary_intent in {"execute_step", "continue_execution"} and requires_confirmation:
+        return "confirmation_required"
+    if primary_intent in {"verify_result", "deliver_result", "complete"}:
+        return "low"
+    if primary_intent in {"execute_step", "continue_execution"}:
+        return "tool_or_file_change"
+    return "low"
 
 
 def _needs_observation(loop_progress: dict[str, Any]) -> bool:
