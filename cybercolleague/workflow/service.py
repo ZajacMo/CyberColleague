@@ -283,7 +283,11 @@ class WorkflowService:
 
     def list_workflows(self) -> list[dict[str, Any]]:
         """List persisted workflows."""
-        return list_workflow_snapshots(base_dir=self.base_dir)
+        workflows = list_workflow_snapshots(base_dir=self.base_dir)
+        return [
+            self._enrich_workflow_listing(workflow)
+            for workflow in workflows
+        ]
 
     def get_status(self, session_id: str) -> dict[str, Any]:
         """Return a compact status view for a persisted workflow."""
@@ -408,6 +412,27 @@ class WorkflowService:
             activity_limit=activity_limit,
             context_limit=context_limit,
         )
+
+    def _enrich_workflow_listing(self, workflow: dict[str, Any]) -> dict[str, Any]:
+        session_id = workflow.get("session_id", "")
+        if not session_id:
+            return workflow
+        try:
+            next_action = self.get_next_action(session_id)
+        except (FileNotFoundError, ValueError, KeyError):
+            return workflow
+        summary = next_action.get("next_action_summary") or {}
+        health = next_action.get("workflow_health") or {}
+        return {
+            **workflow,
+            "can_act": next_action.get("can_act", False),
+            "should_ask_user": next_action.get("should_ask_user", True),
+            "health_state": health.get("state", ""),
+            "health_score": health.get("score", 0),
+            "next_intent": summary.get("intent", ""),
+            "next_priority": summary.get("priority", ""),
+            "conversation_mode": summary.get("conversation_mode", ""),
+        }
 
     def delete_workflow(self, session_id: str) -> bool:
         """Delete a persisted workflow session."""

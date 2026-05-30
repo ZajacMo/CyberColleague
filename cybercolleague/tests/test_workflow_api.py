@@ -44,6 +44,9 @@ class TestWorkflowAPI:
         assert workflows[0]["next_step"]
         assert workflows[0]["context_count"] >= 1
         assert workflows[0]["event_count"] >= 1
+        assert workflows[0]["health_state"] == "blocked"
+        assert workflows[0]["next_intent"] == "ask_user"
+        assert workflows[0]["conversation_mode"] == "ask"
 
     def test_delete_workflow(self, client):
         """Test deleting a workflow through the API."""

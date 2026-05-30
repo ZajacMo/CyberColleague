@@ -323,6 +323,11 @@ class TestWorkflowService:
         assert workflow["context_count"] >= 2
         assert workflow["event_count"] >= 1
         assert workflow["updated_at"]
+        assert workflow["health_state"] == "blocked"
+        assert workflow["health_score"] < 50
+        assert workflow["next_intent"] == "ask_user"
+        assert workflow["conversation_mode"] == "ask"
+        assert workflow["should_ask_user"] is True
 
     def test_delete_workflow_removes_snapshot(self, tmp_path):
         """Test service can delete a persisted workflow."""

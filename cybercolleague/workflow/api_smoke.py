@@ -179,6 +179,8 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "final_turn": checkpoint["turn"]["kind"],
         "next_step": checkpoint["turn"]["next_step_title"],
         "workflow_count": len(listed["workflows"]),
+        "workflow_list_health_state": listed["workflows"][0]["health_state"],
+        "workflow_list_next_intent": listed["workflows"][0]["next_intent"],
         "activity_event_count": activity["event_count"],
         "recent_activity_count": len(activity["events"]),
         "can_act": next_action["can_act"],

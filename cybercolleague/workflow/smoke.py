@@ -48,6 +48,7 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         session_id,
         "Workflow smoke reached ready_to_act.",
     )
+    workflows = service.list_workflows()
     status = service.get_status(session_id)
     next_action = service.get_next_action(session_id)
     handoff = service.get_handoff(session_id)
@@ -91,6 +92,8 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "operator_brief": handoff["operator_brief"],
         "handoff_activity_count": handoff["activity_summary"]["event_count"],
         "readiness_score": next_action["action_readiness"]["readiness_score"],
-        "workflow_count": len(service.list_workflows()),
+        "workflow_count": len(workflows),
+        "workflow_list_health_state": workflows[0]["health_state"],
+        "workflow_list_next_intent": workflows[0]["next_intent"],
         "status": status,
     }
