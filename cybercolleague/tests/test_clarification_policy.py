@@ -59,9 +59,11 @@ class TestClarificationPolicy:
         session.work.add_fact("execution_boundary", "ask before edits")
 
         questions = generate_session_questions(session, record_events=False)
-        question_ids = {question.id for question in questions}
+        questions_by_id = {question.id: question for question in questions}
 
-        assert "reference_role_unclear" in question_ids
+        assert "reference_role_unclear" in questions_by_id
+        assert "paper.pdf" in questions_by_id["reference_role_unclear"].question
+        assert "核心依据" in questions_by_id["reference_role_unclear"].question
 
     def test_reference_with_user_explanation_does_not_ask_reference_role(self):
         """Test explanatory user context clarifies reference purpose."""

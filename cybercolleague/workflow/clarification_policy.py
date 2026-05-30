@@ -5,6 +5,7 @@ from __future__ import annotations
 from cybercolleague.context import ContextEventType, ContextRole
 
 from .clarification import AnswerType, ClarificationQuestion, generate_clarifying_questions
+from .guidance import build_resource_role_question
 from .session import WorkflowSession
 
 
@@ -83,10 +84,11 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
         )
 
     if _has_reference_without_explanation(session):
+        reference = _latest_generic_reference(session)
         questions.append(
             ClarificationQuestion(
                 id="reference_role_unclear",
-                question="你刚才给我的资料在这个任务里主要起什么作用？",
+                question=_reference_role_question(reference),
                 reason="References are more useful when their role in the task is explicit.",
                 required=True,
                 answer_type=AnswerType.FREE_TEXT,
@@ -162,3 +164,14 @@ def _has_reference_without_explanation(session: WorkflowSession) -> bool:
         ContextRole.DECISION,
     }
     return not any(item.role in explanatory_roles for item in session.context.items)
+
+
+def _latest_generic_reference(session: WorkflowSession):
+    references = session.context.get_by_role(ContextRole.REFERENCE)
+    if not references:
+        return None
+    return references[-1]
+
+
+def _reference_role_question(reference) -> str:
+    return build_resource_role_question(reference)

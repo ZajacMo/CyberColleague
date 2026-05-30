@@ -87,6 +87,10 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         lines.append("Workflow guidance:")
         lines.append(f"- Intent: {guidance.get('primary_intent', 'unknown')}")
         lines.append(f"- Suggested action: {guidance.get('suggested_action', '')}")
+        target = guidance.get("suggested_target") or {}
+        if target:
+            target_label = target.get("title") or target.get("uri_or_path") or target.get("id")
+            lines.append(f"- Suggested target: {target.get('source', 'resource')} {target_label}")
         if guidance.get("suggested_question"):
             lines.append(f"- Suggested question: {guidance['suggested_question']}")
         if guidance.get("rationale_codes"):

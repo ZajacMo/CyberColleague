@@ -755,6 +755,29 @@ class TestWorkflowService:
         )
         assert next_action["workflow_guidance"]["primary_intent"] == "clarify_reference"
         assert next_action["workflow_guidance"]["should_ask_user"] is True
+        assert next_action["workflow_guidance"]["suggested_target"]["source"] == "pdf"
+        assert next_action["workflow_guidance"]["suggested_target"]["title"] == "extra.pdf"
+        assert "extra.pdf" in next_action["workflow_guidance"]["suggested_question"]
+
+    def test_guidance_asks_source_specific_resource_questions(self, tmp_path):
+        """Test guidance adapts unresolved-resource questions by source type."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.open_resource(
+            ready.session.work.id,
+            title="result.png",
+            uri_or_path="/work/result.png",
+            description="User opened the latest result image.",
+            pinned=True,
+        )
+
+        next_action = service.get_next_action(ready.session.work.id)
+        guidance = next_action["workflow_guidance"]
+
+        assert guidance["primary_intent"] == "clarify_reference"
+        assert guidance["suggested_target"]["source"] == "image"
+        assert "result.png" in guidance["suggested_question"]
+        assert "结果图" in guidance["suggested_question"]
 
     def test_guidance_recommends_verification_after_successful_tool(self, tmp_path):
         """Test guidance asks to verify successful actions before delivery."""
@@ -864,6 +887,23 @@ class TestWorkflowService:
         assert handoff["loop_progress"]["current_stage"] == "execution"
         assert "clarification" not in handoff["loop_progress"]["attention_stages"]
         assert handoff["workflow_guidance"]["primary_intent"] == "execute_step"
+
+    def test_handoff_includes_guidance_target_for_unresolved_resource(self, tmp_path):
+        """Test handoff prompt names the resource guidance should ask about."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.open_resource(
+            ready.session.work.id,
+            title="paper.pdf",
+            uri_or_path="/work/paper.pdf",
+            description="User opened a paper.",
+        )
+
+        handoff = service.get_handoff(ready.session.work.id)
+
+        assert handoff["workflow_guidance"]["primary_intent"] == "clarify_reference"
+        assert handoff["workflow_guidance"]["suggested_target"]["title"] == "paper.pdf"
+        assert "Suggested target: pdf paper.pdf" in handoff["handoff_prompt"]
 
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""

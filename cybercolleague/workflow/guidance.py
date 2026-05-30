@@ -66,11 +66,13 @@ def build_workflow_guidance(
         )
 
     if context_inventory.get("unresolved_reference_ids"):
+        resource = _first_unresolved_resource(context_inventory)
         return _guidance(
             "clarify_reference",
-            "Ask how the unresolved resource should be used in this task.",
-            "你刚才给我的资料在这个任务里主要起什么作用？",
+            build_resource_role_action(resource),
+            build_resource_role_question(resource),
             ["unresolved_reference_roles"],
+            suggested_target=resource,
         )
 
     if _needs_observation(loop_progress):
@@ -118,6 +120,8 @@ def _guidance(
     suggested_action: str,
     suggested_question: str,
     rationale_codes: list[str],
+    *,
+    suggested_target: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "primary_intent": primary_intent,
@@ -125,6 +129,7 @@ def _guidance(
         "suggested_question": suggested_question,
         "rationale_codes": rationale_codes,
         "should_ask_user": bool(suggested_question),
+        "suggested_target": suggested_target or {},
     }
 
 
@@ -156,3 +161,78 @@ def _ready_to_deliver(progress_summary: dict[str, Any]) -> bool:
         and progress_summary.get("failed_verification_count", 0) == 0
         and not progress_summary.get("delivered")
     )
+
+
+def _first_unresolved_resource(context_inventory: dict[str, Any]) -> dict[str, Any]:
+    unresolved_ids = set(context_inventory.get("unresolved_reference_ids") or [])
+    resources = context_inventory.get("resources") or []
+    for resource in resources:
+        if resource.get("id") in unresolved_ids:
+            return resource
+    if resources:
+        return resources[-1]
+    return {}
+
+
+def build_resource_role_action(resource: Any) -> str:
+    """Build a source-specific action for clarifying a resource role."""
+    source = _resource_value(resource, "source") or "resource"
+    label = _resource_label(resource)
+    if source == "pdf":
+        return f"Ask how the PDF {label} should be used before relying on it."
+    if source == "document":
+        return f"Ask whether the document {label} should be summarized, edited, or used as instructions."
+    if source == "image":
+        return f"Ask whether the image {label} is evidence, a result to inspect, or a problem screenshot."
+    if source == "webpage":
+        return f"Ask what information or action matters on the webpage {label}."
+    if source == "code":
+        return f"Ask whether the code file {label} should be modified, inspected, or used as reference."
+    if source == "dataset":
+        return f"Ask what question the dataset {label} should answer."
+    if source == "spreadsheet":
+        return f"Ask what values, tables, or calculations matter in the spreadsheet {label}."
+    return f"Ask how the resource {label} should be used in this task."
+
+
+def build_resource_role_question(resource: Any) -> str:
+    """Build a source-specific question for clarifying a resource role."""
+    source = _resource_value(resource, "source")
+    label = _resource_label(resource, default="这份资料")
+    if source == "pdf":
+        return f"{label} 是核心依据、背景材料，还是只需要我提取其中某一部分？"
+    if source == "document":
+        return f"{label} 是让我总结内容、按它改写文档，还是当作任务要求来遵守？"
+    if source == "image":
+        return f"{label} 是结果图、问题截图，还是需要我从图里读出具体信息？"
+    if source == "webpage":
+        return f"{label} 里最重要的是哪部分信息，还是需要我在页面上完成某个操作？"
+    if source == "code":
+        return f"{label} 是需要我修改的代码，还是只作为参考来理解当前实现？"
+    if source == "dataset":
+        return f"{label} 主要要回答什么问题，或者我应该先检查哪些字段？"
+    if source == "spreadsheet":
+        return f"{label} 里哪些表格、数值或公式最重要？"
+    return f"{label} 在这个任务里主要起什么作用？"
+
+
+def _resource_label(resource: Any, *, default: str = "resource") -> str:
+    title = (
+        _resource_value(resource, "title")
+        or _resource_value(resource, "uri_or_path")
+        or _resource_value(resource, "id")
+    )
+    if not title:
+        return default
+    return str(title)
+
+
+def _resource_value(resource: Any, key: str) -> Any:
+    if resource is None:
+        return ""
+    if isinstance(resource, dict):
+        return resource.get(key, "")
+    value = getattr(resource, key, "")
+    if hasattr(value, "value"):
+        return value.value
+    return value
