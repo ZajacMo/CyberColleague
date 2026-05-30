@@ -148,6 +148,7 @@ class TestWorkflowAPI:
         assert data["progress_summary"]["checkpoint_count"] == 0
         assert data["workflow_guidance"]["primary_intent"] == "ask_user"
         assert data["workflow_guidance"]["suggested_question"]
+        assert data["workflow_guidance"]["action_plan"][0]["kind"] == "ask_user"
 
     def test_get_workflow_handoff(self, client):
         """Test fetching a compact workflow handoff package."""
@@ -176,6 +177,7 @@ class TestWorkflowAPI:
         assert data["progress_summary"]["checkpoint_count"] == 0
         assert data["loop_progress"]["current_stage"] == "clarification"
         assert data["workflow_guidance"]["primary_intent"] == "ask_user"
+        assert data["workflow_guidance"]["action_plan"]
         assert data["pinned_context"]
         assert len(data["recent_activity"]) == 2
         assert "Goal: Continue the research project" in data["handoff_prompt"]
@@ -458,6 +460,10 @@ class TestWorkflowAPI:
         )
         assert next_action.json()["loop_progress"]["current_stage"] == "execution"
         assert next_action.json()["workflow_guidance"]["primary_intent"] == "execute_step"
+        assert next_action.json()["workflow_guidance"]["requires_confirmation"] is True
+        assert next_action.json()["workflow_guidance"]["action_plan"][0]["kind"] == (
+            "request_confirmation"
+        )
 
     def test_context_pin_endpoint(self, client):
         """Test pinning and unpinning workflow context."""
