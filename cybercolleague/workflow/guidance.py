@@ -160,6 +160,12 @@ def _guidance(
         ),
         "suggested_action": suggested_action,
         "suggested_question": suggested_question,
+        "display_message": _display_message(
+            primary_intent,
+            suggested_action=suggested_action,
+            suggested_question=suggested_question,
+            suggested_target=suggested_target or {},
+        ),
         "rationale_codes": rationale_codes,
         "should_ask_user": bool(suggested_question),
         "suggested_target": suggested_target or {},
@@ -209,6 +215,35 @@ def _execution_risk_for_intent(
     if primary_intent in {"execute_step", "continue_execution"}:
         return "tool_or_file_change"
     return "low"
+
+
+def _display_message(
+    primary_intent: str,
+    *,
+    suggested_action: str,
+    suggested_question: str,
+    suggested_target: dict[str, Any],
+) -> str:
+    target_label = (
+        suggested_target.get("title")
+        or suggested_target.get("uri_or_path")
+        or suggested_target.get("id", "")
+    )
+    if primary_intent == "clarify_reference" and target_label:
+        return f"先确认 {target_label} 在任务里的作用。"
+    if primary_intent == "ask_user":
+        return suggested_question or "先向用户补齐关键信息。"
+    if primary_intent == "review_with_user":
+        return "先和用户复核当前结果，再决定继续方式。"
+    if primary_intent == "verify_result":
+        return "先验证上一步结果，再继续推进。"
+    if primary_intent == "deliver_result":
+        return "可以交付已验证的结果。"
+    if primary_intent == "execute_step":
+        return "可以进入下一步执行。"
+    if primary_intent == "complete":
+        return "当前工作已经交付完成。"
+    return suggested_action
 
 
 def _needs_observation(loop_progress: dict[str, Any]) -> bool:

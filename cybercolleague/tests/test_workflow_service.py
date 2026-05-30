@@ -773,6 +773,9 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["suggested_target"]["source"] == "pdf"
         assert next_action["workflow_guidance"]["suggested_target"]["title"] == "extra.pdf"
         assert "extra.pdf" in next_action["workflow_guidance"]["suggested_question"]
+        assert next_action["workflow_guidance"]["display_message"] == (
+            "先确认 extra.pdf 在任务里的作用。"
+        )
         assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == "ask_user"
 
     def test_guidance_asks_source_specific_resource_questions(self, tmp_path):
@@ -934,6 +937,9 @@ class TestWorkflowService:
         assert "Inspection hints:" in handoff["handoff_prompt"]
         assert "Unresolved resources: paper.pdf" in handoff["handoff_prompt"]
         assert "Action plan:" in handoff["handoff_prompt"]
+        assert "Display message: 先确认 paper.pdf 在任务里的作用。" in (
+            handoff["handoff_prompt"]
+        )
 
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
