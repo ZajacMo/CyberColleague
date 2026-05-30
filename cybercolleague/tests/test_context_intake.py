@@ -160,6 +160,7 @@ class TestWorkspaceContext:
             role=ContextRole.CURRENT_STATE,
             importance=ContextImportance.HIGH,
             pinned=True,
+            note="Methods section is the key evidence.",
         )
         missing = context.update_item("missing", pinned=True)
 
@@ -168,6 +169,7 @@ class TestWorkspaceContext:
         assert item.role == ContextRole.CURRENT_STATE
         assert item.importance == ContextImportance.HIGH
         assert item.pinned is True
+        assert "Methods section is the key evidence." in item.content
 
     def test_prompt_context_prioritizes_pinned_items(self):
         """Test prompt context puts pinned guidance first."""

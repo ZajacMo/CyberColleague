@@ -48,6 +48,7 @@ class UpdateContextItemRequest(BaseModel):
     role: str | None = None
     importance: str | None = None
     pinned: bool | None = None
+    note: str = ""
 
 
 class OpenResourceRequest(BaseModel):
@@ -331,6 +332,7 @@ async def update_context_item(
                 else None
             ),
             pinned=request.pinned,
+            note=request.note,
         ).to_dict()
     )
 

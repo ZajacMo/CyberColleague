@@ -318,6 +318,7 @@ class WorkspaceContext:
         role: ContextRole | None = None,
         importance: ContextImportance | None = None,
         pinned: bool | None = None,
+        note: str = "",
     ) -> ContextItem | None:
         """Update common workflow-facing fields for a context item."""
         for item in self.items:
@@ -328,6 +329,12 @@ class WorkspaceContext:
                     item.importance = importance
                 if pinned is not None:
                     item.pinned = pinned
+                note_text = note.strip()
+                if note_text:
+                    if item.content:
+                        item.content = f"{item.content}\nUser note: {note_text}"
+                    else:
+                        item.content = note_text
                 return item
         return None
 

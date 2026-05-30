@@ -151,6 +151,7 @@ class WorkflowService:
         role: ContextRole | None = None,
         importance: ContextImportance | None = None,
         pinned: bool | None = None,
+        note: str = "",
     ) -> WorkflowServiceResult:
         """Update how a context item should guide the workflow."""
         session = self.load_workflow(session_id)
@@ -159,6 +160,7 @@ class WorkflowService:
             role=role,
             importance=importance,
             pinned=pinned,
+            note=note,
         )
         if item is None:
             raise LookupError(f"Context item not found: {item_id}")
@@ -172,6 +174,7 @@ class WorkflowService:
                 "role": item.role.value,
                 "importance": item.importance.value,
                 "pinned": item.pinned,
+                "note": note,
             },
         )
         return self._advance_and_save(session)

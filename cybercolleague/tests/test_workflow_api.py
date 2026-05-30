@@ -545,6 +545,7 @@ class TestWorkflowAPI:
                 "role": "current_state",
                 "importance": "high",
                 "pinned": True,
+                "note": "Methods section is the key evidence.",
             },
         )
 
@@ -553,6 +554,7 @@ class TestWorkflowAPI:
         assert item["role"] == "current_state"
         assert item["importance"] == "high"
         assert item["pinned"] is True
+        assert "Methods section is the key evidence." in item["content"]
 
     def test_invalid_enum_returns_422(self, client):
         """Test invalid enum values return a client error."""

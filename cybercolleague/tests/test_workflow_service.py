@@ -154,6 +154,7 @@ class TestWorkflowService:
             role=ContextRole.CURRENT_STATE,
             importance=ContextImportance.HIGH,
             pinned=True,
+            note="Methods section is the key evidence.",
         )
         next_action = service.get_next_action(ready.session.work.id)
 
@@ -161,10 +162,19 @@ class TestWorkflowService:
         assert item.role == ContextRole.CURRENT_STATE
         assert item.importance == ContextImportance.HIGH
         assert item.pinned is True
+        assert "Methods section is the key evidence." in item.content
         assert item_id not in next_action["context_inventory"]["unresolved_reference_ids"]
+        update_events = [
+            event for event in updated.session.events.events
+            if event.event_type.value == "user_marked_important"
+        ]
+        assert update_events
         assert any(
             event.event_type.value == "user_marked_important"
             for event in updated.session.events.events
+        )
+        assert update_events[-1].payload["note"] == (
+            "Methods section is the key evidence."
         )
 
     def test_open_resource_records_resource_event(self, tmp_path):
