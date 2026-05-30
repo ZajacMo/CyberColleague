@@ -42,6 +42,7 @@ def build_workflow_handoff(
         "loop_progress": next_action.get("loop_progress", {}),
         "action_readiness": next_action.get("action_readiness", {}),
         "workflow_guidance": next_action.get("workflow_guidance", {}),
+        "next_action_summary": next_action.get("next_action_summary", {}),
         "pinned_context": pinned_context,
         "recent_context": recent_context,
         "recent_activity": recent_activity,
@@ -106,6 +107,16 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
     if handoff.get("operator_brief"):
         lines.append("Operator brief:")
         lines.append(f"- {handoff['operator_brief']}")
+
+    if handoff.get("next_action_summary"):
+        summary = handoff["next_action_summary"]
+        lines.append("Next action summary:")
+        lines.append(f"- Intent: {summary.get('intent', 'unknown')}")
+        lines.append(f"- Priority: {summary.get('priority', 'normal')}")
+        lines.append(f"- Readiness score: {summary.get('readiness_score', 0)}")
+        lines.append(f"- First step: {summary.get('first_step_kind', 'unknown')}")
+        if summary.get("target"):
+            lines.append(f"- Target: {summary['target']}")
 
     if handoff["known_facts"]:
         lines.append("Known facts:")

@@ -52,6 +52,7 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
     next_action = service.get_next_action(session_id)
     handoff = service.get_handoff(session_id)
     guidance = next_action["workflow_guidance"]
+    summary = next_action["next_action_summary"]
     action_plan = guidance.get("action_plan") or []
     suggested_target = guidance.get("suggested_target") or {}
 
@@ -81,8 +82,11 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
             or suggested_target.get("uri_or_path")
             or suggested_target.get("id", "")
         ),
+        "summary_intent": summary["intent"],
+        "summary_first_step": summary["first_step_kind"],
         "operator_brief": handoff["operator_brief"],
         "handoff_activity_count": handoff["activity_summary"]["event_count"],
+        "readiness_score": next_action["action_readiness"]["readiness_score"],
         "workflow_count": len(service.list_workflows()),
         "status": status,
     }

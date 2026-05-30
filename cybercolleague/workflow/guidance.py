@@ -141,6 +141,30 @@ def build_workflow_guidance(
     )
 
 
+def build_next_action_summary(
+    guidance: dict[str, Any],
+    action_readiness: dict[str, Any],
+) -> dict[str, Any]:
+    """Build a compact, stable summary of the next assistant move."""
+    target = guidance.get("suggested_target") or {}
+    action_plan = guidance.get("action_plan") or []
+    first_step = action_plan[0] if action_plan else {}
+    target_label = target.get("title") or target.get("uri_or_path") or target.get("id") or ""
+    return {
+        "intent": guidance.get("primary_intent", ""),
+        "priority": guidance.get("priority", "normal"),
+        "execution_risk": guidance.get("execution_risk", "low"),
+        "readiness_score": action_readiness.get("readiness_score", 0),
+        "can_act": action_readiness.get("can_act", False),
+        "recommended_focus": action_readiness.get("recommended_focus", ""),
+        "target": target_label,
+        "target_source": target.get("source", ""),
+        "first_step_kind": first_step.get("kind", ""),
+        "requires_user_input": guidance.get("should_ask_user", False),
+        "requires_confirmation": guidance.get("requires_confirmation", False),
+    }
+
+
 def _guidance(
     primary_intent: str,
     suggested_action: str,

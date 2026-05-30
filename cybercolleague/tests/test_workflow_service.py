@@ -671,6 +671,11 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == (
             "request_confirmation"
         )
+        assert next_action["next_action_summary"]["intent"] == "execute_step"
+        assert next_action["next_action_summary"]["readiness_score"] == 90
+        assert next_action["next_action_summary"]["first_step_kind"] == (
+            "request_confirmation"
+        )
 
     def test_get_next_action_warns_after_failed_tool_result(self, tmp_path):
         """Test failed tool results remain visible to the next action view."""
@@ -926,7 +931,10 @@ class TestWorkflowService:
         assert "clarification" not in handoff["loop_progress"]["attention_stages"]
         assert handoff["workflow_guidance"]["primary_intent"] == "execute_step"
         assert handoff["workflow_guidance"]["requires_confirmation"] is True
+        assert handoff["next_action_summary"]["intent"] == "execute_step"
+        assert handoff["next_action_summary"]["readiness_score"] == 90
         assert "Requires confirmation: true" in handoff["handoff_prompt"]
+        assert "Next action summary:" in handoff["handoff_prompt"]
 
     def test_handoff_includes_guidance_target_for_unresolved_resource(self, tmp_path):
         """Test handoff prompt names the resource guidance should ask about."""
