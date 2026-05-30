@@ -350,6 +350,12 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["conversation_prompt"]["save_as"] == (
             "resource_context"
         )
+        assert next_action["workflow_guidance"]["action_plan"][1]["kind"] == (
+            "update_context_item"
+        )
+        assert next_action["workflow_guidance"]["action_plan"][1]["target_id"] == (
+            next_action["workflow_guidance"]["suggested_target"]["id"]
+        )
         assert next_action["next_action_summary"]["requires_user_input"] is True
         assert next_action["next_action_summary"]["conversation_mode"] == "ask"
         assert handoff["context_inventory"]["resource_followups"][-1]["title"] == (
@@ -961,6 +967,12 @@ class TestWorkflowService:
             "core_evidence"
         )
         assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == "ask_user"
+        assert next_action["workflow_guidance"]["action_plan"][1]["kind"] == (
+            "update_context_item"
+        )
+        assert next_action["workflow_guidance"]["action_plan"][1]["target_id"] == (
+            unresolved.session.context.items[-1].id
+        )
 
     def test_guidance_asks_source_specific_resource_questions(self, tmp_path):
         """Test guidance adapts unresolved-resource questions by source type."""

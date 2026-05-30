@@ -589,6 +589,17 @@ class TestWorkflowAPI:
             },
         )
         item_id = opened.json()["snapshot"]["context"]["items"][-1]["id"]
+        before_update = client.get(f"/api/workflows/{session_id}/next").json()
+
+        assert before_update["workflow_guidance"]["primary_intent"] == (
+            "ask_resource_detail"
+        )
+        assert before_update["workflow_guidance"]["action_plan"][1]["kind"] == (
+            "update_context_item"
+        )
+        assert before_update["workflow_guidance"]["action_plan"][1]["target_id"] == (
+            item_id
+        )
 
         client.patch(
             f"/api/workflows/{session_id}/context/{item_id}",

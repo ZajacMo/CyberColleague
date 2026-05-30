@@ -227,6 +227,7 @@ def _guidance(
             primary_intent,
             suggested_action=suggested_action,
             suggested_question=suggested_question,
+            suggested_target=suggested_target or {},
             requires_confirmation=requires_confirmation,
         ),
     }
@@ -450,14 +451,31 @@ def _build_action_plan(
     *,
     suggested_action: str,
     suggested_question: str,
+    suggested_target: dict[str, Any],
     requires_confirmation: bool,
 ) -> list[dict[str, str]]:
-    if primary_intent in {
-        "ask_user",
-        "ask_resource_detail",
-        "clarify_reference",
-        "review_with_user",
-    }:
+    if primary_intent in {"ask_resource_detail", "clarify_reference"}:
+        target_label = (
+            suggested_target.get("title")
+            or suggested_target.get("uri_or_path")
+            or suggested_target.get("id", "resource")
+        )
+        return [
+            {
+                "kind": "ask_user",
+                "description": suggested_question or suggested_action,
+            },
+            {
+                "kind": "update_context_item",
+                "description": f"Save the user's answer back onto {target_label}.",
+                "target_id": str(suggested_target.get("id", "")),
+            },
+            {
+                "kind": "advance_workflow",
+                "description": "Recompute the next action after the material context is updated.",
+            },
+        ]
+    if primary_intent in {"ask_user", "review_with_user"}:
         return [
             {
                 "kind": "ask_user",
