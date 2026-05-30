@@ -265,6 +265,35 @@ class TestWorkflowService:
             handoff["handoff_prompt"]
         )
 
+    def test_guidance_asks_for_sparse_resource_detail(self, tmp_path):
+        """Test sparse opened materials trigger a source-specific follow-up."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.open_resource(
+            ready.session.work.id,
+            title="paper.pdf",
+            uri_or_path="/work/paper.pdf",
+            description="See this.",
+            role=ContextRole.BACKGROUND,
+        )
+
+        next_action = service.get_next_action(ready.session.work.id)
+        handoff = service.get_handoff(ready.session.work.id)
+
+        assert next_action["should_ask_user"] is True
+        assert next_action["workflow_guidance"]["primary_intent"] == (
+            "ask_resource_detail"
+        )
+        assert next_action["workflow_guidance"]["suggested_target"]["title"] == (
+            "paper.pdf"
+        )
+        assert "paper.pdf" in next_action["workflow_guidance"]["suggested_question"]
+        assert next_action["next_action_summary"]["requires_user_input"] is True
+        assert handoff["context_inventory"]["resource_followups"][-1]["title"] == (
+            "paper.pdf"
+        )
+        assert "Resource followups:" in handoff["handoff_prompt"]
+
     def test_list_workflows(self, tmp_path):
         """Test service can list persisted workflows."""
         service = WorkflowService(base_dir=tmp_path)

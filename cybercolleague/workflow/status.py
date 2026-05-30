@@ -9,7 +9,7 @@ from .clarification_policy import (
     get_pending_session_questions,
     get_required_session_questions,
 )
-from .guidance import build_workflow_guidance
+from .guidance import build_resource_role_question, build_workflow_guidance
 from .loop import build_loop_progress
 from .session import WorkflowSession
 
@@ -225,6 +225,7 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
     source_groups: dict[str, int] = {}
     role_counts: dict[str, int] = {}
     resources = []
+    resource_followups = []
     unresolved_reference_ids = []
     unresolved_resources = []
     pinned_ids = []
@@ -256,6 +257,13 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
                 "capture_hint": _source_capture_hint(source),
             }
             resources.append(resource_summary)
+            if _resource_needs_followup(item, role=role):
+                resource_followups.append(
+                    {
+                        **resource_summary,
+                        "question": build_resource_role_question(resource_summary),
+                    }
+                )
 
         if role == "reference":
             unresolved_reference_ids.append(item_id)
@@ -279,6 +287,9 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
         "missing_common_source_groups": _missing_common_source_groups(source_groups),
         "role_counts": role_counts,
         "resources": resources[-limit:] if limit > 0 else resources,
+        "resource_followups": (
+            resource_followups[-limit:] if limit > 0 else resource_followups
+        ),
         "unresolved_resources": (
             unresolved_resources[-limit:] if limit > 0 else unresolved_resources
         ),
@@ -383,6 +394,13 @@ def _source_capture_hint(source: str) -> str:
         "obsidian": "Capture note title, linked project area, and user-highlighted durable facts.",
     }
     return hints.get(source, "Capture what it is, why it matters, and how it should guide the task.")
+
+
+def _resource_needs_followup(item: Any, *, role: str) -> bool:
+    if role == "reference":
+        return True
+    content = str(_item_value(item, "content") or "").strip()
+    return len(content) < 24
 
 
 def _work_value(work: Any, field_name: str) -> Any:

@@ -196,6 +196,13 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
             lines.append(
                 f"- Missing common source groups: {', '.join(inventory['missing_common_source_groups'])}"
             )
+        followups = inventory.get("resource_followups") or []
+        if followups:
+            lines.append("- Resource followups:")
+            lines.extend(
+                f"  - {item.get('title') or item.get('uri_or_path') or item.get('id', '')}: {item.get('question', '')}"
+                for item in followups
+            )
         unresolved = inventory.get("unresolved_reference_ids") or []
         if unresolved:
             lines.append(f"- Unresolved reference roles: {', '.join(unresolved)}")

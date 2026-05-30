@@ -91,6 +91,18 @@ def build_workflow_guidance(
             requires_confirmation=requires_confirmation,
         )
 
+    if context_inventory.get("resource_followups"):
+        resource = _first_resource_followup(context_inventory)
+        return _guidance(
+            "ask_resource_detail",
+            "Ask what matters in the opened material before using it.",
+            resource.get("question", "") or build_resource_role_question(resource),
+            ["resource_detail_missing"],
+            suggested_target=resource,
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
+        )
+
     if _needs_observation(loop_progress):
         return _guidance(
             "observe_context",
@@ -222,7 +234,7 @@ def _next_question(
 def _priority_for_intent(primary_intent: str) -> str:
     if primary_intent in {"ask_user", "review_with_user", "wait_for_user"}:
         return "critical"
-    if primary_intent in {"clarify_reference", "verify_result"}:
+    if primary_intent in {"clarify_reference", "ask_resource_detail", "verify_result"}:
         return "high"
     if primary_intent == "complete":
         return "done"
@@ -234,7 +246,13 @@ def _execution_risk_for_intent(
     *,
     requires_confirmation: bool,
 ) -> str:
-    if primary_intent in {"ask_user", "clarify_reference", "review_with_user", "wait_for_user"}:
+    if primary_intent in {
+        "ask_user",
+        "ask_resource_detail",
+        "clarify_reference",
+        "review_with_user",
+        "wait_for_user",
+    }:
         return "user_input_required"
     if primary_intent in {"execute_step", "continue_execution"} and requires_confirmation:
         return "confirmation_required"
@@ -259,6 +277,8 @@ def _display_message(
     )
     if primary_intent == "clarify_reference" and target_label:
         return f"先确认 {target_label} 在任务里的作用。"
+    if primary_intent == "ask_resource_detail" and target_label:
+        return f"先问清楚 {target_label} 里最关键的信息。"
     if primary_intent == "ask_user":
         return suggested_question or "先向用户补齐关键信息。"
     if primary_intent == "review_with_user":
@@ -280,7 +300,7 @@ def _decision_options(
     suggested_target: dict[str, Any],
 ) -> list[dict[str, str]]:
     source = suggested_target.get("source", "")
-    if primary_intent == "clarify_reference":
+    if primary_intent in {"clarify_reference", "ask_resource_detail"}:
         if source == "pdf":
             return [
                 {"id": "core_evidence", "label": "核心依据"},
@@ -370,7 +390,12 @@ def _build_action_plan(
     suggested_question: str,
     requires_confirmation: bool,
 ) -> list[dict[str, str]]:
-    if primary_intent in {"ask_user", "clarify_reference", "review_with_user"}:
+    if primary_intent in {
+        "ask_user",
+        "ask_resource_detail",
+        "clarify_reference",
+        "review_with_user",
+    }:
         return [
             {
                 "kind": "ask_user",
@@ -466,6 +491,13 @@ def _first_unresolved_resource(context_inventory: dict[str, Any]) -> dict[str, A
             return resource
     if resources:
         return resources[-1]
+    return {}
+
+
+def _first_resource_followup(context_inventory: dict[str, Any]) -> dict[str, Any]:
+    followups = context_inventory.get("resource_followups") or []
+    if followups:
+        return followups[-1]
     return {}
 
 

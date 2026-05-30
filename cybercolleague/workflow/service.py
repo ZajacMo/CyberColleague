@@ -365,10 +365,11 @@ class WorkflowService:
             "status": work.get("status", ""),
             "turn": turn_kind,
             "can_act": action_readiness["can_act"],
-            "should_ask_user": bool(blocking_questions) or turn_kind in {
-                "needs_goal",
-                "needs_clarification",
-            },
+            "should_ask_user": (
+                bool(blocking_questions)
+                or workflow_guidance["should_ask_user"]
+                or turn_kind in {"needs_goal", "needs_clarification"}
+            ),
             "next_step": next_step,
             "next_step_title": next_step_title,
             "blocking_questions": blocking_questions,
