@@ -86,12 +86,24 @@ def infer_context_source(
         return ContextSource.UNKNOWN
 
     parsed = urlparse(value)
-    if parsed.scheme in {"http", "https"}:
-        return ContextSource.WEBPAGE
     if parsed.scheme == "obsidian":
         return ContextSource.OBSIDIAN
 
     suffix = PurePath(parsed.path or value).suffix.lower()
+    if parsed.scheme in {"http", "https"}:
+        web_source = _infer_web_document_source(parsed.netloc, parsed.path)
+        if web_source is not None:
+            return web_source
+        suffix_source = _infer_suffix_source(suffix)
+        return suffix_source or ContextSource.WEBPAGE
+
+    suffix_source = _infer_suffix_source(suffix)
+    if suffix_source is not None:
+        return suffix_source
+    return ContextSource.UNKNOWN
+
+
+def _infer_suffix_source(suffix: str) -> ContextSource | None:
     if suffix == ".pdf":
         return ContextSource.PDF
     if suffix in _IMAGE_SUFFIXES:
@@ -108,7 +120,27 @@ def infer_context_source(
         return ContextSource.CODE
     if suffix:
         return ContextSource.FILE
-    return ContextSource.UNKNOWN
+    return None
+
+
+def _infer_web_document_source(netloc: str, path: str) -> ContextSource | None:
+    host = netloc.lower()
+    normalized_path = path.lower()
+    if host.endswith("docs.google.com"):
+        if normalized_path.startswith("/document/"):
+            return ContextSource.DOCUMENT
+        if normalized_path.startswith("/spreadsheets/"):
+            return ContextSource.SPREADSHEET
+        if normalized_path.startswith("/presentation/"):
+            return ContextSource.PRESENTATION
+    if "sharepoint.com" in host or host.endswith("office.com") or host.endswith("officeapps.live.com"):
+        if "/word/" in normalized_path or normalized_path.startswith("/:w:"):
+            return ContextSource.DOCUMENT
+        if "/excel/" in normalized_path or normalized_path.startswith("/:x:"):
+            return ContextSource.SPREADSHEET
+        if "/powerpoint/" in normalized_path or normalized_path.startswith("/:p:"):
+            return ContextSource.PRESENTATION
+    return None
 
 
 class ContextRole(Enum):

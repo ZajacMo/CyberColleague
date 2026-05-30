@@ -203,6 +203,21 @@ class TestContextSourceInference:
             mime_type="application/pdf",
         ) == ContextSource.PDF
 
+    def test_infers_cloud_document_links(self):
+        """Test common cloud office links are treated as work materials."""
+        cases = {
+            "https://docs.google.com/document/d/abc/edit": ContextSource.DOCUMENT,
+            "https://docs.google.com/spreadsheets/d/abc/edit": ContextSource.SPREADSHEET,
+            "https://docs.google.com/presentation/d/abc/edit": ContextSource.PRESENTATION,
+            "https://example.com/files/paper.pdf": ContextSource.PDF,
+            "https://team.sharepoint.com/:w:/r/sites/project/report": ContextSource.DOCUMENT,
+            "https://team.sharepoint.com/:x:/r/sites/project/sheet": ContextSource.SPREADSHEET,
+            "https://team.sharepoint.com/:p:/r/sites/project/deck": ContextSource.PRESENTATION,
+        }
+
+        for value, expected in cases.items():
+            assert infer_context_source(uri_or_path=value) == expected
+
 
 class TestContextRoleInference:
     """Test broad resource role inference."""
