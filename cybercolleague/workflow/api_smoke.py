@@ -70,6 +70,19 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
                 ),
                 "open resource",
             )
+            resource_item_id = with_resource["snapshot"]["context"]["items"][-1]["id"]
+            updated_resource = _expect_ok(
+                client.patch(
+                    f"/api/workflows/{session_id}/context/{resource_item_id}",
+                    json={
+                        "role": "current_state",
+                        "importance": "high",
+                        "pinned": True,
+                        "note": "The image shows the current research result to inspect.",
+                    },
+                ),
+                "update resource context",
+            )
             tool_request = _expect_ok(
                 client.post(
                     f"/api/workflows/{session_id}/tool-request",
@@ -169,6 +182,7 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
             started["turn"]["kind"],
             with_context["turn"]["kind"],
             with_resource["turn"]["kind"],
+            updated_resource["turn"]["kind"],
             tool_request["turn"]["kind"],
             tool_result["turn"]["kind"],
             answered_scope["turn"]["kind"],
@@ -206,6 +220,9 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "operator_brief": handoff["operator_brief"],
         "operator_brief_has_health": "Health:" in handoff["operator_brief"],
         "handoff_activity_count": handoff["activity_summary"]["event_count"],
+        "handoff_latest_context_update": handoff["activity_summary"][
+            "latest_context_update"
+        ],
         "handoff_readiness_score": handoff["action_readiness"]["readiness_score"],
         "handoff_can_act": handoff["can_act"],
         "handoff_next_step": handoff["next_step_title"],

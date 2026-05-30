@@ -6,6 +6,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from cybercolleague.context import ContextImportance, ContextRole
+
 from .service import WorkflowService
 
 
@@ -28,6 +30,15 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         uri_or_path="/work/research-brief.docx",
         description="User opened the current project brief.",
         pinned=True,
+    )
+    resource_item_id = with_resource.session.context.items[-1].id
+    updated_resource = service.update_context_item(
+        session_id,
+        resource_item_id,
+        role=ContextRole.CURRENT_STATE,
+        importance=ContextImportance.HIGH,
+        pinned=True,
+        note="The brief describes the current research state and expected implementation direction.",
     )
     answered_scope = service.answer_question(
         session_id,
@@ -65,6 +76,7 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
             started.turn.kind.value,
             with_context.turn.kind.value,
             with_resource.turn.kind.value,
+            updated_resource.turn.kind.value,
             answered_scope.turn.kind.value,
             answered_output.turn.kind.value,
             ready.turn.kind.value,
@@ -92,6 +104,9 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "operator_brief": handoff["operator_brief"],
         "operator_brief_has_health": "Health:" in handoff["operator_brief"],
         "handoff_activity_count": handoff["activity_summary"]["event_count"],
+        "handoff_latest_context_update": handoff["activity_summary"][
+            "latest_context_update"
+        ],
         "readiness_score": next_action["action_readiness"]["readiness_score"],
         "workflow_count": len(workflows),
         "workflow_list_health_state": workflows[0]["health_state"],
