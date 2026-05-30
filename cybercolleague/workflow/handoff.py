@@ -45,11 +45,31 @@ def build_workflow_handoff(
         "pinned_context": pinned_context,
         "recent_context": recent_context,
         "recent_activity": recent_activity,
+        "activity_summary": _build_activity_summary(recent_activity),
         "agent_context": next_action.get("agent_context", ""),
     }
     handoff["operator_brief"] = _build_operator_brief(handoff)
     handoff["handoff_prompt"] = _build_handoff_prompt(handoff)
     return handoff
+
+
+def _build_activity_summary(events: list[dict[str, Any]]) -> dict[str, Any]:
+    latest_by_type: dict[str, str] = {}
+    event_counts: dict[str, int] = {}
+    for event in events:
+        event_type = event.get("event_type", "")
+        if not event_type:
+            continue
+        event_counts[event_type] = event_counts.get(event_type, 0) + 1
+        latest_by_type[event_type] = event.get("summary", "")
+    return {
+        "event_count": len(events),
+        "event_counts": event_counts,
+        "latest_user_answer": latest_by_type.get("user_answered", ""),
+        "latest_checkpoint": latest_by_type.get("checkpoint_recorded", ""),
+        "latest_tool_result": latest_by_type.get("tool_result_recorded", ""),
+        "latest_review": latest_by_type.get("review_recorded", ""),
+    }
 
 
 def _build_operator_brief(handoff: dict[str, Any]) -> str:
@@ -208,6 +228,16 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
             lines.append(f"- {title}: {item.get('content', '')}")
 
     if handoff["recent_activity"]:
+        summary = handoff.get("activity_summary") or {}
+        if summary:
+            lines.append("Activity summary:")
+            lines.append(f"- Recent events: {summary.get('event_count', 0)}")
+            if summary.get("latest_checkpoint"):
+                lines.append(f"- Latest checkpoint: {summary['latest_checkpoint']}")
+            if summary.get("latest_tool_result"):
+                lines.append(f"- Latest tool result: {summary['latest_tool_result']}")
+            if summary.get("latest_review"):
+                lines.append(f"- Latest review: {summary['latest_review']}")
         lines.append("Recent activity:")
         for event in handoff["recent_activity"]:
             lines.append(

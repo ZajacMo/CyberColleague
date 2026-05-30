@@ -875,6 +875,7 @@ class TestWorkflowService:
         assert handoff["loop_progress"]["current_stage"] == "clarification"
         assert handoff["pinned_context"]
         assert len(handoff["recent_activity"]) == 2
+        assert handoff["activity_summary"]["event_count"] == 2
         assert "Goal: Continue research" in handoff["handoff_prompt"]
         assert "Operator brief:" in handoff["handoff_prompt"]
         assert "Context inventory:" in handoff["handoff_prompt"]
@@ -883,6 +884,7 @@ class TestWorkflowService:
         assert "Workflow guidance:" in handoff["handoff_prompt"]
         assert "Priority: critical" in handoff["handoff_prompt"]
         assert "Execution risk: user_input_required" in handoff["handoff_prompt"]
+        assert "Activity summary:" in handoff["handoff_prompt"]
 
     def test_get_handoff_allows_ready_workflows(self, tmp_path):
         """Test handoff reflects when a workflow is ready for action."""
