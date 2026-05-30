@@ -26,6 +26,7 @@ from .status import (
     build_clarification_summary,
     build_context_inventory,
     build_progress_summary,
+    build_workflow_health,
     build_workflow_status,
 )
 
@@ -358,6 +359,12 @@ class WorkflowService:
             workflow_guidance,
             action_readiness,
         )
+        workflow_health = build_workflow_health(
+            action_readiness=action_readiness,
+            context_inventory=context_inventory,
+            progress_summary=progress_summary,
+            loop_progress=loop_progress,
+        )
 
         return {
             "session_id": session_id,
@@ -381,6 +388,7 @@ class WorkflowService:
             "action_readiness": action_readiness,
             "workflow_guidance": workflow_guidance,
             "next_action_summary": next_action_summary,
+            "workflow_health": workflow_health,
             "agent_context": turn.get("agent_context") or snapshot.get("agent_context", ""),
         }
 

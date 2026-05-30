@@ -132,6 +132,55 @@ def build_action_readiness(
     }
 
 
+def build_workflow_health(
+    *,
+    action_readiness: dict[str, Any],
+    context_inventory: dict[str, Any],
+    progress_summary: dict[str, Any],
+    loop_progress: dict[str, Any],
+) -> dict[str, Any]:
+    """Summarize overall workflow health for UI and agent routing."""
+    blockers = list(action_readiness.get("blockers") or [])
+    warnings = list(action_readiness.get("warnings") or [])
+    reasons = []
+    state = "in_progress"
+
+    if action_readiness.get("recommended_focus") == "done":
+        state = "done"
+        reasons.append("workflow_delivered")
+    elif blockers:
+        state = "blocked"
+        reasons.extend(blockers)
+    elif progress_summary.get("needs_review"):
+        state = "review"
+        reasons.append("needs_review")
+    elif action_readiness.get("can_act"):
+        state = "ready"
+        reasons.append("ready_to_execute")
+    elif context_inventory.get("resource_count", 0) == 0:
+        state = "needs_context"
+        reasons.append("no_observed_materials")
+
+    if warnings:
+        reasons.extend(warnings)
+    if context_inventory.get("resource_count", 0) == 0 and state == "ready":
+        reasons.append("no_observed_materials")
+    if loop_progress.get("attention_stages"):
+        reasons.extend(loop_progress["attention_stages"])
+
+    return {
+        "state": state,
+        "score": _workflow_health_score(
+            readiness_score=action_readiness.get("readiness_score", 0),
+            state=state,
+            warnings=warnings,
+            attention_stages=list(loop_progress.get("attention_stages") or []),
+        ),
+        "reasons": _dedupe(reasons),
+        "next_stage": loop_progress.get("next_stage", ""),
+    }
+
+
 def _readiness_score(
     *,
     can_act: bool,
@@ -150,6 +199,33 @@ def _readiness_score(
     if can_act:
         return max(55, 80 - len(warnings) * 10)
     return 50
+
+
+def _workflow_health_score(
+    *,
+    readiness_score: int,
+    state: str,
+    warnings: list[str],
+    attention_stages: list[str],
+) -> int:
+    if state == "done":
+        return 100
+    if state == "blocked":
+        return min(readiness_score, 40)
+    if state == "review":
+        return min(readiness_score, 55)
+    penalty = len(warnings) * 5 + len(attention_stages) * 5
+    return max(0, min(95, readiness_score - penalty))
+
+
+def _dedupe(values: list[str]) -> list[str]:
+    seen = set()
+    result = []
+    for value in values:
+        if value and value not in seen:
+            seen.add(value)
+            result.append(value)
+    return result
 
 
 def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:

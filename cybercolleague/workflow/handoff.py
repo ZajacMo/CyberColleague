@@ -43,6 +43,7 @@ def build_workflow_handoff(
         "action_readiness": next_action.get("action_readiness", {}),
         "workflow_guidance": next_action.get("workflow_guidance", {}),
         "next_action_summary": next_action.get("next_action_summary", {}),
+        "workflow_health": next_action.get("workflow_health", {}),
         "pinned_context": pinned_context,
         "recent_context": recent_context,
         "recent_activity": recent_activity,
@@ -117,6 +118,14 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         lines.append(f"- First step: {summary.get('first_step_kind', 'unknown')}")
         if summary.get("target"):
             lines.append(f"- Target: {summary['target']}")
+
+    if handoff.get("workflow_health"):
+        health = handoff["workflow_health"]
+        lines.append("Workflow health:")
+        lines.append(f"- State: {health.get('state', 'unknown')}")
+        lines.append(f"- Score: {health.get('score', 0)}")
+        if health.get("reasons"):
+            lines.append(f"- Reasons: {', '.join(health['reasons'])}")
 
     if handoff["known_facts"]:
         lines.append("Known facts:")

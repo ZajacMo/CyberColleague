@@ -144,6 +144,8 @@ class TestWorkflowAPI:
         assert data["clarification_summary"]["has_blockers"] is True
         assert data["clarification_summary"]["next_question"]["id"]
         assert data["action_readiness"]["can_act"] is False
+        assert data["workflow_health"]["state"] == "blocked"
+        assert data["workflow_health"]["score"] < 50
         assert data["context_inventory"]["total"] >= 1
         assert data["progress_summary"]["checkpoint_count"] == 0
         assert data["workflow_guidance"]["primary_intent"] == "ask_user"
@@ -184,6 +186,7 @@ class TestWorkflowAPI:
         assert data["clarification_summary"]["has_blockers"] is True
         assert data["action_readiness"]["recommended_focus"] == "ask_user"
         assert data["action_readiness"]["readiness_score"] < 50
+        assert data["workflow_health"]["state"] == "blocked"
         assert data["context_inventory"]["total"] >= 2
         assert data["progress_summary"]["checkpoint_count"] == 0
         assert data["loop_progress"]["current_stage"] == "clarification"
@@ -204,6 +207,7 @@ class TestWorkflowAPI:
         assert "Workflow guidance:" in data["handoff_prompt"]
         assert "Next action summary:" in data["handoff_prompt"]
         assert "Conversation mode: ask" in data["handoff_prompt"]
+        assert "Workflow health:" in data["handoff_prompt"]
 
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""

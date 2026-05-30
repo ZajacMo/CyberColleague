@@ -694,6 +694,8 @@ class TestWorkflowService:
         assert next_action["clarification_summary"]["required_count"] >= 1
         assert next_action["action_readiness"]["can_act"] is False
         assert next_action["action_readiness"]["readiness_score"] < 50
+        assert next_action["workflow_health"]["state"] == "blocked"
+        assert next_action["workflow_health"]["score"] < 50
         assert "clarification_required" in next_action["action_readiness"]["blockers"]
         assert next_action["context_inventory"]["total"] >= 1
         assert next_action["next_step"]["kind"] == "ask_user"
@@ -756,6 +758,8 @@ class TestWorkflowService:
             "request_confirmation"
         )
         assert next_action["next_action_summary"]["conversation_mode"] == "confirm"
+        assert next_action["workflow_health"]["state"] == "ready"
+        assert next_action["workflow_health"]["score"] >= 80
 
     def test_get_next_action_warns_after_failed_tool_result(self, tmp_path):
         """Test failed tool results remain visible to the next action view."""
@@ -1013,8 +1017,10 @@ class TestWorkflowService:
         assert handoff["workflow_guidance"]["requires_confirmation"] is True
         assert handoff["next_action_summary"]["intent"] == "execute_step"
         assert handoff["next_action_summary"]["readiness_score"] == 90
+        assert handoff["workflow_health"]["state"] == "ready"
         assert "Requires confirmation: true" in handoff["handoff_prompt"]
         assert "Next action summary:" in handoff["handoff_prompt"]
+        assert "Workflow health:" in handoff["handoff_prompt"]
 
     def test_handoff_includes_guidance_target_for_unresolved_resource(self, tmp_path):
         """Test handoff prompt names the resource guidance should ask about."""
