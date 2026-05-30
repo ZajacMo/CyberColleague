@@ -663,6 +663,9 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["should_ask_user"] is False
         assert next_action["workflow_guidance"]["execution_boundary"] == "ask before edits"
         assert next_action["workflow_guidance"]["requires_confirmation"] is True
+        assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == (
+            "request_confirmation"
+        )
 
     def test_get_next_action_warns_after_failed_tool_result(self, tmp_path):
         """Test failed tool results remain visible to the next action view."""
@@ -763,6 +766,7 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["suggested_target"]["source"] == "pdf"
         assert next_action["workflow_guidance"]["suggested_target"]["title"] == "extra.pdf"
         assert "extra.pdf" in next_action["workflow_guidance"]["suggested_question"]
+        assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == "ask_user"
 
     def test_guidance_asks_source_specific_resource_questions(self, tmp_path):
         """Test guidance adapts unresolved-resource questions by source type."""
@@ -806,6 +810,7 @@ class TestWorkflowService:
         next_action = service.get_next_action(ready.session.work.id)
 
         assert next_action["workflow_guidance"]["primary_intent"] == "verify_result"
+        assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == "verify"
         assert "verification_required" in (
             next_action["workflow_guidance"]["rationale_codes"]
         )
@@ -824,6 +829,7 @@ class TestWorkflowService:
         next_action = service.get_next_action(ready.session.work.id)
 
         assert next_action["workflow_guidance"]["primary_intent"] == "deliver_result"
+        assert next_action["workflow_guidance"]["action_plan"][0]["kind"] == "summarize"
         assert "verified_not_delivered" in (
             next_action["workflow_guidance"]["rationale_codes"]
         )
@@ -913,6 +919,7 @@ class TestWorkflowService:
         assert handoff["context_inventory"]["unresolved_resources"][-1]["title"] == "paper.pdf"
         assert "Suggested target: pdf paper.pdf" in handoff["handoff_prompt"]
         assert "Unresolved resources: paper.pdf" in handoff["handoff_prompt"]
+        assert "Action plan:" in handoff["handoff_prompt"]
 
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""

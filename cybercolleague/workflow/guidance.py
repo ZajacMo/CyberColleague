@@ -160,6 +160,12 @@ def _guidance(
         "suggested_target": suggested_target or {},
         "execution_boundary": execution_boundary,
         "requires_confirmation": requires_confirmation,
+        "action_plan": _build_action_plan(
+            primary_intent,
+            suggested_action=suggested_action,
+            suggested_question=suggested_question,
+            requires_confirmation=requires_confirmation,
+        ),
     }
 
 
@@ -209,6 +215,98 @@ def _requires_confirmation(execution_boundary: str) -> bool:
         "批准",
     )
     return any(term in normalized for term in confirmation_terms)
+
+
+def _build_action_plan(
+    primary_intent: str,
+    *,
+    suggested_action: str,
+    suggested_question: str,
+    requires_confirmation: bool,
+) -> list[dict[str, str]]:
+    if primary_intent in {"ask_user", "clarify_reference", "review_with_user"}:
+        return [
+            {
+                "kind": "ask_user",
+                "description": suggested_question or suggested_action,
+            },
+            {
+                "kind": "record_answer",
+                "description": "Record the user's answer as workflow context.",
+            },
+            {
+                "kind": "advance_workflow",
+                "description": "Recompute the next action after the answer is saved.",
+            },
+        ]
+    if primary_intent == "observe_context":
+        return [
+            {
+                "kind": "observe",
+                "description": "Capture the relevant screen, file, webpage, or user-provided context.",
+            },
+            {
+                "kind": "classify_context",
+                "description": "Mark the observed material by source, role, and importance.",
+            },
+        ]
+    if primary_intent in {"execute_step", "continue_execution"}:
+        plan = []
+        if requires_confirmation:
+            plan.append(
+                {
+                    "kind": "request_confirmation",
+                    "description": "Confirm the concrete action with the user before changing files or running tools.",
+                }
+            )
+        plan.append(
+            {
+                "kind": "execute",
+                "description": suggested_action,
+            }
+        )
+        plan.append(
+            {
+                "kind": "verify",
+                "description": "Check the result before reporting progress.",
+            }
+        )
+        return plan
+    if primary_intent == "verify_result":
+        return [
+            {
+                "kind": "verify",
+                "description": suggested_action,
+            },
+            {
+                "kind": "record_verification",
+                "description": "Record the evidence and whether the result passed.",
+            },
+        ]
+    if primary_intent == "deliver_result":
+        return [
+            {
+                "kind": "summarize",
+                "description": "Summarize the verified result and any remaining work.",
+            },
+            {
+                "kind": "record_delivery",
+                "description": "Mark the workflow delivery once the user-facing result is ready.",
+            },
+        ]
+    if primary_intent == "wait_for_user":
+        return [
+            {
+                "kind": "wait",
+                "description": "Do not execute more work until the user provides the missing input.",
+            }
+        ]
+    return [
+        {
+            "kind": "none",
+            "description": suggested_action,
+        }
+    ]
 
 
 def _first_unresolved_resource(context_inventory: dict[str, Any]) -> dict[str, Any]:

@@ -99,6 +99,12 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
             lines.append(f"- Suggested question: {guidance['suggested_question']}")
         if guidance.get("rationale_codes"):
             lines.append(f"- Rationale: {', '.join(guidance['rationale_codes'])}")
+        if guidance.get("action_plan"):
+            lines.append("- Action plan:")
+            lines.extend(
+                f"  - {step.get('kind', '')}: {step.get('description', '')}"
+                for step in guidance["action_plan"]
+            )
 
     if handoff["context_inventory"]:
         inventory = handoff["context_inventory"]
