@@ -147,6 +147,9 @@ class TestWorkflowAPI:
         assert data["context_inventory"]["total"] >= 1
         assert data["progress_summary"]["checkpoint_count"] == 0
         assert data["workflow_guidance"]["primary_intent"] == "ask_user"
+        assert data["workflow_guidance"]["priority"] == "critical"
+        assert data["workflow_guidance"]["execution_risk"] == "user_input_required"
+        assert data["workflow_guidance"]["display_message"]
         assert data["workflow_guidance"]["suggested_question"]
         assert data["workflow_guidance"]["action_plan"][0]["kind"] == "ask_user"
 
@@ -461,6 +464,10 @@ class TestWorkflowAPI:
         assert next_action.json()["loop_progress"]["current_stage"] == "execution"
         assert next_action.json()["workflow_guidance"]["primary_intent"] == "execute_step"
         assert next_action.json()["workflow_guidance"]["requires_confirmation"] is True
+        assert next_action.json()["workflow_guidance"]["priority"] == "normal"
+        assert next_action.json()["workflow_guidance"]["display_message"] == (
+            "可以进入下一步执行。"
+        )
         assert next_action.json()["workflow_guidance"]["action_plan"][0]["kind"] == (
             "request_confirmation"
         )
