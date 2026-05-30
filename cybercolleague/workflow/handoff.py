@@ -69,6 +69,7 @@ def _build_activity_summary(events: list[dict[str, Any]]) -> dict[str, Any]:
         "event_counts": event_counts,
         "latest_user_answer": latest_by_type.get("user_answered", ""),
         "latest_checkpoint": latest_by_type.get("checkpoint_recorded", ""),
+        "latest_context_update": latest_by_type.get("user_marked_important", ""),
         "latest_tool_result": latest_by_type.get("tool_result_recorded", ""),
         "latest_review": latest_by_type.get("review_recorded", ""),
     }
@@ -279,6 +280,8 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
             lines.append(f"- Recent events: {summary.get('event_count', 0)}")
             if summary.get("latest_checkpoint"):
                 lines.append(f"- Latest checkpoint: {summary['latest_checkpoint']}")
+            if summary.get("latest_context_update"):
+                lines.append(f"- Latest context update: {summary['latest_context_update']}")
             if summary.get("latest_tool_result"):
                 lines.append(f"- Latest tool result: {summary['latest_tool_result']}")
             if summary.get("latest_review"):

@@ -394,6 +394,33 @@ class TestWorkflowService:
             "ask_resource_detail"
         )
 
+    def test_handoff_summarizes_latest_context_update(self, tmp_path):
+        """Test handoff activity summary highlights recent context updates."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        opened = service.open_resource(
+            ready.session.work.id,
+            title="paper.pdf",
+            uri_or_path="/work/paper.pdf",
+            description="User opened this paper.",
+        )
+        item_id = opened.session.context.items[-1].id
+
+        service.update_context_item(
+            ready.session.work.id,
+            item_id,
+            role=ContextRole.CURRENT_STATE,
+            note="Methods section is the key evidence.",
+        )
+        handoff = service.get_handoff(ready.session.work.id)
+
+        assert handoff["activity_summary"]["latest_context_update"] == (
+            "Updated context item: paper.pdf"
+        )
+        assert "Latest context update: Updated context item: paper.pdf" in (
+            handoff["handoff_prompt"]
+        )
+
     def test_list_workflows(self, tmp_path):
         """Test service can list persisted workflows."""
         service = WorkflowService(base_dir=tmp_path)
