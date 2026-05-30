@@ -259,6 +259,8 @@ class TestWorkflowAPI:
         assert status.status_code == 200
         assert status.json()["context_count"] >= 2
         assert status.json()["clarification_summary"]["has_blockers"] is False
+        assert status.json()["action_readiness"]["can_act"] is True
+        assert status.json()["workflow_health"]["state"] == "ready"
         assert status.json()["progress_summary"]["needs_review"] is False
 
     def test_reference_open_and_checkpoint_endpoints(self, client):

@@ -35,11 +35,37 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         session.context.items,
         session.events.events,
     )
+    status_name = session.work.status.name
+    action_readiness = build_action_readiness(
+        turn_kind=_turn_kind_for_status(status_name),
+        workflow_status=status_name,
+        clarification_summary=clarification_summary,
+        context_inventory=context_inventory,
+        progress_summary=progress_summary,
+    )
+    workflow_guidance = build_workflow_guidance(
+        status=status_name,
+        known_facts=session.work.known_facts,
+        blocking_questions=[
+            _question_to_dict(question) for question in required_questions
+        ],
+        clarification_summary=clarification_summary,
+        context_inventory=context_inventory,
+        progress_summary=progress_summary,
+        loop_progress=loop_progress,
+        action_readiness=action_readiness,
+    )
+    workflow_health = build_workflow_health(
+        action_readiness=action_readiness,
+        context_inventory=context_inventory,
+        progress_summary=progress_summary,
+        loop_progress=loop_progress,
+    )
 
     return {
         "session_id": session.work.id,
         "goal": session.work.goal,
-        "status": session.work.status.name,
+        "status": status_name,
         "known_facts": session.work.known_facts,
         "active_questions": [_question_to_dict(question) for question in active_questions],
         "required_questions": [_question_to_dict(question) for question in required_questions],
@@ -48,17 +74,9 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         "context_inventory": context_inventory,
         "progress_summary": progress_summary,
         "loop_progress": loop_progress,
-        "workflow_guidance": build_workflow_guidance(
-            status=session.work.status.name,
-            known_facts=session.work.known_facts,
-            blocking_questions=[
-                _question_to_dict(question) for question in required_questions
-            ],
-            clarification_summary=clarification_summary,
-            context_inventory=context_inventory,
-            progress_summary=progress_summary,
-            loop_progress=loop_progress,
-        ),
+        "action_readiness": action_readiness,
+        "workflow_guidance": workflow_guidance,
+        "workflow_health": workflow_health,
         "context_count": len(session.context.items),
         "pinned_context_count": len(pinned_items),
         "event_count": len(session.events.events),
@@ -67,6 +85,16 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
             for event in session.events.get_recent(5)
         ],
     }
+
+
+def _turn_kind_for_status(status_name: str) -> str:
+    if status_name == "READY_TO_ACT":
+        return "ready_to_act"
+    if status_name == "NEEDS_CLARIFICATION":
+        return "needs_clarification"
+    if status_name == "NEW":
+        return "needs_goal"
+    return status_name.lower()
 
 
 def build_action_readiness(

@@ -601,6 +601,8 @@ class TestWorkflowService:
         assert status["progress_summary"]["tool_request_count"] == 0
         assert status["loop_progress"]["current_stage"] == "clarification"
         assert status["loop_progress"]["pinned_context_count"] >= 1
+        assert status["action_readiness"]["recommended_focus"] == "ask_user"
+        assert status["workflow_health"]["state"] == "blocked"
         assert status["workflow_guidance"]["primary_intent"] == "ask_user"
         assert status["event_count"] >= 1
 
