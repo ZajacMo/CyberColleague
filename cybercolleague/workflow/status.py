@@ -222,6 +222,7 @@ def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:
 def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, Any]:
     """Summarize context resources by source, role, and action relevance."""
     source_counts: dict[str, int] = {}
+    source_groups: dict[str, int] = {}
     role_counts: dict[str, int] = {}
     resources = []
     unresolved_reference_ids = []
@@ -237,6 +238,8 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
         importance = _item_value(item, "importance")
 
         source_counts[source] = source_counts.get(source, 0) + 1
+        source_group = _source_group(source)
+        source_groups[source_group] = source_groups.get(source_group, 0) + 1
         role_counts[role] = role_counts.get(role, 0) + 1
 
         resource_summary = None
@@ -249,6 +252,8 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
                 "uri_or_path": _item_value(item, "uri_or_path"),
                 "importance": importance,
                 "pinned": pinned,
+                "source_group": source_group,
+                "capture_hint": _source_capture_hint(source),
             }
             resources.append(resource_summary)
 
@@ -266,6 +271,12 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
         "resource_count": len(resources),
         "pinned_count": len(pinned_ids),
         "source_counts": source_counts,
+        "source_groups": source_groups,
+        "observed_source_groups": sorted(
+            group for group, count in source_groups.items()
+            if group != "dialogue" and count > 0
+        ),
+        "missing_common_source_groups": _missing_common_source_groups(source_groups),
         "role_counts": role_counts,
         "resources": resources[-limit:] if limit > 0 else resources,
         "unresolved_resources": (
@@ -331,6 +342,47 @@ def _item_value(item: Any, field_name: str) -> Any:
     if hasattr(value, "value"):
         return value.value
     return value
+
+
+def _source_group(source: str) -> str:
+    if source in {"user_speech", "user_text"}:
+        return "dialogue"
+    if source in {"pdf", "document", "presentation", "obsidian", "file"}:
+        return "documents"
+    if source in {"image", "screen"}:
+        return "visual"
+    if source == "webpage":
+        return "web"
+    if source in {"code", "dataset", "spreadsheet"}:
+        return "code_data"
+    if source == "terminal":
+        return "runtime"
+    return "other"
+
+
+def _missing_common_source_groups(source_groups: dict[str, int]) -> list[str]:
+    common_groups = ["documents", "visual", "web", "code_data"]
+    return [
+        group for group in common_groups
+        if source_groups.get(group, 0) == 0
+    ]
+
+
+def _source_capture_hint(source: str) -> str:
+    hints = {
+        "pdf": "Capture title, key sections, figures, and the user's stated relevance.",
+        "document": "Capture title, current section, requirements, and decisions the user points out.",
+        "presentation": "Capture deck title, slide numbers, claims, and open questions.",
+        "image": "Capture visible content, labels, result meaning, and what the user wants compared.",
+        "screen": "Capture active app, visible state, and what the user says matters on screen.",
+        "webpage": "Capture URL, page purpose, selected facts, and whether the page is a source of truth.",
+        "code": "Capture path, component responsibility, current failure or intended change.",
+        "dataset": "Capture path, schema or columns, sample meaning, and known quality issues.",
+        "spreadsheet": "Capture workbook/sheet name, important columns, formulas, and target analysis.",
+        "terminal": "Capture command, exit status, relevant output, and next debugging implication.",
+        "obsidian": "Capture note title, linked project area, and user-highlighted durable facts.",
+    }
+    return hints.get(source, "Capture what it is, why it matters, and how it should guide the task.")
 
 
 def _work_value(work: Any, field_name: str) -> Any:

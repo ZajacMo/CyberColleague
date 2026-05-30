@@ -188,6 +188,14 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         lines.append("Context inventory:")
         lines.append(f"- Total context items: {inventory.get('total', 0)}")
         lines.append(f"- Resources: {inventory.get('resource_count', 0)}")
+        if inventory.get("observed_source_groups"):
+            lines.append(
+                f"- Observed source groups: {', '.join(inventory['observed_source_groups'])}"
+            )
+        if inventory.get("missing_common_source_groups"):
+            lines.append(
+                f"- Missing common source groups: {', '.join(inventory['missing_common_source_groups'])}"
+            )
         unresolved = inventory.get("unresolved_reference_ids") or []
         if unresolved:
             lines.append(f"- Unresolved reference roles: {', '.join(unresolved)}")

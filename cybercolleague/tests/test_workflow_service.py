@@ -223,6 +223,48 @@ class TestWorkflowService:
         assert next_action["loop_progress"]["resource_sources"] == ["document", "pdf"]
         assert "observation" not in next_action["loop_progress"]["missing_stages"]
 
+    def test_context_inventory_groups_common_material_sources(self, tmp_path):
+        """Test context inventory tracks broad office material categories."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.open_resource(
+            ready.session.work.id,
+            title="paper.pdf",
+            uri_or_path="/work/paper.pdf",
+            description="The paper is the main reference.",
+        )
+        service.open_resource(
+            ready.session.work.id,
+            title="result.png",
+            uri_or_path="/work/result.png",
+            description="The image shows the current result.",
+        )
+        service.open_resource(
+            ready.session.work.id,
+            title="dataset.csv",
+            uri_or_path="/work/dataset.csv",
+            description="The dataset supports the analysis.",
+        )
+        service.open_resource(
+            ready.session.work.id,
+            title="method page",
+            uri_or_path="https://example.com/method",
+            description="The webpage explains the method.",
+        )
+
+        handoff = service.get_handoff(ready.session.work.id)
+        inventory = handoff["context_inventory"]
+
+        assert inventory["source_groups"]["documents"] == 1
+        assert inventory["source_groups"]["visual"] == 1
+        assert inventory["source_groups"]["code_data"] == 1
+        assert inventory["source_groups"]["web"] == 1
+        assert inventory["missing_common_source_groups"] == []
+        assert inventory["resources"][-1]["capture_hint"]
+        assert "Observed source groups: code_data, documents, visual, web" in (
+            handoff["handoff_prompt"]
+        )
+
     def test_list_workflows(self, tmp_path):
         """Test service can list persisted workflows."""
         service = WorkflowService(base_dir=tmp_path)
