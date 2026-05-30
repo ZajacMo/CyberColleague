@@ -556,6 +556,50 @@ class TestWorkflowAPI:
         assert item["pinned"] is True
         assert "Methods section is the key evidence." in item["content"]
 
+    def test_context_update_note_resolves_resource_followup(self, client):
+        """Test context update notes stop repeated sparse-resource questions."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+        client.post(
+            f"/api/workflows/{session_id}/context",
+            json={"text": "The workflow module matters most."},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_project_scope", "answer": "workflow module"},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_expected_output", "answer": "analysis and code"},
+        )
+        client.post(
+            f"/api/workflows/{session_id}/answer",
+            json={"question_id": "missing_execution_boundary", "answer": "ask before edits"},
+        )
+        opened = client.post(
+            f"/api/workflows/{session_id}/open",
+            json={
+                "title": "result.png",
+                "path": "/work/result.png",
+                "text": "Look.",
+                "role": "background",
+            },
+        )
+        item_id = opened.json()["snapshot"]["context"]["items"][-1]["id"]
+
+        client.patch(
+            f"/api/workflows/{session_id}/context/{item_id}",
+            json={"note": "This image is the current result chart."},
+        )
+        next_action = client.get(f"/api/workflows/{session_id}/next").json()
+
+        assert next_action["context_inventory"]["resources"][-1]["has_user_note"] is True
+        assert next_action["context_inventory"]["resource_followups"] == []
+        assert next_action["workflow_guidance"]["primary_intent"] != "ask_resource_detail"
+
     def test_empty_context_update_returns_422(self, client):
         """Test empty context updates are rejected by the API."""
         created = client.post(

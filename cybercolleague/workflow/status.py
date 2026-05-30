@@ -331,6 +331,7 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
                 "pinned": pinned,
                 "source_group": source_group,
                 "capture_hint": _source_capture_hint(source),
+                "has_user_note": _resource_has_user_note(item),
             }
             resources.append(resource_summary)
             if _resource_needs_followup(item, role=role):
@@ -475,8 +476,15 @@ def _source_capture_hint(source: str) -> str:
 def _resource_needs_followup(item: Any, *, role: str) -> bool:
     if role == "reference":
         return True
+    if _resource_has_user_note(item):
+        return False
     content = str(_item_value(item, "content") or "").strip()
     return len(content) < 24
+
+
+def _resource_has_user_note(item: Any) -> bool:
+    content = str(_item_value(item, "content") or "")
+    return "User note:" in content
 
 
 def _work_value(work: Any, field_name: str) -> Any:

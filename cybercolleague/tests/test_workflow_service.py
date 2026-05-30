@@ -357,6 +357,33 @@ class TestWorkflowService:
         )
         assert "Resource followups:" in handoff["handoff_prompt"]
 
+    def test_context_update_resolves_sparse_resource_followup(self, tmp_path):
+        """Test user notes prevent repeated sparse-resource questions."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        opened = service.open_resource(
+            ready.session.work.id,
+            title="result.png",
+            uri_or_path="/work/result.png",
+            description="Look.",
+            role=ContextRole.BACKGROUND,
+        )
+        item_id = opened.session.context.items[-1].id
+
+        service.update_context_item(
+            ready.session.work.id,
+            item_id,
+            note="This image is the current result chart.",
+        )
+        next_action = service.get_next_action(ready.session.work.id)
+
+        resources = next_action["context_inventory"]["resources"]
+        assert resources[-1]["has_user_note"] is True
+        assert next_action["context_inventory"]["resource_followups"] == []
+        assert next_action["workflow_guidance"]["primary_intent"] != (
+            "ask_resource_detail"
+        )
+
     def test_list_workflows(self, tmp_path):
         """Test service can list persisted workflows."""
         service = WorkflowService(base_dir=tmp_path)
