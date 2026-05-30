@@ -156,6 +156,10 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         else:
             app.dependency_overrides[get_workflow_service] = previous_override
 
+    guidance = next_action["workflow_guidance"]
+    action_plan = guidance.get("action_plan") or []
+    suggested_target = guidance.get("suggested_target") or {}
+
     return {
         "base_dir": str(root),
         "session_id": session_id,
@@ -177,8 +181,15 @@ def run_workflow_api_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         "recent_activity_count": len(activity["events"]),
         "can_act": next_action["can_act"],
         "next_action": next_action["next_step_title"],
-        "guidance_intent": next_action["workflow_guidance"]["primary_intent"],
-        "guidance_action": next_action["workflow_guidance"]["suggested_action"],
+        "guidance_intent": guidance["primary_intent"],
+        "guidance_action": guidance["suggested_action"],
+        "guidance_first_step": action_plan[0] if action_plan else {},
+        "guidance_requires_confirmation": guidance["requires_confirmation"],
+        "guidance_target": (
+            suggested_target.get("title")
+            or suggested_target.get("uri_or_path")
+            or suggested_target.get("id", "")
+        ),
         "handoff_can_act": handoff["can_act"],
         "handoff_next_step": handoff["next_step_title"],
         "handoff_guidance_intent": handoff["workflow_guidance"]["primary_intent"],

@@ -50,6 +50,9 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
     )
     status = service.get_status(session_id)
     next_action = service.get_next_action(session_id)
+    guidance = next_action["workflow_guidance"]
+    action_plan = guidance.get("action_plan") or []
+    suggested_target = guidance.get("suggested_target") or {}
 
     return {
         "base_dir": str(root),
@@ -65,8 +68,15 @@ def run_workflow_smoke(base_dir: Path | None = None) -> dict[str, Any]:
         ],
         "final_turn": checkpoint.turn.kind.value,
         "next_step": checkpoint.turn.next_step_title,
-        "guidance_intent": next_action["workflow_guidance"]["primary_intent"],
-        "guidance_action": next_action["workflow_guidance"]["suggested_action"],
+        "guidance_intent": guidance["primary_intent"],
+        "guidance_action": guidance["suggested_action"],
+        "guidance_first_step": action_plan[0] if action_plan else {},
+        "guidance_requires_confirmation": guidance["requires_confirmation"],
+        "guidance_target": (
+            suggested_target.get("title")
+            or suggested_target.get("uri_or_path")
+            or suggested_target.get("id", "")
+        ),
         "workflow_count": len(service.list_workflows()),
         "status": status,
     }
