@@ -44,6 +44,12 @@ class SetContextPinRequest(BaseModel):
     pinned: bool
 
 
+class UpdateContextItemRequest(BaseModel):
+    role: str | None = None
+    importance: str | None = None
+    pinned: bool | None = None
+
+
 class OpenResourceRequest(BaseModel):
     source: str = ""
     title: str = ""
@@ -297,6 +303,33 @@ async def set_context_pin(
         lambda: service.set_context_pin(
             session_id,
             item_id,
+            pinned=request.pinned,
+        ).to_dict()
+    )
+
+
+@router.patch("/{session_id}/context/{item_id}")
+async def update_context_item(
+    session_id: str,
+    item_id: str,
+    request: UpdateContextItemRequest,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Update how a workflow context item should be used."""
+    return _run_service_call(
+        lambda: service.update_context_item(
+            session_id,
+            item_id,
+            role=(
+                _parse_enum(ContextRole, request.role, "role")
+                if request.role is not None
+                else None
+            ),
+            importance=(
+                _parse_enum(ContextImportance, request.importance, "importance")
+                if request.importance is not None
+                else None
+            ),
             pinned=request.pinned,
         ).to_dict()
     )

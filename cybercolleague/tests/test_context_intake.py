@@ -144,6 +144,31 @@ class TestWorkspaceContext:
         assert missing is False
         assert item.role == ContextRole.CURRENT_STATE
 
+    def test_update_item_changes_usage_fields(self):
+        """Test common context usage fields can be updated together."""
+        context = WorkspaceContext(session_id="abc123")
+        item = context.add_item(
+            ContextItem(
+                source=ContextSource.PDF,
+                role=ContextRole.REFERENCE,
+                content="A paper the user opened.",
+            )
+        )
+
+        updated = context.update_item(
+            item.id,
+            role=ContextRole.CURRENT_STATE,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+        )
+        missing = context.update_item("missing", pinned=True)
+
+        assert updated == item
+        assert missing is None
+        assert item.role == ContextRole.CURRENT_STATE
+        assert item.importance == ContextImportance.HIGH
+        assert item.pinned is True
+
     def test_prompt_context_prioritizes_pinned_items(self):
         """Test prompt context puts pinned guidance first."""
         context = WorkspaceContext(session_id="abc123")

@@ -6,7 +6,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+from cybercolleague.context import (
+    ContextEventType,
+    ContextImportance,
+    ContextRole,
+    ContextSource,
+)
 
 from .engine import WorkflowEngine, WorkflowTurn
 from .guidance import build_next_action_summary, build_workflow_guidance
@@ -136,6 +141,39 @@ class WorkflowService:
         session = self.load_workflow(session_id)
         if not session.context.set_item_pinned(item_id, pinned):
             raise LookupError(f"Context item not found: {item_id}")
+        return self._advance_and_save(session)
+
+    def update_context_item(
+        self,
+        session_id: str,
+        item_id: str,
+        *,
+        role: ContextRole | None = None,
+        importance: ContextImportance | None = None,
+        pinned: bool | None = None,
+    ) -> WorkflowServiceResult:
+        """Update how a context item should guide the workflow."""
+        session = self.load_workflow(session_id)
+        item = session.context.update_item(
+            item_id,
+            role=role,
+            importance=importance,
+            pinned=pinned,
+        )
+        if item is None:
+            raise LookupError(f"Context item not found: {item_id}")
+        session.events.record(
+            ContextEventType.USER_MARKED_IMPORTANT,
+            f"Updated context item: {item.title or item.id}",
+            source=item.source,
+            importance=item.importance,
+            context_item_ids=[item.id],
+            payload={
+                "role": item.role.value,
+                "importance": item.importance.value,
+                "pinned": item.pinned,
+            },
+        )
         return self._advance_and_save(session)
 
     def open_resource(

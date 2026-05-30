@@ -522,6 +522,38 @@ class TestWorkflowAPI:
         assert unpinned.status_code == 200
         assert unpinned.json()["snapshot"]["context"]["items"][-1]["pinned"] is False
 
+    def test_context_update_endpoint(self, client):
+        """Test reclassifying workflow context through the API."""
+        created = client.post(
+            "/api/workflows",
+            json={"goal": "Continue the research project"},
+        )
+        session_id = created.json()["session_id"]
+        opened = client.post(
+            f"/api/workflows/{session_id}/open",
+            json={
+                "title": "paper.pdf",
+                "path": "/work/paper.pdf",
+                "text": "User opened this paper.",
+            },
+        )
+        item_id = opened.json()["snapshot"]["context"]["items"][-1]["id"]
+
+        updated = client.patch(
+            f"/api/workflows/{session_id}/context/{item_id}",
+            json={
+                "role": "current_state",
+                "importance": "high",
+                "pinned": True,
+            },
+        )
+
+        item = updated.json()["snapshot"]["context"]["items"][-1]
+        assert updated.status_code == 200
+        assert item["role"] == "current_state"
+        assert item["importance"] == "high"
+        assert item["pinned"] is True
+
     def test_invalid_enum_returns_422(self, client):
         """Test invalid enum values return a client error."""
         created = client.post(

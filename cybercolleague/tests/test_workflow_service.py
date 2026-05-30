@@ -136,6 +136,37 @@ class TestWorkflowService:
         assert pinned.session.context.items[-1].pinned is True
         assert unpinned.session.context.items[-1].pinned is False
 
+    def test_update_context_item_persists_workflow_usage(self, tmp_path):
+        """Test context items can be reclassified after user explanation."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        opened = service.open_resource(
+            ready.session.work.id,
+            title="paper.pdf",
+            uri_or_path="/work/paper.pdf",
+            description="User opened this paper.",
+        )
+        item_id = opened.session.context.items[-1].id
+
+        updated = service.update_context_item(
+            ready.session.work.id,
+            item_id,
+            role=ContextRole.CURRENT_STATE,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+        )
+        next_action = service.get_next_action(ready.session.work.id)
+
+        item = updated.session.context.items[-1]
+        assert item.role == ContextRole.CURRENT_STATE
+        assert item.importance == ContextImportance.HIGH
+        assert item.pinned is True
+        assert item_id not in next_action["context_inventory"]["unresolved_reference_ids"]
+        assert any(
+            event.event_type.value == "user_marked_important"
+            for event in updated.session.events.events
+        )
+
     def test_open_resource_records_resource_event(self, tmp_path):
         """Test recording a user-opened resource."""
         service = WorkflowService(base_dir=tmp_path)

@@ -311,6 +311,26 @@ class WorkspaceContext:
                 return True
         return False
 
+    def update_item(
+        self,
+        item_id: str,
+        *,
+        role: ContextRole | None = None,
+        importance: ContextImportance | None = None,
+        pinned: bool | None = None,
+    ) -> ContextItem | None:
+        """Update common workflow-facing fields for a context item."""
+        for item in self.items:
+            if item.id == item_id:
+                if role is not None:
+                    item.role = role
+                if importance is not None:
+                    item.importance = importance
+                if pinned is not None:
+                    item.pinned = pinned
+                return item
+        return None
+
     def get_pinned_items(self) -> list[ContextItem]:
         """Return context items explicitly pinned by the user or system."""
         return [item for item in self.items if item.pinned]
