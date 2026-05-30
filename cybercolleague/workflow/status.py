@@ -88,6 +88,8 @@ def build_action_readiness(
         blockers.append("no_context")
     if context_inventory.get("unresolved_reference_ids"):
         warnings.append("unresolved_reference_roles")
+    if context_inventory.get("resource_followups"):
+        warnings.append("resource_detail_missing")
     if progress_summary.get("failed_tool_count", 0) > 0:
         warnings.append("failed_tool_results")
     if progress_summary.get("failed_verification_count", 0) > 0:
@@ -154,6 +156,9 @@ def build_workflow_health(
     elif progress_summary.get("needs_review"):
         state = "review"
         reasons.append("needs_review")
+    elif context_inventory.get("resource_followups"):
+        state = "needs_context"
+        reasons.append("resource_detail_missing")
     elif action_readiness.get("can_act"):
         state = "ready"
         reasons.append("ready_to_execute")

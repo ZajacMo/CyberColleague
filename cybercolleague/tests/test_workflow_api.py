@@ -597,6 +597,8 @@ class TestWorkflowAPI:
         assert before_update["workflow_guidance"]["action_plan"][1]["kind"] == (
             "update_context_item"
         )
+        assert "resource_detail_missing" in before_update["action_readiness"]["warnings"]
+        assert before_update["workflow_health"]["state"] == "needs_context"
         assert before_update["workflow_guidance"]["action_plan"][1]["target_id"] == (
             item_id
         )
@@ -609,6 +611,7 @@ class TestWorkflowAPI:
 
         assert next_action["context_inventory"]["resources"][-1]["has_user_note"] is True
         assert next_action["context_inventory"]["resource_followups"] == []
+        assert "resource_detail_missing" not in next_action["action_readiness"]["warnings"]
         assert next_action["workflow_guidance"]["primary_intent"] != "ask_resource_detail"
 
     def test_empty_context_update_returns_422(self, client):

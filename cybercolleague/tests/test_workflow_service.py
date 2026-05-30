@@ -350,6 +350,9 @@ class TestWorkflowService:
         assert next_action["workflow_guidance"]["conversation_prompt"]["save_as"] == (
             "resource_context"
         )
+        assert "resource_detail_missing" in next_action["action_readiness"]["warnings"]
+        assert next_action["workflow_health"]["state"] == "needs_context"
+        assert "resource_detail_missing" in next_action["workflow_health"]["reasons"]
         assert next_action["workflow_guidance"]["action_plan"][1]["kind"] == (
             "update_context_item"
         )
@@ -386,6 +389,7 @@ class TestWorkflowService:
         resources = next_action["context_inventory"]["resources"]
         assert resources[-1]["has_user_note"] is True
         assert next_action["context_inventory"]["resource_followups"] == []
+        assert "resource_detail_missing" not in next_action["action_readiness"]["warnings"]
         assert next_action["workflow_guidance"]["primary_intent"] != (
             "ask_resource_detail"
         )
