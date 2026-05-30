@@ -86,6 +86,7 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         guidance = handoff["workflow_guidance"]
         lines.append("Workflow guidance:")
         lines.append(f"- Intent: {guidance.get('primary_intent', 'unknown')}")
+        lines.append(f"- Priority: {guidance.get('priority', 'normal')}")
         lines.append(f"- Suggested action: {guidance.get('suggested_action', '')}")
         if guidance.get("execution_boundary"):
             lines.append(f"- Execution boundary: {guidance['execution_boundary']}")

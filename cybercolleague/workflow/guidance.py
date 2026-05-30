@@ -153,6 +153,7 @@ def _guidance(
 ) -> dict[str, Any]:
     return {
         "primary_intent": primary_intent,
+        "priority": _priority_for_intent(primary_intent),
         "suggested_action": suggested_action,
         "suggested_question": suggested_question,
         "rationale_codes": rationale_codes,
@@ -177,6 +178,16 @@ def _next_question(
         return str(blocking_questions[0].get("question", ""))
     next_question = clarification_summary.get("next_question") or {}
     return str(next_question.get("question", ""))
+
+
+def _priority_for_intent(primary_intent: str) -> str:
+    if primary_intent in {"ask_user", "review_with_user", "wait_for_user"}:
+        return "critical"
+    if primary_intent in {"clarify_reference", "verify_result"}:
+        return "high"
+    if primary_intent == "complete":
+        return "done"
+    return "normal"
 
 
 def _needs_observation(loop_progress: dict[str, Any]) -> bool:

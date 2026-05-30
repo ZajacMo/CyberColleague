@@ -762,6 +762,7 @@ class TestWorkflowService:
             "extra.pdf"
         )
         assert next_action["workflow_guidance"]["primary_intent"] == "clarify_reference"
+        assert next_action["workflow_guidance"]["priority"] == "high"
         assert next_action["workflow_guidance"]["should_ask_user"] is True
         assert next_action["workflow_guidance"]["suggested_target"]["source"] == "pdf"
         assert next_action["workflow_guidance"]["suggested_target"]["title"] == "extra.pdf"
@@ -852,6 +853,7 @@ class TestWorkflowService:
         assert handoff["clarification_summary"]["has_blockers"] is True
         assert handoff["action_readiness"]["recommended_focus"] == "ask_user"
         assert handoff["workflow_guidance"]["primary_intent"] == "ask_user"
+        assert handoff["workflow_guidance"]["priority"] == "critical"
         assert handoff["context_inventory"]["total"] >= 2
         assert handoff["progress_summary"]["checkpoint_count"] == 0
         assert handoff["loop_progress"]["current_stage"] == "clarification"
@@ -862,6 +864,7 @@ class TestWorkflowService:
         assert "Progress summary:" in handoff["handoff_prompt"]
         assert "Workflow loop:" in handoff["handoff_prompt"]
         assert "Workflow guidance:" in handoff["handoff_prompt"]
+        assert "Priority: critical" in handoff["handoff_prompt"]
 
     def test_get_handoff_allows_ready_workflows(self, tmp_path):
         """Test handoff reflects when a workflow is ready for action."""
