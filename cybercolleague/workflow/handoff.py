@@ -97,6 +97,12 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         if target:
             target_label = target.get("title") or target.get("uri_or_path") or target.get("id")
             lines.append(f"- Suggested target: {target.get('source', 'resource')} {target_label}")
+        if guidance.get("inspection_hints"):
+            lines.append("- Inspection hints:")
+            lines.extend(
+                f"  - {hint}"
+                for hint in guidance["inspection_hints"]
+            )
         if guidance.get("suggested_question"):
             lines.append(f"- Suggested question: {guidance['suggested_question']}")
         if guidance.get("rationale_codes"):

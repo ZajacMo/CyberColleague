@@ -163,6 +163,7 @@ def _guidance(
         "rationale_codes": rationale_codes,
         "should_ask_user": bool(suggested_question),
         "suggested_target": suggested_target or {},
+        "inspection_hints": build_resource_inspection_hints(suggested_target or {}),
         "execution_boundary": execution_boundary,
         "requires_confirmation": requires_confirmation,
         "action_plan": _build_action_plan(
@@ -394,6 +395,47 @@ def build_resource_role_question(resource: Any) -> str:
     if source == "spreadsheet":
         return f"{label} 里哪些表格、数值或公式最重要？"
     return f"{label} 在这个任务里主要起什么作用？"
+
+
+def build_resource_inspection_hints(resource: Any) -> list[str]:
+    """Build source-specific hints for inspecting a resource."""
+    source = _resource_value(resource, "source")
+    if source == "pdf":
+        return [
+            "Identify the paper section or page range the user cares about.",
+            "Separate core claims from background context.",
+        ]
+    if source == "document":
+        return [
+            "Check whether the document is requirements, draft content, or reference material.",
+            "Look for headings, TODOs, decisions, and requested output format.",
+        ]
+    if source == "image":
+        return [
+            "Decide whether the image is evidence, a result chart, or an error screenshot.",
+            "Extract visible labels, values, errors, or UI state before acting.",
+        ]
+    if source == "webpage":
+        return [
+            "Identify the page section, data, or control the user wants to use.",
+            "Distinguish information lookup from an action the assistant should perform.",
+        ]
+    if source == "code":
+        return [
+            "Find the relevant entry points, tests, and ownership boundaries.",
+            "Decide whether to inspect, modify, or only use the file as reference.",
+        ]
+    if source == "dataset":
+        return [
+            "Inspect schema, row count, missing values, and key fields.",
+            "Ask what question or metric the dataset should support.",
+        ]
+    if source == "spreadsheet":
+        return [
+            "Identify the relevant sheet, table, formulas, and output cells.",
+            "Ask which numbers or calculations should be trusted or changed.",
+        ]
+    return []
 
 
 def _resource_label(resource: Any, *, default: str = "resource") -> str:

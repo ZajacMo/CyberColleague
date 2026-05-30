@@ -794,6 +794,7 @@ class TestWorkflowService:
         assert guidance["suggested_target"]["source"] == "image"
         assert "result.png" in guidance["suggested_question"]
         assert "结果图" in guidance["suggested_question"]
+        assert "Extract visible labels" in guidance["inspection_hints"][1]
 
     def test_guidance_recommends_verification_after_successful_tool(self, tmp_path):
         """Test guidance asks to verify successful actions before delivery."""
@@ -928,7 +929,9 @@ class TestWorkflowService:
         assert handoff["workflow_guidance"]["primary_intent"] == "clarify_reference"
         assert handoff["workflow_guidance"]["suggested_target"]["title"] == "paper.pdf"
         assert handoff["context_inventory"]["unresolved_resources"][-1]["title"] == "paper.pdf"
+        assert "Separate core claims" in handoff["workflow_guidance"]["inspection_hints"][1]
         assert "Suggested target: pdf paper.pdf" in handoff["handoff_prompt"]
+        assert "Inspection hints:" in handoff["handoff_prompt"]
         assert "Unresolved resources: paper.pdf" in handoff["handoff_prompt"]
         assert "Action plan:" in handoff["handoff_prompt"]
 
