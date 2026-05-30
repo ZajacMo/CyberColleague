@@ -125,6 +125,7 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         readiness = handoff["action_readiness"]
         lines.append("Action readiness:")
         lines.append(f"- Recommended focus: {readiness.get('recommended_focus', 'unknown')}")
+        lines.append(f"- Readiness score: {readiness.get('readiness_score', 0)}")
         if readiness.get("blockers"):
             lines.append(f"- Blockers: {', '.join(readiness['blockers'])}")
         if readiness.get("warnings"):

@@ -120,10 +120,36 @@ def build_action_readiness(
 
     return {
         "can_act": can_act,
+        "readiness_score": _readiness_score(
+            can_act=can_act,
+            blockers=blockers,
+            warnings=warnings,
+            workflow_status=workflow_status,
+        ),
         "blockers": blockers,
         "warnings": warnings,
         "recommended_focus": recommended_focus,
     }
+
+
+def _readiness_score(
+    *,
+    can_act: bool,
+    blockers: list[str],
+    warnings: list[str],
+    workflow_status: str,
+) -> int:
+    if workflow_status in {"DELIVERED", "DONE"}:
+        return 100
+    if workflow_status in {"NEEDS_REVIEW", "WAITING_FOR_USER"}:
+        return 25
+    if blockers:
+        return max(0, 40 - (len(blockers) - 1) * 10)
+    if can_act and not warnings:
+        return 90
+    if can_act:
+        return max(55, 80 - len(warnings) * 10)
+    return 50
 
 
 def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:

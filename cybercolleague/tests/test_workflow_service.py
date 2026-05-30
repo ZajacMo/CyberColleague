@@ -617,6 +617,7 @@ class TestWorkflowService:
         assert next_action["clarification_summary"]["has_blockers"] is True
         assert next_action["clarification_summary"]["required_count"] >= 1
         assert next_action["action_readiness"]["can_act"] is False
+        assert next_action["action_readiness"]["readiness_score"] < 50
         assert "clarification_required" in next_action["action_readiness"]["blockers"]
         assert next_action["context_inventory"]["total"] >= 1
         assert next_action["next_step"]["kind"] == "ask_user"
@@ -656,6 +657,7 @@ class TestWorkflowService:
         assert next_action["blocking_questions"] == []
         assert next_action["clarification_summary"]["has_blockers"] is False
         assert next_action["action_readiness"]["can_act"] is True
+        assert next_action["action_readiness"]["readiness_score"] == 90
         assert next_action["action_readiness"]["recommended_focus"] == "execute_next_step"
         assert next_action["progress_summary"]["needs_review"] is False
         assert next_action["next_step"]["kind"] == "observe"
@@ -867,6 +869,7 @@ class TestWorkflowService:
         assert handoff["blocking_questions"]
         assert handoff["clarification_summary"]["has_blockers"] is True
         assert handoff["action_readiness"]["recommended_focus"] == "ask_user"
+        assert handoff["action_readiness"]["readiness_score"] < 50
         assert handoff["workflow_guidance"]["primary_intent"] == "ask_user"
         assert handoff["workflow_guidance"]["priority"] == "critical"
         assert "Intent: ask_user" in handoff["operator_brief"]
@@ -884,6 +887,7 @@ class TestWorkflowService:
         assert "Workflow guidance:" in handoff["handoff_prompt"]
         assert "Priority: critical" in handoff["handoff_prompt"]
         assert "Execution risk: user_input_required" in handoff["handoff_prompt"]
+        assert "Readiness score:" in handoff["handoff_prompt"]
         assert "Activity summary:" in handoff["handoff_prompt"]
 
     def test_get_handoff_allows_ready_workflows(self, tmp_path):
