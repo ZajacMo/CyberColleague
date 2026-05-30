@@ -213,6 +213,9 @@ def _requires_confirmation(execution_boundary: str) -> bool:
 
 def _first_unresolved_resource(context_inventory: dict[str, Any]) -> dict[str, Any]:
     unresolved_ids = set(context_inventory.get("unresolved_reference_ids") or [])
+    unresolved_resources = context_inventory.get("unresolved_resources") or []
+    if unresolved_resources:
+        return unresolved_resources[-1]
     resources = context_inventory.get("resources") or []
     for resource in resources:
         if resource.get("id") in unresolved_ids:

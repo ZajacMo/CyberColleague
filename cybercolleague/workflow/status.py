@@ -199,6 +199,7 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
     role_counts: dict[str, int] = {}
     resources = []
     unresolved_reference_ids = []
+    unresolved_resources = []
     pinned_ids = []
     high_priority_ids = []
 
@@ -212,25 +213,27 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
         source_counts[source] = source_counts.get(source, 0) + 1
         role_counts[role] = role_counts.get(role, 0) + 1
 
+        resource_summary = None
+        if source not in {"user_speech", "user_text", "unknown"}:
+            resource_summary = {
+                "id": item_id,
+                "title": _item_value(item, "title"),
+                "source": source,
+                "role": role,
+                "uri_or_path": _item_value(item, "uri_or_path"),
+                "importance": importance,
+                "pinned": pinned,
+            }
+            resources.append(resource_summary)
+
         if role == "reference":
             unresolved_reference_ids.append(item_id)
+            if resource_summary:
+                unresolved_resources.append(resource_summary)
         if pinned:
             pinned_ids.append(item_id)
         if pinned or importance in {"high", "critical"}:
             high_priority_ids.append(item_id)
-
-        if source not in {"user_speech", "user_text", "unknown"}:
-            resources.append(
-                {
-                    "id": item_id,
-                    "title": _item_value(item, "title"),
-                    "source": source,
-                    "role": role,
-                    "uri_or_path": _item_value(item, "uri_or_path"),
-                    "importance": importance,
-                    "pinned": pinned,
-                }
-            )
 
     return {
         "total": len(items),
@@ -239,6 +242,9 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
         "source_counts": source_counts,
         "role_counts": role_counts,
         "resources": resources[-limit:] if limit > 0 else resources,
+        "unresolved_resources": (
+            unresolved_resources[-limit:] if limit > 0 else unresolved_resources
+        ),
         "unresolved_reference_ids": [
             item_id for item_id in unresolved_reference_ids if item_id
         ],

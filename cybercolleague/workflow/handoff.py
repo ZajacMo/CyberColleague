@@ -108,6 +108,13 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         unresolved = inventory.get("unresolved_reference_ids") or []
         if unresolved:
             lines.append(f"- Unresolved reference roles: {', '.join(unresolved)}")
+        unresolved_resources = inventory.get("unresolved_resources") or []
+        if unresolved_resources:
+            labels = [
+                resource.get("title") or resource.get("uri_or_path") or resource.get("id", "")
+                for resource in unresolved_resources
+            ]
+            lines.append(f"- Unresolved resources: {', '.join(label for label in labels if label)}")
 
     if handoff["progress_summary"]:
         progress = handoff["progress_summary"]

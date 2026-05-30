@@ -755,6 +755,9 @@ class TestWorkflowService:
         assert unresolved.session.context.items[-1].id in (
             next_action["context_inventory"]["unresolved_reference_ids"]
         )
+        assert next_action["context_inventory"]["unresolved_resources"][-1]["title"] == (
+            "extra.pdf"
+        )
         assert next_action["workflow_guidance"]["primary_intent"] == "clarify_reference"
         assert next_action["workflow_guidance"]["should_ask_user"] is True
         assert next_action["workflow_guidance"]["suggested_target"]["source"] == "pdf"
@@ -907,7 +910,9 @@ class TestWorkflowService:
 
         assert handoff["workflow_guidance"]["primary_intent"] == "clarify_reference"
         assert handoff["workflow_guidance"]["suggested_target"]["title"] == "paper.pdf"
+        assert handoff["context_inventory"]["unresolved_resources"][-1]["title"] == "paper.pdf"
         assert "Suggested target: pdf paper.pdf" in handoff["handoff_prompt"]
+        assert "Unresolved resources: paper.pdf" in handoff["handoff_prompt"]
 
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
