@@ -34,7 +34,7 @@ class TestWorkflowSnapshot:
         assert data["work"]["goal"] == "Continue the research project"
         assert len(data["context"]["items"]) == 3
         assert len(data["events"]["events"]) >= 4
-        assert data["turn"]["kind"] == WorkflowTurnKind.NEEDS_CLARIFICATION.value
+        assert data["turn"]["kind"] == WorkflowTurnKind.READY_TO_ACT.value
         assert "agent_context" in data
 
     def test_snapshot_is_json_serializable(self):

@@ -106,8 +106,8 @@ class TestWorkflowSession:
         assert plan.next_step.kind == StepKind.OBSERVE
         assert session.events.events[-1].event_type == ContextEventType.PLAN_BUILT
 
-    def test_build_initial_plan_blocks_on_required_questions(self):
-        """Test planning asks required questions before tool execution."""
+    def test_build_initial_plan_proceeds_with_only_a_goal(self):
+        """Test planning proceeds to the action loop even when optional facts are missing."""
         session = WorkflowSession()
         session.add_user_goal("Add a context bridge")
         session.work.add_fact("project_scope", "workflow module")
@@ -115,24 +115,20 @@ class TestWorkflowSession:
 
         plan = session.build_initial_plan()
 
-        assert session.work.status == TaskStatus.NEEDS_CLARIFICATION
-        assert [step.kind for step in plan.steps] == [StepKind.ASK_USER, StepKind.ASK_USER]
-        assert "你希望我最终交付什么形式的结果？" in plan.steps[0].title
-        assert "我可以直接改代码和运行命令" in plan.steps[1].title
-        assert session.events.events[-1].payload["blocked_by"] == [
-            "missing_expected_output",
-            "missing_execution_boundary",
-        ]
+        assert session.work.status == TaskStatus.READY_TO_ACT
+        assert plan.next_step is not None
+        assert plan.next_step.kind == StepKind.OBSERVE
 
     def test_answer_question_updates_known_facts_and_context(self):
         """Test user answers are applied to work state and context."""
+        from cybercolleague.workflow import get_active_session_questions
+
         session = WorkflowSession()
         session.add_user_goal("Add a context bridge")
-        plan = session.build_initial_plan()
-
+        active_questions = get_active_session_questions(session)
         answered_question = next(
-            step.title for step in plan.steps
-            if "最终交付" in step.title
+            question.question for question in active_questions
+            if question.id == "missing_expected_output"
         )
         item = session.answer_question("missing_expected_output", "代码和简短说明")
 
@@ -144,9 +140,11 @@ class TestWorkflowSession:
 
     def test_answer_question_marks_asked_event_applied(self):
         """Test answering a question marks the related asked event applied."""
+        from cybercolleague.workflow import get_active_session_questions
+
         session = WorkflowSession()
         session.add_user_goal("Add a context bridge")
-        session.build_initial_plan()
+        get_active_session_questions(session)
 
         session.answer_question("missing_expected_output", "代码和简短说明")
         asked_events = session.events.get_by_correlation("missing_expected_output")

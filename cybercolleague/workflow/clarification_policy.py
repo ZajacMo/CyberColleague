@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
-from cybercolleague.context import ContextEventType, ContextRole
+from cybercolleague.context import ContextEventType, ContextRole, ContextSource
 
 from .clarification import AnswerType, ClarificationQuestion, generate_clarifying_questions
 from .guidance import build_resource_role_question
 from .session import WorkflowSession
+
+
+_WORK_MATERIAL_SOURCES = {
+    ContextSource.CODE,
+    ContextSource.DOCUMENT,
+    ContextSource.PDF,
+    ContextSource.DATASET,
+    ContextSource.SPREADSHEET,
+    ContextSource.PRESENTATION,
+    ContextSource.OBSIDIAN,
+    ContextSource.FILE,
+}
 
 
 def generate_session_questions(
@@ -72,13 +84,19 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
     if not session.work.goal.strip():
         return questions
 
+    if _has_work_material_reference(session):
+        questions = [
+            question for question in questions
+            if question.id != "missing_project_scope"
+        ]
+
     if not _has_pinned_non_goal_context(session):
         questions.append(
             ClarificationQuestion(
                 id="missing_core_context",
                 question="有没有最重要的资料、笔记或背景需要我优先记住？",
                 reason="A desktop collaborator needs the user's priority context, not only the goal.",
-                required=True,
+                required=False,
                 answer_type=AnswerType.FREE_TEXT,
             )
         )
@@ -90,7 +108,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
                 id="reference_role_unclear",
                 question=_reference_role_question(reference),
                 reason="References are more useful when their role in the task is explicit.",
-                required=True,
+                required=False,
                 answer_type=AnswerType.FREE_TEXT,
             )
         )
@@ -101,7 +119,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
                 id="missing_expected_output",
                 question="你希望我最终交付什么形式的结果？比如代码、实验分析、文档、计划，还是操作完成。",
                 reason="The workflow needs a deliverable target before deciding when the task is done.",
-                required=True,
+                required=False,
                 answer_type=AnswerType.CHOICE,
             )
         )
@@ -110,10 +128,10 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
         questions.append(
             ClarificationQuestion(
                 id="missing_execution_boundary",
-                question="我可以直接改代码和运行命令，还是每一步执行前都先问你确认？",
-                reason="Tool execution needs a clear permission boundary.",
-                required=True,
-                answer_type=AnswerType.CHOICE,
+                question="哪些操作需要我先问你？比如租 GPU、付费、推送代码——其他默认我直接做。",
+                reason="Spend, deploy, and external-message actions need explicit user permission; routine edits run autonomously.",
+                required=False,
+                answer_type=AnswerType.FREE_TEXT,
             )
         )
 
@@ -144,6 +162,14 @@ def _dedupe_questions(questions: list[ClarificationQuestion]) -> list[Clarificat
             deduped.append(question)
             seen.add(question.id)
     return deduped
+
+
+def _has_work_material_reference(session: WorkflowSession) -> bool:
+    """Return True if the user already shared a concrete work artifact."""
+    return any(
+        item.source in _WORK_MATERIAL_SOURCES
+        for item in session.context.items
+    )
 
 
 def _has_pinned_non_goal_context(session: WorkflowSession) -> bool:

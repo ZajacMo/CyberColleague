@@ -33,7 +33,7 @@ class TestWorkflowService:
 
         assert result.session.work.goal == "Continue research"
         assert result.saved_path.exists()
-        assert result.turn.kind == WorkflowTurnKind.NEEDS_CLARIFICATION
+        assert result.turn.kind == WorkflowTurnKind.READY_TO_ACT
         assert result.snapshot_data["work"]["id"] == result.session.work.id
 
     def test_add_context_updates_persisted_workflow(self, tmp_path):
@@ -435,21 +435,20 @@ class TestWorkflowService:
     def test_list_workflows_includes_summary_fields(self, tmp_path):
         """Test workflow listings include fields useful for UI summaries."""
         service = WorkflowService(base_dir=tmp_path)
-        started = service.start_workflow("First")
+        started = service.start_workflow("Continue the research project")
         service.add_context(started.session.work.id, "Important project note.")
 
         workflow = service.list_workflows()[0]
 
-        assert workflow["turn"] == "needs_clarification"
+        assert workflow["turn"] == "ready_to_act"
         assert workflow["next_step"]
         assert workflow["context_count"] >= 2
         assert workflow["event_count"] >= 1
         assert workflow["updated_at"]
-        assert workflow["health_state"] == "blocked"
-        assert workflow["health_score"] < 50
-        assert workflow["next_intent"] == "ask_user"
-        assert workflow["conversation_mode"] == "ask"
-        assert workflow["should_ask_user"] is True
+        assert workflow["can_act"] is True
+        assert workflow["health_state"] == "ready"
+        assert workflow["health_score"] >= 50
+        assert workflow["next_intent"]
 
     def test_delete_workflow_removes_snapshot(self, tmp_path):
         """Test service can delete a persisted workflow."""
@@ -593,17 +592,13 @@ class TestWorkflowService:
         assert status["goal"] == "Continue research"
         assert status["context_count"] >= 2
         assert status["active_questions"]
-        assert status["clarification_summary"]["has_blockers"] is True
-        assert status["clarification_summary"]["next_question"]["id"]
+        assert status["clarification_summary"]["has_blockers"] is False
         assert status["context_inventory"]["total"] >= 2
         assert status["context_inventory"]["role_counts"]["goal"] == 1
         assert status["progress_summary"]["checkpoint_count"] == 0
         assert status["progress_summary"]["tool_request_count"] == 0
-        assert status["loop_progress"]["current_stage"] == "clarification"
         assert status["loop_progress"]["pinned_context_count"] >= 1
-        assert status["action_readiness"]["recommended_focus"] == "ask_user"
-        assert status["workflow_health"]["state"] == "blocked"
-        assert status["workflow_guidance"]["primary_intent"] == "ask_user"
+        assert status["action_readiness"]["can_act"] is True
         assert status["event_count"] >= 1
 
     def test_get_status_includes_progress_summary(self, tmp_path):
@@ -795,7 +790,7 @@ class TestWorkflowService:
         assert snapshot["work"]["goal"] == "Continue research"
         assert snapshot["context"]["items"]
         assert snapshot["events"]["events"]
-        assert snapshot["turn"]["kind"] == "needs_clarification"
+        assert snapshot["turn"]["kind"] == "ready_to_act"
 
     def test_get_activity_returns_recent_events(self, tmp_path):
         """Test service exposes recent workflow events."""
@@ -809,28 +804,21 @@ class TestWorkflowService:
         assert len(activity["events"]) == 2
         assert "event_type" in activity["events"][-1]
 
-    def test_get_next_action_blocks_on_required_questions(self, tmp_path):
-        """Test next action explains when the workflow needs user input."""
+    def test_get_next_action_proceeds_with_only_a_goal(self, tmp_path):
+        """Test next action lets agent proceed when only a goal is provided."""
         service = WorkflowService(base_dir=tmp_path)
         started = service.start_workflow("Continue research")
 
         next_action = service.get_next_action(started.session.work.id)
 
-        assert next_action["can_act"] is False
-        assert next_action["should_ask_user"] is True
-        assert next_action["blocking_questions"]
-        assert next_action["clarification_summary"]["has_blockers"] is True
-        assert next_action["clarification_summary"]["required_count"] >= 1
-        assert next_action["action_readiness"]["can_act"] is False
-        assert next_action["action_readiness"]["readiness_score"] < 50
-        assert next_action["workflow_health"]["state"] == "blocked"
-        assert next_action["workflow_health"]["score"] < 50
-        assert "clarification_required" in next_action["action_readiness"]["blockers"]
+        assert next_action["can_act"] is True
+        assert next_action["blocking_questions"] == []
+        assert next_action["clarification_summary"]["has_blockers"] is False
+        assert next_action["clarification_summary"]["required_count"] == 0
+        assert next_action["action_readiness"]["can_act"] is True
+        assert "clarification_required" not in next_action["action_readiness"]["blockers"]
         assert next_action["context_inventory"]["total"] >= 1
-        assert next_action["next_step"]["kind"] == "ask_user"
-        assert next_action["workflow_guidance"]["primary_intent"] == "ask_user"
-        assert next_action["workflow_guidance"]["should_ask_user"] is True
-        assert next_action["workflow_guidance"]["suggested_question"]
+        assert next_action["active_questions"]
 
     def test_get_next_action_allows_ready_workflows(self, tmp_path):
         """Test next action shows when the assistant can act."""
@@ -1089,18 +1077,12 @@ class TestWorkflowService:
         handoff = service.get_handoff(started.session.work.id, activity_limit=2)
 
         assert handoff["session_id"] == started.session.work.id
-        assert handoff["can_act"] is False
-        assert handoff["blocking_questions"]
-        assert handoff["clarification_summary"]["has_blockers"] is True
-        assert handoff["action_readiness"]["recommended_focus"] == "ask_user"
-        assert handoff["action_readiness"]["readiness_score"] < 50
-        assert handoff["workflow_guidance"]["primary_intent"] == "ask_user"
-        assert handoff["workflow_guidance"]["priority"] == "critical"
-        assert "Intent: ask_user" in handoff["operator_brief"]
-        assert "Health: blocked" in handoff["operator_brief"]
+        assert handoff["can_act"] is True
+        assert handoff["blocking_questions"] == []
+        assert handoff["clarification_summary"]["has_blockers"] is False
+        assert handoff["action_readiness"]["can_act"] is True
         assert handoff["context_inventory"]["total"] >= 2
         assert handoff["progress_summary"]["checkpoint_count"] == 0
-        assert handoff["loop_progress"]["current_stage"] == "clarification"
         assert handoff["pinned_context"]
         assert len(handoff["recent_activity"]) == 2
         assert handoff["activity_summary"]["event_count"] == 2
@@ -1110,8 +1092,6 @@ class TestWorkflowService:
         assert "Progress summary:" in handoff["handoff_prompt"]
         assert "Workflow loop:" in handoff["handoff_prompt"]
         assert "Workflow guidance:" in handoff["handoff_prompt"]
-        assert "Priority: critical" in handoff["handoff_prompt"]
-        assert "Execution risk: user_input_required" in handoff["handoff_prompt"]
         assert "Readiness score:" in handoff["handoff_prompt"]
         assert "Activity summary:" in handoff["handoff_prompt"]
 

@@ -106,17 +106,41 @@ class TestClarificationPolicy:
 
         assert "reference_role_unclear" not in question_ids
 
-    def test_missing_expected_output_and_execution_boundary_are_required(self):
-        """Test deliverable and execution permissions are required questions."""
+    def test_missing_expected_output_and_execution_boundary_are_optional(self):
+        """Test deliverable and execution permissions are optional so agent can act first."""
         session = WorkflowSession()
         session.add_user_goal("Improve this project")
         session.add_user_context("The workflow module matters most.")
 
-        questions = get_required_session_questions(session)
-        required_ids = {question.id for question in questions if question.required}
+        required_ids = {
+            question.id for question in get_required_session_questions(session)
+        }
+        active_ids = {
+            question.id
+            for question in get_active_session_questions(session, record_events=False)
+        }
 
-        assert "missing_expected_output" in required_ids
-        assert "missing_execution_boundary" in required_ids
+        assert "missing_expected_output" not in required_ids
+        assert "missing_execution_boundary" not in required_ids
+        assert "missing_expected_output" in active_ids
+        assert "missing_execution_boundary" in active_ids
+
+    def test_work_material_reference_skips_project_scope_question(self):
+        """Test sharing a code/pdf/dataset reference lets agent infer scope without asking."""
+        session = WorkflowSession()
+        session.add_user_goal("Improve this project")
+        session.add_reference(
+            source=ContextSource.CODE,
+            title="workflow/engine.py",
+            content="Workflow engine source file.",
+        )
+
+        active_ids = {
+            question.id
+            for question in get_active_session_questions(session, record_events=False)
+        }
+
+        assert "missing_project_scope" not in active_ids
 
     def test_records_assistant_asked_events(self):
         """Test generated questions are recorded in the event log."""

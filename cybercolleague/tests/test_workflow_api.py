@@ -32,7 +32,7 @@ class TestWorkflowAPI:
         assert created.status_code == 200
         data = created.json()
         assert data["session_id"]
-        assert data["turn"]["kind"] == "needs_clarification"
+        assert data["turn"]["kind"] == "ready_to_act"
 
         listed = client.get("/api/workflows")
 
@@ -40,13 +40,13 @@ class TestWorkflowAPI:
         workflows = listed.json()["workflows"]
         assert len(workflows) == 1
         assert workflows[0]["goal"] == "Continue the research project"
-        assert workflows[0]["turn"] == "needs_clarification"
+        assert workflows[0]["turn"] == "ready_to_act"
         assert workflows[0]["next_step"]
         assert workflows[0]["context_count"] >= 1
         assert workflows[0]["event_count"] >= 1
-        assert workflows[0]["health_state"] == "blocked"
-        assert workflows[0]["next_intent"] == "ask_user"
-        assert workflows[0]["conversation_mode"] == "ask"
+        assert workflows[0]["health_state"] == "ready"
+        assert workflows[0]["can_act"] is True
+        assert workflows[0]["next_intent"]
 
     def test_delete_workflow(self, client):
         """Test deleting a workflow through the API."""
@@ -88,7 +88,7 @@ class TestWorkflowAPI:
         assert data["work"]["goal"] == "Continue the research project"
         assert data["context"]["items"]
         assert data["events"]["events"]
-        assert data["turn"]["kind"] == "needs_clarification"
+        assert data["turn"]["kind"] == "ready_to_act"
 
     def test_update_workflow_goal(self, client):
         """Test updating a workflow goal through the API."""
@@ -141,29 +141,19 @@ class TestWorkflowAPI:
         assert response.status_code == 200
         data = response.json()
         assert data["session_id"] == session_id
-        assert data["can_act"] is False
-        assert data["should_ask_user"] is True
-        assert data["blocking_questions"]
-        assert data["clarification_summary"]["has_blockers"] is True
-        assert data["clarification_summary"]["next_question"]["id"]
-        assert data["action_readiness"]["can_act"] is False
-        assert data["workflow_health"]["state"] == "blocked"
-        assert data["workflow_health"]["score"] < 50
+        assert data["can_act"] is True
+        assert data["blocking_questions"] == []
+        assert data["clarification_summary"]["has_blockers"] is False
+        assert data["active_questions"]
+        assert data["action_readiness"]["can_act"] is True
         assert data["context_inventory"]["total"] >= 1
         assert data["progress_summary"]["checkpoint_count"] == 0
-        assert data["workflow_guidance"]["primary_intent"] == "ask_user"
-        assert data["workflow_guidance"]["priority"] == "critical"
-        assert data["workflow_guidance"]["execution_risk"] == "user_input_required"
-        assert data["workflow_guidance"]["display_message"]
-        assert data["workflow_guidance"]["suggested_question"]
-        assert data["workflow_guidance"]["conversation_prompt"]["mode"] == "ask"
-        assert data["workflow_guidance"]["conversation_prompt"]["utterance"]
-        assert data["workflow_guidance"]["action_plan"][0]["kind"] == "ask_user"
-        assert data["action_readiness"]["readiness_score"] < 50
-        assert data["next_action_summary"]["intent"] == "ask_user"
-        assert data["next_action_summary"]["readiness_score"] < 50
-        assert data["next_action_summary"]["first_step_kind"] == "ask_user"
-        assert data["next_action_summary"]["conversation_mode"] == "ask"
+        assert data["workflow_guidance"]["primary_intent"] in {
+            "ask_resource_detail",
+            "clarify_reference",
+            "observe_context",
+            "execute_step",
+        }
 
     def test_get_workflow_handoff(self, client):
         """Test fetching a compact workflow handoff package."""
@@ -184,23 +174,14 @@ class TestWorkflowAPI:
         assert response.status_code == 200
         data = response.json()
         assert data["session_id"] == session_id
-        assert data["can_act"] is False
-        assert data["blocking_questions"]
-        assert data["clarification_summary"]["has_blockers"] is True
-        assert data["action_readiness"]["recommended_focus"] == "ask_user"
-        assert data["action_readiness"]["readiness_score"] < 50
-        assert data["workflow_health"]["state"] == "blocked"
+        assert data["can_act"] is True
+        assert data["blocking_questions"] == []
+        assert data["clarification_summary"]["has_blockers"] is False
         assert data["context_inventory"]["total"] >= 2
         assert data["progress_summary"]["checkpoint_count"] == 0
-        assert data["loop_progress"]["current_stage"] == "clarification"
-        assert data["workflow_guidance"]["primary_intent"] == "ask_user"
         assert data["workflow_guidance"]["action_plan"]
-        assert data["next_action_summary"]["intent"] == "ask_user"
-        assert data["next_action_summary"]["first_step_kind"] == "ask_user"
-        assert data["next_action_summary"]["conversation_mode"] == "ask"
+        assert data["next_action_summary"]["first_step_kind"]
         assert "operator_brief" in data
-        assert "Intent: ask_user" in data["operator_brief"]
-        assert "Health: blocked" in data["operator_brief"]
         assert data["activity_summary"]["event_count"] == 2
         assert data["pinned_context"]
         assert len(data["recent_activity"]) == 2
@@ -210,7 +191,6 @@ class TestWorkflowAPI:
         assert "Workflow loop:" in data["handoff_prompt"]
         assert "Workflow guidance:" in data["handoff_prompt"]
         assert "Next action summary:" in data["handoff_prompt"]
-        assert "Conversation mode: ask" in data["handoff_prompt"]
         assert "Workflow health:" in data["handoff_prompt"]
 
     def test_context_answers_and_status_flow(self, client):

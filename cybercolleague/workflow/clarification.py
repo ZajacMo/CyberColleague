@@ -69,7 +69,7 @@ def generate_clarifying_questions(session: WorkSession) -> list[ClarificationQue
                 id="missing_project_scope",
                 question="这个任务是针对整个项目，还是某个具体模块？",
                 reason="Knowing the scope keeps changes small and prevents scattered edits.",
-                required=True,
+                required=False,
                 answer_type=AnswerType.CHOICE,
             )
         )
