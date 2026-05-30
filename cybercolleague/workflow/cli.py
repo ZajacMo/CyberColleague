@@ -84,6 +84,28 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     context_pin.add_argument("--item", required=True, help="Context item id")
     context_pin.add_argument("--unpinned", action="store_true", help="Unpin instead of pin")
 
+    context_update = workflow_subparsers.add_parser(
+        "context-update",
+        help="Update context role, importance, pin state, or note",
+    )
+    _add_common_options(context_update)
+    context_update.add_argument("--id", required=True, help="Workflow session id")
+    context_update.add_argument("--item", required=True, help="Context item id")
+    context_update.add_argument(
+        "--role",
+        choices=[role.value for role in ContextRole],
+        help="How this context should be used",
+    )
+    context_update.add_argument(
+        "--importance",
+        choices=[importance.value for importance in ContextImportance],
+        help="How important this context is",
+    )
+    pin_group = context_update.add_mutually_exclusive_group()
+    pin_group.add_argument("--pinned", action="store_true", help="Pin this context")
+    pin_group.add_argument("--unpinned", action="store_true", help="Unpin this context")
+    context_update.add_argument("--note", default="", help="Append a user note to this context")
+
     answer = workflow_subparsers.add_parser("answer", help="Answer a workflow question")
     _add_common_options(answer)
     answer.add_argument("--id", required=True, help="Workflow session id")
@@ -262,6 +284,23 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 args.id,
                 args.item,
                 pinned=not args.unpinned,
+            ),
+            args.json,
+        )
+    elif action == "context-update":
+        pinned = True if args.pinned else False if args.unpinned else None
+        _print_result(
+            service.update_context_item(
+                args.id,
+                args.item,
+                role=ContextRole(args.role) if args.role else None,
+                importance=(
+                    ContextImportance(args.importance)
+                    if args.importance
+                    else None
+                ),
+                pinned=pinned,
+                note=args.note,
             ),
             args.json,
         )
