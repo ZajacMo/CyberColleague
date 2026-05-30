@@ -181,6 +181,8 @@ class TestWorkflowAPI:
         assert data["loop_progress"]["current_stage"] == "clarification"
         assert data["workflow_guidance"]["primary_intent"] == "ask_user"
         assert data["workflow_guidance"]["action_plan"]
+        assert "operator_brief" in data
+        assert "Intent: ask_user" in data["operator_brief"]
         assert data["pinned_context"]
         assert len(data["recent_activity"]) == 2
         assert "Goal: Continue the research project" in data["handoff_prompt"]

@@ -869,12 +869,14 @@ class TestWorkflowService:
         assert handoff["action_readiness"]["recommended_focus"] == "ask_user"
         assert handoff["workflow_guidance"]["primary_intent"] == "ask_user"
         assert handoff["workflow_guidance"]["priority"] == "critical"
+        assert "Intent: ask_user" in handoff["operator_brief"]
         assert handoff["context_inventory"]["total"] >= 2
         assert handoff["progress_summary"]["checkpoint_count"] == 0
         assert handoff["loop_progress"]["current_stage"] == "clarification"
         assert handoff["pinned_context"]
         assert len(handoff["recent_activity"]) == 2
         assert "Goal: Continue research" in handoff["handoff_prompt"]
+        assert "Operator brief:" in handoff["handoff_prompt"]
         assert "Context inventory:" in handoff["handoff_prompt"]
         assert "Progress summary:" in handoff["handoff_prompt"]
         assert "Workflow loop:" in handoff["handoff_prompt"]

@@ -47,8 +47,32 @@ def build_workflow_handoff(
         "recent_activity": recent_activity,
         "agent_context": next_action.get("agent_context", ""),
     }
+    handoff["operator_brief"] = _build_operator_brief(handoff)
     handoff["handoff_prompt"] = _build_handoff_prompt(handoff)
     return handoff
+
+
+def _build_operator_brief(handoff: dict[str, Any]) -> str:
+    guidance = handoff.get("workflow_guidance") or {}
+    readiness = handoff.get("action_readiness") or {}
+    loop = handoff.get("loop_progress") or {}
+    parts = [
+        f"Goal: {handoff.get('goal') or 'unknown'}",
+        f"Status: {handoff.get('status') or 'unknown'}",
+    ]
+    if guidance:
+        parts.append(
+            f"Next: {guidance.get('display_message') or guidance.get('suggested_action') or 'unknown'}"
+        )
+        parts.append(f"Intent: {guidance.get('primary_intent', 'unknown')}")
+        parts.append(f"Risk: {guidance.get('execution_risk', 'low')}")
+    if readiness.get("blockers"):
+        parts.append(f"Blockers: {', '.join(readiness['blockers'])}")
+    if readiness.get("warnings"):
+        parts.append(f"Warnings: {', '.join(readiness['warnings'])}")
+    if loop.get("current_stage"):
+        parts.append(f"Stage: {loop['current_stage']}")
+    return " | ".join(parts)
 
 
 def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
@@ -58,6 +82,10 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         f"Can act: {handoff['can_act']}",
         f"Next step: {handoff['next_step_title'] or 'unknown'}",
     ]
+
+    if handoff.get("operator_brief"):
+        lines.append("Operator brief:")
+        lines.append(f"- {handoff['operator_brief']}")
 
     if handoff["known_facts"]:
         lines.append("Known facts:")
