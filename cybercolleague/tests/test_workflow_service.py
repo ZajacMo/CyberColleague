@@ -661,6 +661,8 @@ class TestWorkflowService:
         assert next_action["next_step"]["kind"] == "observe"
         assert next_action["workflow_guidance"]["primary_intent"] == "execute_step"
         assert next_action["workflow_guidance"]["should_ask_user"] is False
+        assert next_action["workflow_guidance"]["execution_boundary"] == "ask before edits"
+        assert next_action["workflow_guidance"]["requires_confirmation"] is True
 
     def test_get_next_action_warns_after_failed_tool_result(self, tmp_path):
         """Test failed tool results remain visible to the next action view."""
@@ -887,6 +889,8 @@ class TestWorkflowService:
         assert handoff["loop_progress"]["current_stage"] == "execution"
         assert "clarification" not in handoff["loop_progress"]["attention_stages"]
         assert handoff["workflow_guidance"]["primary_intent"] == "execute_step"
+        assert handoff["workflow_guidance"]["requires_confirmation"] is True
+        assert "Requires confirmation: true" in handoff["handoff_prompt"]
 
     def test_handoff_includes_guidance_target_for_unresolved_resource(self, tmp_path):
         """Test handoff prompt names the resource guidance should ask about."""

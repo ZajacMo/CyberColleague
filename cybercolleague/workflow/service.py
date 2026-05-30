@@ -346,6 +346,7 @@ class WorkflowService:
         workflow_guidance = build_workflow_guidance(
             status=work.get("status", ""),
             next_step_title=next_step_title,
+            known_facts=work.get("known_facts", {}),
             blocking_questions=blocking_questions,
             clarification_summary=clarification_summary,
             context_inventory=context_inventory,

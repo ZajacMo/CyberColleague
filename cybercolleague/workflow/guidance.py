@@ -9,6 +9,7 @@ def build_workflow_guidance(
     *,
     status: str,
     next_step_title: str = "",
+    known_facts: dict[str, Any] | None = None,
     blocking_questions: list[dict[str, Any]] | None = None,
     clarification_summary: dict[str, Any] | None = None,
     context_inventory: dict[str, Any] | None = None,
@@ -17,12 +18,15 @@ def build_workflow_guidance(
     action_readiness: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a concrete next move for an assistant or UI surface."""
+    known_facts = known_facts or {}
     blocking_questions = blocking_questions or []
     clarification_summary = clarification_summary or {}
     context_inventory = context_inventory or {}
     progress_summary = progress_summary or {}
     loop_progress = loop_progress or {}
     action_readiness = action_readiness or {}
+    execution_boundary = str(known_facts.get("execution_boundary", "")).strip()
+    requires_confirmation = _requires_confirmation(execution_boundary)
 
     if status in {"DELIVERED", "DONE"}:
         return _guidance(
@@ -30,6 +34,8 @@ def build_workflow_guidance(
             "Work has already been delivered.",
             "",
             ["terminal_status"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if status == "WAITING_FOR_USER":
@@ -38,6 +44,8 @@ def build_workflow_guidance(
             "Wait for the user to provide the missing input.",
             "你方便补充一下刚才卡住的信息吗？",
             ["waiting_for_user"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if blocking_questions or clarification_summary.get("has_blockers"):
@@ -47,6 +55,8 @@ def build_workflow_guidance(
             "Ask the highest-priority blocking clarification question.",
             question or "我还缺一个关键信息，能补充一下吗？",
             ["clarification_required"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if status == "NEEDS_REVIEW":
@@ -55,6 +65,8 @@ def build_workflow_guidance(
             "Explain the failed or uncertain result and ask the user how to proceed.",
             "这一步结果需要你确认：你希望我修正、重试、接受当前结果，还是先暂停？",
             ["needs_review"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if status == "VERIFYING":
@@ -63,6 +75,8 @@ def build_workflow_guidance(
             "Verify the latest action before continuing.",
             "",
             ["verification_required"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if context_inventory.get("unresolved_reference_ids"):
@@ -73,6 +87,8 @@ def build_workflow_guidance(
             build_resource_role_question(resource),
             ["unresolved_reference_roles"],
             suggested_target=resource,
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if _needs_observation(loop_progress):
@@ -81,6 +97,8 @@ def build_workflow_guidance(
             "Record the important screen, file, webpage, image, document, or user context before acting.",
             "你现在最希望我先看哪份材料或哪个窗口？",
             ["observation_missing"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if _needs_verification(progress_summary):
@@ -89,6 +107,8 @@ def build_workflow_guidance(
             "Check the latest successful action before delivering or continuing.",
             "",
             ["successful_action_unverified"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if _ready_to_deliver(progress_summary):
@@ -97,6 +117,8 @@ def build_workflow_guidance(
             "Summarize the verified result for the user.",
             "",
             ["verified_not_delivered"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     if action_readiness.get("recommended_focus") == "continue_execution":
@@ -105,6 +127,8 @@ def build_workflow_guidance(
             "Continue the in-progress action.",
             "",
             ["action_in_progress"],
+            execution_boundary=execution_boundary,
+            requires_confirmation=requires_confirmation,
         )
 
     return _guidance(
@@ -112,6 +136,8 @@ def build_workflow_guidance(
         f"Execute the next workflow step: {next_step_title or 'choose a concrete action'}.",
         "",
         ["ready_to_act"],
+        execution_boundary=execution_boundary,
+        requires_confirmation=requires_confirmation,
     )
 
 
@@ -122,6 +148,8 @@ def _guidance(
     rationale_codes: list[str],
     *,
     suggested_target: dict[str, Any] | None = None,
+    execution_boundary: str = "",
+    requires_confirmation: bool = False,
 ) -> dict[str, Any]:
     return {
         "primary_intent": primary_intent,
@@ -130,6 +158,8 @@ def _guidance(
         "rationale_codes": rationale_codes,
         "should_ask_user": bool(suggested_question),
         "suggested_target": suggested_target or {},
+        "execution_boundary": execution_boundary,
+        "requires_confirmation": requires_confirmation,
     }
 
 
@@ -161,6 +191,24 @@ def _ready_to_deliver(progress_summary: dict[str, Any]) -> bool:
         and progress_summary.get("failed_verification_count", 0) == 0
         and not progress_summary.get("delivered")
     )
+
+
+def _requires_confirmation(execution_boundary: str) -> bool:
+    normalized = execution_boundary.lower()
+    if not normalized:
+        return False
+    confirmation_terms = (
+        "ask",
+        "before",
+        "confirm",
+        "approval",
+        "review",
+        "先问",
+        "确认",
+        "审核",
+        "批准",
+    )
+    return any(term in normalized for term in confirmation_terms)
 
 
 def _first_unresolved_resource(context_inventory: dict[str, Any]) -> dict[str, Any]:

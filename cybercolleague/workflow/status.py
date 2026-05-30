@@ -50,6 +50,7 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         "loop_progress": loop_progress,
         "workflow_guidance": build_workflow_guidance(
             status=session.work.status.name,
+            known_facts=session.work.known_facts,
             blocking_questions=[
                 _question_to_dict(question) for question in required_questions
             ],
