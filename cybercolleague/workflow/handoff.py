@@ -92,7 +92,7 @@ def _build_operator_brief(handoff: dict[str, Any]) -> str:
         parts.append(f"Warnings: {', '.join(readiness['warnings'])}")
     if loop.get("current_stage"):
         parts.append(f"Stage: {loop['current_stage']}")
-    return " | ".join(parts)
+    return _clip_text(" | ".join(parts), limit=600)
 
 
 def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
@@ -195,19 +195,19 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         lines.append(f"- Tool results: {progress.get('successful_tool_count', 0)} successful, {progress.get('failed_tool_count', 0)} failed")
         latest_checkpoint = progress.get("latest_checkpoint")
         if latest_checkpoint:
-            lines.append(f"- Latest checkpoint: {latest_checkpoint.get('summary', '')}")
+            lines.append(f"- Latest checkpoint: {_clip_text(latest_checkpoint.get('summary', ''))}")
         latest_verification = progress.get("latest_verification")
         if latest_verification:
-            lines.append(f"- Latest verification: {latest_verification.get('summary', '')}")
+            lines.append(f"- Latest verification: {_clip_text(latest_verification.get('summary', ''))}")
         latest_review = progress.get("latest_review")
         if latest_review:
-            lines.append(f"- Latest review: {latest_review.get('summary', '')}")
+            lines.append(f"- Latest review: {_clip_text(latest_review.get('summary', ''))}")
         latest_delivery = progress.get("latest_delivery")
         if latest_delivery:
-            lines.append(f"- Latest delivery: {latest_delivery.get('summary', '')}")
+            lines.append(f"- Latest delivery: {_clip_text(latest_delivery.get('summary', ''))}")
         latest_tool_result = progress.get("latest_tool_result")
         if latest_tool_result:
-            lines.append(f"- Latest tool result: {latest_tool_result.get('summary', '')}")
+            lines.append(f"- Latest tool result: {_clip_text(latest_tool_result.get('summary', ''))}")
 
     if handoff["loop_progress"]:
         loop = handoff["loop_progress"]
@@ -225,7 +225,7 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         lines.append("Pinned context:")
         for item in handoff["pinned_context"]:
             title = item.get("title") or item.get("source", "context")
-            lines.append(f"- {title}: {item.get('content', '')}")
+            lines.append(f"- {title}: {_clip_text(item.get('content', ''))}")
 
     if handoff["recent_activity"]:
         summary = handoff.get("activity_summary") or {}
@@ -241,7 +241,14 @@ def _build_handoff_prompt(handoff: dict[str, Any]) -> str:
         lines.append("Recent activity:")
         for event in handoff["recent_activity"]:
             lines.append(
-                f"- {event.get('event_type', '')}: {event.get('summary', '')}"
+                f"- {event.get('event_type', '')}: {_clip_text(event.get('summary', ''))}"
             )
 
     return "\n".join(lines)
+
+
+def _clip_text(text: Any, *, limit: int = 240) -> str:
+    value = str(text or "")
+    if len(value) <= limit:
+        return value
+    return value[: limit - 3].rstrip() + "..."

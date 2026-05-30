@@ -952,6 +952,22 @@ class TestWorkflowService:
             handoff["handoff_prompt"]
         )
 
+    def test_handoff_prompt_clips_long_context(self, tmp_path):
+        """Test long context snippets do not dominate the handoff prompt."""
+        service = WorkflowService(base_dir=tmp_path)
+        ready = _make_ready_workflow(service)
+        service.add_context(
+            ready.session.work.id,
+            "Important context. " * 80,
+            title="Long Context",
+        )
+
+        handoff = service.get_handoff(ready.session.work.id)
+
+        assert "Long Context:" in handoff["handoff_prompt"]
+        assert "..." in handoff["handoff_prompt"]
+        assert len(handoff["handoff_prompt"]) < 5000
+
     def test_service_result_to_dict(self, tmp_path):
         """Test service results can be serialized for external callers."""
         service = WorkflowService(base_dir=tmp_path)
