@@ -18,6 +18,11 @@ from cybercolleague.context import (
     infer_context_source,
 )
 
+from .execution_boundary import (
+    ALLOWED_DIMENSIONS,
+    DEFAULT_BOUNDARY,
+    normalize_boundary,
+)
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
 from .state import TaskStatus, WorkSession
 
@@ -353,6 +358,26 @@ class WorkflowSession:
                 "next_step": next_step,
             },
         )
+
+    def set_execution_boundary(self, dimension: str, mode: str) -> dict[str, str]:
+        """Update a single execution boundary dimension and persist the merged map."""
+        if dimension not in ALLOWED_DIMENSIONS:
+            raise ValueError(
+                f"Unknown execution boundary dimension: {dimension!r}. "
+                f"Allowed: {', '.join(ALLOWED_DIMENSIONS)}"
+            )
+        if mode not in {"auto", "ask"}:
+            raise ValueError(
+                f"Execution boundary mode must be 'auto' or 'ask', got {mode!r}"
+            )
+        current = normalize_boundary(self.work.known_facts.get("execution_boundary"))
+        current[dimension] = mode
+        self.work.add_fact("execution_boundary", current)
+        return current
+
+    def get_execution_boundary(self) -> dict[str, str]:
+        """Return the current execution boundary as a complete dimension map."""
+        return normalize_boundary(self.work.known_facts.get("execution_boundary"))
 
     def answer_question(self, question_id: str, answer: str) -> ContextItem | None:
         """Apply a user's answer to a known clarification question."""

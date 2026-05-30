@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from .execution_boundary import (
+    DEFAULT_DIMENSION,
+    requires_confirmation as _boundary_requires_confirmation,
+)
+
 
 def build_workflow_guidance(
     *,
@@ -16,6 +21,7 @@ def build_workflow_guidance(
     progress_summary: dict[str, Any] | None = None,
     loop_progress: dict[str, Any] | None = None,
     action_readiness: dict[str, Any] | None = None,
+    pending_action_dimension: str = DEFAULT_DIMENSION,
 ) -> dict[str, Any]:
     """Build a concrete next move for an assistant or UI surface."""
     known_facts = known_facts or {}
@@ -25,8 +31,12 @@ def build_workflow_guidance(
     progress_summary = progress_summary or {}
     loop_progress = loop_progress or {}
     action_readiness = action_readiness or {}
-    execution_boundary = str(known_facts.get("execution_boundary", "")).strip()
-    requires_confirmation = _requires_confirmation(execution_boundary)
+    execution_boundary = known_facts.get("execution_boundary", "")
+    execution_boundary_display = _format_boundary_display(execution_boundary)
+    requires_confirmation = _boundary_requires_confirmation(
+        execution_boundary,
+        dimension=pending_action_dimension,
+    )
 
     if status in {"DELIVERED", "DONE"}:
         return _guidance(
@@ -34,7 +44,7 @@ def build_workflow_guidance(
             "Work has already been delivered.",
             "",
             ["terminal_status"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -44,7 +54,7 @@ def build_workflow_guidance(
             "Wait for the user to provide the missing input.",
             "你方便补充一下刚才卡住的信息吗？",
             ["waiting_for_user"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -55,7 +65,7 @@ def build_workflow_guidance(
             "Ask the highest-priority blocking clarification question.",
             question or "我还缺一个关键信息，能补充一下吗？",
             ["clarification_required"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -65,7 +75,7 @@ def build_workflow_guidance(
             "Explain the failed or uncertain result and ask the user how to proceed.",
             "这一步结果需要你确认：你希望我修正、重试、接受当前结果，还是先暂停？",
             ["needs_review"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -75,7 +85,7 @@ def build_workflow_guidance(
             "Verify the latest action before continuing.",
             "",
             ["verification_required"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -87,7 +97,7 @@ def build_workflow_guidance(
             build_resource_role_question(resource),
             ["unresolved_reference_roles"],
             suggested_target=resource,
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -99,7 +109,7 @@ def build_workflow_guidance(
             resource.get("question", "") or build_resource_role_question(resource),
             ["resource_detail_missing"],
             suggested_target=resource,
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -109,7 +119,7 @@ def build_workflow_guidance(
             "Record the important screen, file, webpage, image, document, or user context before acting.",
             "你现在最希望我先看哪份材料或哪个窗口？",
             ["observation_missing"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -119,7 +129,7 @@ def build_workflow_guidance(
             "Check the latest successful action before delivering or continuing.",
             "",
             ["successful_action_unverified"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -129,7 +139,7 @@ def build_workflow_guidance(
             "Summarize the verified result for the user.",
             "",
             ["verified_not_delivered"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -139,7 +149,7 @@ def build_workflow_guidance(
             "Continue the in-progress action.",
             "",
             ["action_in_progress"],
-            execution_boundary=execution_boundary,
+            execution_boundary=execution_boundary_display,
             requires_confirmation=requires_confirmation,
         )
 
@@ -148,7 +158,7 @@ def build_workflow_guidance(
         f"Execute the next workflow step: {next_step_title or 'choose a concrete action'}.",
         "",
         ["ready_to_act"],
-        execution_boundary=execution_boundary,
+        execution_boundary=execution_boundary_display,
         requires_confirmation=requires_confirmation,
     )
 
@@ -428,22 +438,12 @@ def _ready_to_deliver(progress_summary: dict[str, Any]) -> bool:
     )
 
 
-def _requires_confirmation(execution_boundary: str) -> bool:
-    normalized = execution_boundary.lower()
-    if not normalized:
-        return False
-    confirmation_terms = (
-        "ask",
-        "before",
-        "confirm",
-        "approval",
-        "review",
-        "先问",
-        "确认",
-        "审核",
-        "批准",
-    )
-    return any(term in normalized for term in confirmation_terms)
+def _format_boundary_display(execution_boundary: Any) -> str:
+    """Render a boundary value as a stable string for handoff/UI surfaces."""
+    if isinstance(execution_boundary, dict):
+        items = sorted(execution_boundary.items())
+        return ", ".join(f"{dimension}: {mode}" for dimension, mode in items)
+    return str(execution_boundary or "").strip()
 
 
 def _build_action_plan(
