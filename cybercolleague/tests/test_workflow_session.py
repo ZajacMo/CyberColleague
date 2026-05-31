@@ -140,11 +140,11 @@ class TestWorkflowSession:
 
     def test_answer_question_marks_asked_event_applied(self):
         """Test answering a question marks the related asked event applied."""
-        from cybercolleague.workflow import get_active_session_questions
+        from cybercolleague.workflow import record_session_question_asked
 
         session = WorkflowSession()
         session.add_user_goal("Add a context bridge")
-        get_active_session_questions(session)
+        record_session_question_asked(session, "missing_expected_output")
 
         session.answer_question("missing_expected_output", "代码和简短说明")
         asked_events = session.events.get_by_correlation("missing_expected_output")

@@ -6,6 +6,7 @@ from .clarification_policy import (
     get_active_session_questions,
     get_pending_session_questions,
     get_required_session_questions,
+    record_session_question_asked,
 )
 from .engine import WorkflowEngine, WorkflowTurn, WorkflowTurnKind
 from .execution_boundary import (
@@ -49,6 +50,7 @@ __all__ = [
     "get_pending_session_questions",
     "generate_session_questions",
     "normalize_boundary",
+    "record_session_question_asked",
     "requires_confirmation",
     "restore_workflow_session",
     "run_workflow_smoke",

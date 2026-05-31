@@ -29,7 +29,7 @@ _WORK_MATERIAL_SOURCES = {
 def generate_session_questions(
     session: WorkflowSession,
     *,
-    record_events: bool = True,
+    record_events: bool = False,
 ) -> list[ClarificationQuestion]:
     """Generate useful, non-duplicative questions for a full workflow session."""
     candidates = _candidate_questions(session)
@@ -42,17 +42,14 @@ def generate_session_questions(
 
     if record_events:
         for question in questions:
-            session.events.record_assistant_asked(
-                question.question,
-                correlation_id=question.id,
-            )
+            record_session_question_asked(session, question.id)
     return questions
 
 
 def get_active_session_questions(
     session: WorkflowSession,
     *,
-    record_events: bool = True,
+    record_events: bool = False,
 ) -> list[ClarificationQuestion]:
     """Return pending questions plus newly generated questions."""
     pending = get_pending_session_questions(session)
@@ -81,6 +78,25 @@ def get_pending_session_questions(session: WorkflowSession) -> list[Clarificatio
         if question_id in candidates and question_id not in answered_ids:
             pending.append(candidates[question_id])
     return _dedupe_questions(pending)
+
+
+def record_session_question_asked(
+    session: WorkflowSession,
+    question_id: str,
+) -> ClarificationQuestion | None:
+    """Record that a candidate question was actually surfaced to the user."""
+    candidates = {question.id: question for question in _candidate_questions(session)}
+    question = candidates.get(question_id)
+    if question is None:
+        return None
+    if question_id in _answered_question_ids(session):
+        return question
+    if question_id not in _asked_question_ids(session):
+        session.events.record_assistant_asked(
+            question.question,
+            correlation_id=question.id,
+        )
+    return question
 
 
 def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion]:

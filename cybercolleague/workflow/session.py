@@ -483,7 +483,10 @@ class WorkflowSession:
 
     def build_initial_plan(self) -> TaskPlan:
         """Build a task plan from the current work state."""
-        from .clarification_policy import get_required_session_questions
+        from .clarification_policy import (
+            get_required_session_questions,
+            record_session_question_asked,
+        )
 
         required_questions = get_required_session_questions(self)
         if required_questions:
@@ -491,11 +494,7 @@ class WorkflowSession:
             self.work.transition(TaskStatus.NEEDS_CLARIFICATION)
             for question in required_questions:
                 self.work.add_question(question.question)
-                if not self.events.get_by_correlation(question.id):
-                    self.events.record_assistant_asked(
-                        question.question,
-                        correlation_id=question.id,
-                    )
+                record_session_question_asked(self, question.id)
                 plan.add_step(
                     PlanStep(
                         title=question.question,

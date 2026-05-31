@@ -7,6 +7,7 @@ from cybercolleague.workflow import (
     get_active_session_questions,
     get_pending_session_questions,
     get_required_session_questions,
+    record_session_question_asked,
 )
 
 
@@ -142,18 +143,31 @@ class TestClarificationPolicy:
 
         assert "missing_project_scope" not in active_ids
 
-    def test_records_assistant_asked_events(self):
-        """Test generated questions are recorded in the event log."""
+    def test_generating_questions_does_not_record_assistant_asked_events(self):
+        """Test candidate questions are not treated as surfaced questions."""
         session = WorkflowSession()
         session.add_user_goal("Improve this project")
         session.add_user_context("The workflow module matters most.")
 
         questions = generate_session_questions(session)
         asked_events = session.events.get_by_type(ContextEventType.ASSISTANT_ASKED)
-        asked_ids = {event.correlation_id for event in asked_events}
 
         assert questions
-        assert {question.id for question in questions}.issubset(asked_ids)
+        assert asked_events == []
+
+    def test_records_assistant_asked_when_question_is_surfaced(self):
+        """Test surfaced questions are explicitly recorded in the event log."""
+        session = WorkflowSession()
+        session.add_user_goal("Improve this project")
+        session.add_user_context("The workflow module matters most.")
+
+        question = record_session_question_asked(session, "missing_expected_output")
+        asked_events = session.events.get_by_type(ContextEventType.ASSISTANT_ASKED)
+
+        assert question is not None
+        assert [event.correlation_id for event in asked_events] == [
+            "missing_expected_output"
+        ]
 
     def test_does_not_repeat_previously_asked_questions(self):
         """Test new-question generation does not repeat the same correlation id."""
@@ -161,14 +175,14 @@ class TestClarificationPolicy:
         session.add_user_goal("Improve this project")
         session.add_user_context("The workflow module matters most.")
 
-        first = generate_session_questions(session)
+        first = generate_session_questions(session, record_events=True)
         second = generate_session_questions(session)
 
         assert first
         assert second == []
 
-    def test_pending_optional_questions_remain_active_until_answered(self):
-        """Test optional questions do not disappear just because they were asked."""
+    def test_optional_questions_are_active_but_not_pending_until_surfaced(self):
+        """Test optional questions only become pending after they are surfaced."""
         session = WorkflowSession()
         session.add_user_goal("Improve this project")
         session.work.add_fact("expected_output", "analysis")
@@ -186,10 +200,13 @@ class TestClarificationPolicy:
             "missing_project_scope",
             "missing_core_context",
         ]
-        assert [question.id for question in pending] == [
-            "missing_project_scope",
-            "missing_core_context",
-        ]
+        assert pending == []
+
+        record_session_question_asked(session, "missing_project_scope")
+
+        assert [
+            question.id for question in get_pending_session_questions(session)
+        ] == ["missing_project_scope"]
 
     def test_answered_questions_are_not_pending(self):
         """Test answered questions leave the pending question set."""
@@ -198,7 +215,7 @@ class TestClarificationPolicy:
         session.work.add_fact("expected_output", "analysis")
         session.work.add_fact("execution_boundary", "ask before edits")
 
-        get_active_session_questions(session)
+        record_session_question_asked(session, "missing_project_scope")
         session.answer_question("missing_project_scope", "workflow module")
 
         pending_ids = {question.id for question in get_pending_session_questions(session)}
