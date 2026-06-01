@@ -121,6 +121,7 @@ async def handle_meeting_command(args):
 
 def handle_live_command(args: argparse.Namespace) -> None:
     """Run the stage-1 live watch-and-chat REPL."""
+    from cybercolleague.voice import VoiceInput
     from cybercolleague.workflow import ClarificationStyle, LiveSession
 
     style = ClarificationStyle(args.style)
@@ -129,7 +130,8 @@ def handle_live_command(args: argparse.Namespace) -> None:
         session=session,
         scheduler=None if args.no_screen else _build_live_scheduler(session),
     )
-    print("Live session started. Type /read to enter stage-2 reading, /quit to exit.")
+    voice_input = VoiceInput()
+    print("Live session started. Type /say to talk, /read to enter stage-2 reading, /quit to exit.")
     live.start()
     try:
         for line in sys.stdin:
@@ -145,6 +147,22 @@ def handle_live_command(args: argparse.Namespace) -> None:
                         print(f"助手: {question}")
                 else:
                     print("助手: 我暂时没有要追问的问题。")
+                continue
+            if text == "/say":
+                if not voice_input.start():
+                    print("麦克风不可用，请直接打字")
+                    continue
+                print("🎤 录音中… 按回车停止")
+                try:
+                    input()
+                except EOFError:
+                    pass
+                speech_text = voice_input.stop_and_transcribe()
+                if speech_text:
+                    print(f"你（语音）: {speech_text}")
+                    print(f"助手: {live.on_user_message(speech_text)}")
+                else:
+                    print("没听清，再说一次")
                 continue
             print(f"助手: {live.on_user_message(text)}")
     finally:
