@@ -194,6 +194,8 @@ def _generate_for_item(item: ContextItem) -> ClarificationQuestion | None:
         question = f"{label} 是任务要求、草稿内容，还是背景参考？"
     elif source == ContextSource.FILE:
         question = f"{label} 在这个任务里主要起什么作用？"
+    elif source == ContextSource.SCREEN:
+        question = f"我刚才看到的屏幕内容里，哪些部分是这个任务最关键的线索？"
     else:
         return None
 

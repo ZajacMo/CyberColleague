@@ -1,5 +1,7 @@
 """CLI entry point for CyberColleague."""
 
+from __future__ import annotations
+
 import argparse
 import asyncio
 import sys
@@ -45,6 +47,20 @@ def main():
 
     add_workflow_parser(subparsers)
 
+    # Live command
+    live_parser = subparsers.add_parser("live", help="Start live watch-and-chat loop")
+    live_parser.add_argument(
+        "--no-screen",
+        action="store_true",
+        help="Disable background screen observation",
+    )
+    live_parser.add_argument(
+        "--style",
+        default="defer",
+        choices=["defer", "balanced", "interrupt"],
+        help="Clarification style for stage-2 reading",
+    )
+
     args = parser.parse_args()
 
     if args.version:
@@ -75,6 +91,9 @@ def main():
 
         handle_workflow_command(args)
 
+    elif args.command == "live":
+        handle_live_command(args)
+
     else:
         parser.print_help()
 
@@ -98,6 +117,59 @@ async def handle_meeting_command(args):
     elif args.action == "list":
         print("Active meetings:")
         # TODO: List from API
+
+
+def handle_live_command(args: argparse.Namespace) -> None:
+    """Run the stage-1 live watch-and-chat REPL."""
+    from cybercolleague.workflow import ClarificationStyle, LiveSession
+
+    style = ClarificationStyle(args.style)
+    session = _build_live_workflow_session()
+    live = LiveSession(
+        session=session,
+        scheduler=None if args.no_screen else _build_live_scheduler(session),
+    )
+    print("Live session started. Type /read to enter stage-2 reading, /quit to exit.")
+    live.start()
+    try:
+        for line in sys.stdin:
+            text = line.strip()
+            if not text:
+                continue
+            if text == "/quit":
+                break
+            if text == "/read":
+                questions = live.enter_reading(style=style)
+                if questions:
+                    for question in questions:
+                        print(f"助手: {question}")
+                else:
+                    print("助手: 我暂时没有要追问的问题。")
+                continue
+            print(f"助手: {live.on_user_message(text)}")
+    finally:
+        live.stop()
+
+
+def _build_live_workflow_session():
+    from cybercolleague.workflow import WorkflowSession
+
+    return WorkflowSession()
+
+
+def _build_live_scheduler(session):
+    from cybercolleague.context import ContextItem, ScreenObserver, default_vision_model
+    from cybercolleague.workflow import ObservationIngestor, ObservationScheduler
+
+    def on_new_material(items: list[ContextItem]) -> None:
+        for item in items:
+            snippet = " ".join(item.content.split())[:60]
+            if snippet:
+                print(f"[观察到屏幕] {snippet}")
+
+    observer = ScreenObserver(vision_model=default_vision_model())
+    ingestor = ObservationIngestor(session=session, observer=observer)
+    return ObservationScheduler(ingestor=ingestor, on_new_material=on_new_material)
 
 
 if __name__ == "__main__":

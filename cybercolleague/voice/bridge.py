@@ -5,7 +5,34 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Callable
 
-from structlog import get_logger
+try:
+    from structlog import get_logger
+except ModuleNotFoundError:
+    import logging
+
+    class _KeywordSafeLogger:
+        """Small adapter for structlog-style keyword arguments on stdlib logging."""
+
+        def __init__(self, wrapped):
+            self._wrapped = wrapped
+
+        def debug(self, message: str, **kwargs) -> None:
+            self._wrapped.debug(_format_log_message(message, kwargs))
+
+        def info(self, message: str, **kwargs) -> None:
+            self._wrapped.info(_format_log_message(message, kwargs))
+
+        def exception(self, message: str, **kwargs) -> None:
+            self._wrapped.exception(_format_log_message(message, kwargs))
+
+    def _format_log_message(message: str, kwargs: dict) -> str:
+        if not kwargs:
+            return message
+        details = " ".join(f"{key}={value}" for key, value in kwargs.items())
+        return f"{message} {details}"
+
+    def get_logger(name: str):
+        return _KeywordSafeLogger(logging.getLogger(name))
 
 from cybercolleague.meeting.context import MeetingContext
 from cybercolleague.meeting.state import MeetingState

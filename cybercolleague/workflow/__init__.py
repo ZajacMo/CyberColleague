@@ -23,6 +23,7 @@ from .execution_boundary import (
     normalize_boundary,
     requires_confirmation,
 )
+from .live_session import LiveSession
 from .observation import ObservationIngestor
 from .observation_scheduler import ObservationScheduler
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
@@ -40,6 +41,7 @@ __all__ = [
     "DEFAULT_BOUNDARY",
     "DEFAULT_DIMENSION",
     "DigestionQueue",
+    "LiveSession",
     "ObservationIngestor",
     "ObservationScheduler",
     "PlanStep",

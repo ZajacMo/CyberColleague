@@ -15,7 +15,12 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import structlog
+try:
+    import structlog
+except ModuleNotFoundError:
+    import logging
+
+    structlog = None
 
 from cybercolleague.config import get_settings
 
@@ -23,7 +28,37 @@ from cybercolleague.config import get_settings
 HERMES_ROOT = Path(get_settings().hermes_root)
 from cybercolleague.meeting.state import MeetingState, MeetingStatus
 
-logger = structlog.get_logger()
+class _KeywordSafeLogger:
+    """Small adapter for structlog-style keyword arguments on stdlib logging."""
+
+    def __init__(self, wrapped):
+        self._wrapped = wrapped
+
+    def debug(self, message: str, **kwargs) -> None:
+        self._wrapped.debug(_format_log_message(message, kwargs))
+
+    def info(self, message: str, **kwargs) -> None:
+        self._wrapped.info(_format_log_message(message, kwargs))
+
+    def warning(self, message: str, **kwargs) -> None:
+        self._wrapped.warning(_format_log_message(message, kwargs))
+
+    def error(self, message: str, **kwargs) -> None:
+        self._wrapped.error(_format_log_message(message, kwargs))
+
+
+def _format_log_message(message: str, kwargs: dict) -> str:
+    if not kwargs:
+        return message
+    details = " ".join(f"{key}={value}" for key, value in kwargs.items())
+    return f"{message} {details}"
+
+
+logger = (
+    structlog.get_logger()
+    if structlog is not None
+    else _KeywordSafeLogger(logging.getLogger(__name__))
+)
 
 
 class FallbackAgent:

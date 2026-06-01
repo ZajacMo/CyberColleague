@@ -1,0 +1,132 @@
+"""Text chat helpers for Kimi-compatible Anthropic Messages endpoints."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Any
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ChatMessage:
+    """Represent one text-only chat message."""
+
+    role: str
+    content: str
+
+
+class ChatModel(ABC):
+    """Generate assistant replies from text chat history."""
+
+    @abstractmethod
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        """Return an assistant reply."""
+
+
+class KimiChatModel(ChatModel):
+    """Text chat over an Anthropic Messages-compatible endpoint."""
+
+    _warned = False
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        model: str | None = None,
+        timeout: float = 20.0,
+    ) -> None:
+        self.api_key = api_key or os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY", "")
+        self.base_url = (
+            base_url
+            or os.getenv("LLM_BASE_URL")
+            or os.getenv("ANTHROPIC_BASE_URL")
+            or "https://api.kimi.com/coding/v1"
+        ).rstrip("/")
+        self.model = model or os.getenv("LLM_MODEL") or os.getenv("ANTHROPIC_MODEL", "kimi-for-coding")
+        self.timeout = timeout
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        """Return a model reply, or an empty string when unavailable."""
+        if not self.api_key:
+            self._warn_once("Kimi chat API key is unavailable")
+            return ""
+
+        request = Request(
+            self._messages_url(),
+            data=json.dumps(self._payload(messages, system)).encode("utf-8"),
+            headers={
+                "content-type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except (OSError, URLError, json.JSONDecodeError) as exc:
+            self._warn_once(f"Kimi chat request failed: {exc}")
+            return ""
+        return _extract_response_text(raw)
+
+    def _messages_url(self) -> str:
+        base_url = self.base_url
+        if base_url.endswith("/v1"):
+            return f"{base_url}/messages"
+        return f"{base_url}/v1/messages"
+
+    def _payload(self, messages: list[ChatMessage], system: str) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": 1024,
+            "messages": [
+                {
+                    "role": message.role,
+                    "content": message.content,
+                }
+                for message in messages
+            ],
+        }
+        if system.strip():
+            payload["system"] = system.strip()
+        return payload
+
+    @classmethod
+    def _warn_once(cls, message: str) -> None:
+        if cls._warned:
+            return
+        cls._warned = True
+        logger.warning("%s; falling back to empty chat reply", message)
+
+
+class NullChatModel(ChatModel):
+    """Offline chat model that returns no reply."""
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        """Return an empty reply."""
+        return ""
+
+
+def default_chat_model() -> ChatModel:
+    """Return Kimi chat when configured, otherwise a null chat model."""
+    if os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY"):
+        return KimiChatModel()
+    return NullChatModel()
+
+
+def _extract_response_text(raw: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for block in raw.get("content", []):
+        if isinstance(block, dict) and block.get("type") == "text":
+            text = str(block.get("text", "")).strip()
+            if text:
+                parts.append(text)
+    return "\n".join(parts).strip()
