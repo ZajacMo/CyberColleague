@@ -181,12 +181,16 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 if not voice_input.start():
                     print("麦克风不可用，请直接打字")
                     continue
+                # Pause background screen observation while recording so its
+                # output does not interleave with the prompt and input.
+                live.stop()
                 print("🎤 录音中… 按回车停止")
                 try:
                     input()
                 except EOFError:
                     pass
                 speech_text = voice_input.stop_and_transcribe()
+                live.start()
                 if speech_text:
                     print(f"你（语音）: {speech_text}")
                     _respond(live, speech_text, tts, voice_reply)
@@ -218,14 +222,23 @@ def _build_live_scheduler(session):
     from cybercolleague.workflow import ObservationIngestor, ObservationScheduler
 
     def on_new_material(items: list[ContextItem]) -> None:
-        for item in items:
-            snippet = " ".join(item.content.split())[:60]
-            if snippet:
-                print(f"[观察到屏幕] {snippet}")
+        # Quietly note that the screen changed. The actual screen content is
+        # read on demand by attaching the frame to the chat request, so there
+        # is no per-frame VLM text to print here.
+        if items:
+            print("[观察到屏幕变化]")
 
-    observer = ScreenObserver()
+    # Lightweight background observation: capture frames and dedupe by diff,
+    # but do NOT call the VLM on every frame (a slow per-frame network call
+    # that floods the REPL and burns tokens). The screen is read on demand
+    # when the user's message points at it.
+    observer = ScreenObserver(use_vision=False)
     ingestor = ObservationIngestor(session=session, observer=observer)
-    return ObservationScheduler(ingestor=ingestor, on_new_material=on_new_material)
+    return ObservationScheduler(
+        ingestor=ingestor,
+        interval_seconds=5.0,
+        on_new_material=on_new_material,
+    )
 
 
 if __name__ == "__main__":
