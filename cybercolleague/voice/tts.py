@@ -31,8 +31,11 @@ class EdgeTTS(TextToSpeech):
 
     _warned = False
 
-    def __init__(self, *, voice: str | None = None) -> None:
+    def __init__(self, *, voice: str | None = None, rate: str = "+25%") -> None:
         self.voice = voice or _settings_tts_voice()
+        # Speak a bit faster than the default; edge-tts default pace feels slow
+        # in a back-and-forth conversation. Format is like "+25%" / "-10%".
+        self.rate = rate
 
     def speak(self, text: str) -> bool:
         """Synthesize text to an MP3 file and play it with a system player."""
@@ -73,7 +76,7 @@ class EdgeTTS(TextToSpeech):
 
     async def _save_mp3(self, text: str, path: Path) -> None:
         module = importlib.import_module("edge_tts")
-        communicate = module.Communicate(text, self.voice)
+        communicate = module.Communicate(text, self.voice, rate=self.rate)
         await communicate.save(str(path))
 
     @classmethod
