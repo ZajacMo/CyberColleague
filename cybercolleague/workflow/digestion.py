@@ -16,7 +16,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
-from .clarification import ClarificationQuestion, InterruptCost
+from cybercolleague.context import ContextItem, ContextRole, ContextSource
+
+from .clarification import AnswerType, ClarificationQuestion, InterruptCost
 from .state import TaskStatus
 
 
@@ -163,3 +165,60 @@ def should_flush_queue(
     if queue.style == ClarificationStyle.BALANCED:
         return len(queue.queued_ids) >= queue.flush_threshold
     return False
+
+
+# --- Stage-2 question generation -------------------------------------------
+#
+# Heuristic, deterministic placeholders. These fire when material was only
+# glanced during the live talk and a detail the assistant would need to act is
+# still missing. They intentionally do not call an LLM yet; a richer generator
+# can replace _generate_for_item once the model layer is wired in.
+
+def _generate_for_item(item: ContextItem) -> ClarificationQuestion | None:
+    """Build one clarifying question for a piece of glanced-but-unread material.
+
+    Returns None when the glance already carries enough to act on.
+    """
+    label = item.title or item.uri_or_path or "这份材料"
+    source = item.source
+
+    if source == ContextSource.PDF:
+        question = f"{label} 里我应该重点读哪一节或哪几页，还是整篇都要吃透？"
+    elif source == ContextSource.CODE:
+        question = f"{label} 是要我修改的代码，还是只作为参考来理解当前实现？"
+    elif source == ContextSource.DATASET:
+        question = f"{label} 主要要回答什么问题，或者我该先检查哪些字段？"
+    elif source == ContextSource.SPREADSHEET:
+        question = f"{label} 里哪些表格、数值或公式最关键？"
+    elif source in {ContextSource.DOCUMENT, ContextSource.PRESENTATION, ContextSource.OBSIDIAN}:
+        question = f"{label} 是任务要求、草稿内容，还是背景参考？"
+    elif source == ContextSource.FILE:
+        question = f"{label} 在这个任务里主要起什么作用？"
+    else:
+        return None
+
+    return ClarificationQuestion(
+        id=f"deep_read_{item.id}",
+        question=question,
+        reason=f"Material {label!r} was only glanced during the talk; its role is needed before acting.",
+        required=False,
+        answer_type=AnswerType.FREE_TEXT,
+        interrupt_cost=InterruptCost.MEDIUM,
+    )
+
+
+def generate_digestion_questions(items: list[ContextItem]) -> list[ClarificationQuestion]:
+    """Generate clarifying questions from material read during digestion.
+
+    One question per item that still lacks an explicit role or focus. Items the
+    user already explained (role set, or a recorded role explanation) are
+    skipped to avoid asking what is already known.
+    """
+    questions: list[ClarificationQuestion] = []
+    for item in items:
+        if item.role != ContextRole.REFERENCE and item.metadata.get("role_explanation"):
+            continue
+        question = _generate_for_item(item)
+        if question is not None:
+            questions.append(question)
+    return questions

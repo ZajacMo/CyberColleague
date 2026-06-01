@@ -58,6 +58,19 @@ _IMAGE_SUFFIXES = {".bmp", ".gif", ".heic", ".jpeg", ".jpg", ".png", ".svg", ".t
 _PRESENTATION_SUFFIXES = {".key", ".ppt", ".pptx"}
 _SPREADSHEET_SUFFIXES = {".numbers", ".ods", ".xls", ".xlsx"}
 
+# Sources that represent concrete work artifacts the assistant should read
+# thoroughly during deep intake, as opposed to transient speech or screen.
+WORK_MATERIAL_SOURCES = {
+    ContextSource.CODE,
+    ContextSource.DATASET,
+    ContextSource.DOCUMENT,
+    ContextSource.FILE,
+    ContextSource.OBSIDIAN,
+    ContextSource.PDF,
+    ContextSource.PRESENTATION,
+    ContextSource.SPREADSHEET,
+}
+
 
 def infer_context_source(
     *,
@@ -189,6 +202,26 @@ class ContextImportance(Enum):
     CRITICAL = "critical"
 
 
+class IntakeDepth(Enum):
+    """How deeply the assistant has taken in a piece of material.
+
+    Stage-1 intake has two layers driven by *when*, not just how thoroughly:
+
+    - ``GLANCED``: shallow, low-latency intake gathered *while the user is still
+      talking* — the assistant catches the gist from speech and whatever the
+      screen currently shows, so the user can keep talking and ask questions
+      without waiting for a full read.
+    - ``STUDIED``: deep intake done *after* the live explanation, when the
+      assistant reads the referenced material thoroughly on its own. This is
+      the layer that surfaces real clarifying questions (stage 2).
+    - ``UNREAD``: recorded but not yet taken in at all.
+    """
+
+    UNREAD = "unread"
+    GLANCED = "glanced"
+    STUDIED = "studied"
+
+
 @dataclass
 class ContextItem:
     """One piece of task context gathered during a collaborative session."""
@@ -200,6 +233,7 @@ class ContextItem:
     uri_or_path: str = ""
     importance: ContextImportance = ContextImportance.MEDIUM
     pinned: bool = False
+    depth: IntakeDepth = IntakeDepth.UNREAD
     metadata: dict[str, Any] = field(default_factory=dict)
     id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -207,6 +241,18 @@ class ContextItem:
     def pin(self) -> None:
         """Mark this item as important enough to always include in summaries."""
         self.pinned = True
+
+    def mark_glanced(self) -> None:
+        """Record that the assistant caught the gist during the live talk."""
+        self.depth = IntakeDepth.GLANCED
+
+    def mark_studied(self) -> None:
+        """Record that the assistant has read this material thoroughly."""
+        self.depth = IntakeDepth.STUDIED
+
+    def needs_deep_read(self) -> bool:
+        """Return whether this material was only glanced, not yet studied."""
+        return self.depth in {IntakeDepth.UNREAD, IntakeDepth.GLANCED}
 
     def is_high_priority(self) -> bool:
         """Return whether this item should be treated as especially important."""
@@ -238,6 +284,7 @@ class ContextItem:
             "uri_or_path": self.uri_or_path,
             "importance": self.importance.value,
             "pinned": self.pinned,
+            "depth": self.depth.value,
             "metadata": self.metadata,
             "created_at": self.created_at.isoformat(),
         }
@@ -254,6 +301,7 @@ class ContextItem:
             uri_or_path=data.get("uri_or_path", ""),
             importance=ContextImportance(data.get("importance", ContextImportance.MEDIUM.value)),
             pinned=data.get("pinned", False),
+            depth=IntakeDepth(data.get("depth", IntakeDepth.UNREAD.value)),
             metadata=data.get("metadata", {}),
             created_at=datetime.fromisoformat(data["created_at"]),
         )
@@ -349,6 +397,18 @@ class WorkspaceContext:
     def get_by_role(self, role: ContextRole) -> list[ContextItem]:
         """Return context items with a particular role."""
         return [item for item in self.items if item.role == role]
+
+    def get_unstudied_material(self) -> list[ContextItem]:
+        """Return work material that was only glanced, not yet deeply read.
+
+        These are the items the assistant should read on its own during the
+        stage-2 digestion phase before acting.
+        """
+        return [
+            item
+            for item in self.items
+            if item.source in WORK_MATERIAL_SOURCES and item.needs_deep_read()
+        ]
 
     def build_prompt_context(self, max_items: int = 12) -> str:
         """Build a concise prompt section from the most relevant context items."""

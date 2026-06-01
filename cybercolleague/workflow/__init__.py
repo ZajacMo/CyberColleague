@@ -4,6 +4,7 @@ from .clarification import ClarificationQuestion, generate_clarifying_questions
 from .digestion import (
     ClarificationStyle,
     DigestionQueue,
+    generate_digestion_questions,
     should_flush_queue,
     should_surface_now,
 )
@@ -53,6 +54,7 @@ __all__ = [
     "build_workflow_snapshot",
     "build_workflow_status",
     "generate_clarifying_questions",
+    "generate_digestion_questions",
     "get_required_session_questions",
     "get_active_session_questions",
     "get_pending_session_questions",

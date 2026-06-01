@@ -13,6 +13,7 @@ from cybercolleague.context import (
     ContextItem,
     ContextRole,
     ContextSource,
+    IntakeDepth,
     WorkspaceContext,
     infer_context_role,
     infer_context_source,
@@ -130,6 +131,7 @@ class WorkflowSession:
             uri_or_path=uri_or_path,
             importance=importance,
             pinned=pinned,
+            depth=IntakeDepth.GLANCED,
             metadata={"mime_type": mime_type} if mime_type else {},
         )
         self.context.add_item(item)
@@ -179,6 +181,7 @@ class WorkflowSession:
             uri_or_path=uri_or_path,
             importance=importance,
             pinned=pinned,
+            depth=IntakeDepth.GLANCED,
             metadata={"mime_type": mime_type} if mime_type else {},
         )
         self.context.add_item(item)
@@ -496,8 +499,17 @@ class WorkflowSession:
         self.digestion.style = style
         return style
 
-    def begin_digestion(self) -> None:
-        """Enter the self-reading phase where questions are batched, not asked."""
+    def begin_digestion(self) -> list[ClarificationQuestion]:
+        """Enter the self-reading phase: read glanced material on its own.
+
+        Reads every work artifact that was only glanced during the live talk,
+        generates clarifying questions from it, queues them per the session's
+        style, and marks the material as studied. Returns any questions that
+        should be surfaced immediately (high-cost or INTERRUPT style); the rest
+        wait for ``finish_digestion``.
+        """
+        from .digestion import generate_digestion_questions
+
         self.work.transition(TaskStatus.DIGESTING)
         self.events.record(
             ContextEventType.CHECKPOINT_RECORDED,
@@ -507,6 +519,16 @@ class WorkflowSession:
             importance=ContextImportance.MEDIUM,
             payload={"phase": "digestion_start", "style": self.digestion.style.value},
         )
+
+        unstudied = self.context.get_unstudied_material()
+        questions = generate_digestion_questions(unstudied)
+        surfaced: list[ClarificationQuestion] = []
+        for question in questions:
+            if self.raise_question(question):
+                surfaced.append(question)
+        for item in unstudied:
+            item.mark_studied()
+        return surfaced
 
     def raise_question(self, question: ClarificationQuestion) -> bool:
         """Raise a clarifying question during work.

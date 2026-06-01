@@ -1,12 +1,12 @@
 """Workflow loop progress helpers.
 
-NOTE: needs redesign — the ``observation`` stage is currently passive. It
-only counts context items that the user explicitly pushed in through the
-CLI/API (``add_context``, ``add_reference``, ``open_resource``). The
-product vision needs an active observer that watches the user's screen,
-opened files, PDFs, and code without being told. Replace the current
-``observation_evidence_count`` heuristic with signals from a real
-observer module once it exists.
+NOTE: the ``observation`` stage still counts only context items the user
+pushed in through the CLI/API (``add_context``, ``add_reference``,
+``open_resource``); a fully active observer that watches the screen and
+opened files without being told is still future work. Intake depth is now
+tracked per item, so the stage reports ``glanced_count`` (shallow intake
+caught during the live talk) vs ``studied_count`` (deep self-reading done
+in the DIGESTING phase).
 """
 
 from __future__ import annotations
@@ -67,6 +67,18 @@ def build_loop_progress(
         if bool(_value(item, "pinned")) and _value(item, "role") != "goal"
     )
     observation_evidence_count = resource_count + pinned_context_count
+    glanced_count = sum(
+        1
+        for item in context_items
+        if _value(item, "source") in RESOURCE_SOURCES
+        and _value(item, "depth") == "glanced"
+    )
+    studied_count = sum(
+        1
+        for item in context_items
+        if _value(item, "source") in RESOURCE_SOURCES
+        and _value(item, "depth") == "studied"
+    )
     required_open_questions = status_name == "NEEDS_CLARIFICATION"
 
     stages = [
@@ -88,6 +100,8 @@ def build_loop_progress(
             details={
                 "sources": resource_sources,
                 "pinned_context_count": pinned_context_count,
+                "glanced_count": glanced_count,
+                "studied_count": studied_count,
             },
         ),
         _stage(

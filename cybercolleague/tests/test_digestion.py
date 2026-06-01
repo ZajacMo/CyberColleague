@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from cybercolleague.context import ContextSource, IntakeDepth
 from cybercolleague.workflow import (
     ClarificationStyle,
     DigestionQueue,
     WorkflowSession,
+    generate_digestion_questions,
     should_flush_queue,
     should_surface_now,
 )
@@ -112,6 +114,70 @@ def test_finish_digestion_with_no_questions_advances_to_ready():
     flushed = session.finish_digestion()
     assert flushed == []
     assert session.work.status == TaskStatus.READY_TO_ACT
+
+
+def test_glanced_material_generates_question_during_digestion():
+    session = WorkflowSession()
+    session.add_user_goal("跑通论文里的实验")
+    session.add_reference(
+        content="主实验脚本",
+        source=ContextSource.CODE,
+        title="train.py",
+        uri_or_path="/proj/train.py",
+    )
+    # Brought in during the talk => glanced, not yet studied.
+    item = session.context.items[-1]
+    assert item.depth == IntakeDepth.GLANCED
+    assert session.context.get_unstudied_material()
+
+    surfaced = session.begin_digestion()
+    # DEFER style: medium-cost question is queued, not surfaced.
+    assert surfaced == []
+    assert session.digestion.queued_ids == [f"deep_read_{item.id}"]
+    # After self-reading, the material is marked studied.
+    assert item.depth == IntakeDepth.STUDIED
+    assert session.context.get_unstudied_material() == []
+
+
+def test_generate_digestion_questions_skips_explained_material():
+    session = WorkflowSession()
+    session.add_user_goal("分析数据")
+    session.add_reference(
+        content="结果表",
+        source=ContextSource.DATASET,
+        title="results.csv",
+        uri_or_path="/proj/results.csv",
+    )
+    item = session.context.items[-1]
+    item.metadata["role_explanation"] = "这是最终结果，只需读取"
+    item.role = session.context.items[0].role  # any non-REFERENCE role
+    assert generate_digestion_questions([item]) == []
+
+
+def test_two_layer_intake_reflected_in_loop_progress():
+    from cybercolleague.workflow.loop import build_loop_progress
+
+    session = WorkflowSession()
+    session.add_user_goal("读论文")
+    session.add_reference(
+        content="论文",
+        source=ContextSource.PDF,
+        title="paper.pdf",
+        uri_or_path="/proj/paper.pdf",
+    )
+    progress = build_loop_progress(
+        session.work, session.context.items, session.events.events
+    )
+    obs = next(s for s in progress["stages"] if s["name"] == "observation")
+    assert obs["details"]["glanced_count"] == 1
+    assert obs["details"]["studied_count"] == 0
+
+    session.begin_digestion()
+    progress = build_loop_progress(
+        session.work, session.context.items, session.events.events
+    )
+    obs = next(s for s in progress["stages"] if s["name"] == "observation")
+    assert obs["details"]["studied_count"] == 1
 
 
 def test_clarification_style_persists_through_snapshot():

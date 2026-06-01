@@ -8,10 +8,12 @@ from .events import (
     ContextEventType,
 )
 from .intake import (
+    WORK_MATERIAL_SOURCES,
     ContextImportance,
     ContextItem,
     ContextRole,
     ContextSource,
+    IntakeDepth,
     WorkspaceContext,
     infer_context_source,
     infer_context_role,
@@ -27,6 +29,8 @@ __all__ = [
     "ContextItem",
     "ContextRole",
     "ContextSource",
+    "IntakeDepth",
+    "WORK_MATERIAL_SOURCES",
     "WorkspaceContext",
     "infer_context_source",
     "infer_context_role",
