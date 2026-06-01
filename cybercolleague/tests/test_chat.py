@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 
 from cybercolleague.agent.chat import (
@@ -83,5 +84,52 @@ def test_kimi_chat_payload_is_text_messages(monkeypatch):
     assert payload["model"] == "kimi-test"
     assert payload["system"] == "be brief"
     assert payload["messages"] == [{"role": "user", "content": "hello"}]
+    assert "modalities" not in payload
     assert captured["headers"]["X-api-key"] == "test-key"
     assert captured["headers"]["Anthropic-version"] == "2023-06-01"
+
+
+def test_kimi_chat_payload_supports_multimodal_messages(monkeypatch):
+    """Test image messages use content blocks and Kimi modalities."""
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def read(self) -> bytes:
+            return b'{"content":[{"type":"text","text":"seen"}]}'
+
+    def fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse()
+
+    monkeypatch.setattr("cybercolleague.agent.chat.urlopen", fake_urlopen)
+    model = KimiChatModel(api_key="test-key", model="kimi-test")
+
+    reply = model.reply(
+        [
+            ChatMessage(role="user", content="hello"),
+            ChatMessage(role="user", content="look", image_bytes=b"png-bytes"),
+        ]
+    )
+    payload = captured["payload"]
+
+    assert reply == "seen"
+    assert payload["modalities"] == {"input": ["text", "image"], "output": ["text"]}
+    assert payload["messages"][0] == {"role": "user", "content": "hello"}
+    assert payload["messages"][1]["role"] == "user"
+    assert payload["messages"][1]["content"] == [
+        {
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": "image/png",
+                "data": base64.b64encode(b"png-bytes").decode("ascii"),
+            },
+        },
+        {"type": "text", "text": "look"},
+    ]

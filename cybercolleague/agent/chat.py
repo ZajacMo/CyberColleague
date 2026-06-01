@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -16,10 +17,11 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ChatMessage:
-    """Represent one text-only chat message."""
+    """Represent one chat message with optional PNG image input."""
 
     role: str
     content: str
+    image_bytes: bytes | None = None
 
 
 class ChatModel(ABC):
@@ -84,17 +86,14 @@ class KimiChatModel(ChatModel):
         return f"{base_url}/v1/messages"
 
     def _payload(self, messages: list[ChatMessage], system: str) -> dict[str, Any]:
+        has_image = any(message.image_bytes for message in messages)
         payload: dict[str, Any] = {
             "model": self.model,
             "max_tokens": 1024,
-            "messages": [
-                {
-                    "role": message.role,
-                    "content": message.content,
-                }
-                for message in messages
-            ],
+            "messages": [_message_payload(message) for message in messages],
         }
+        if has_image:
+            payload["modalities"] = {"input": ["text", "image"], "output": ["text"]}
         if system.strip():
             payload["system"] = system.strip()
         return payload
@@ -151,3 +150,22 @@ def _extract_response_text(raw: dict[str, Any]) -> str:
             if text:
                 parts.append(text)
     return "\n".join(parts).strip()
+
+
+def _message_payload(message: ChatMessage) -> dict[str, Any]:
+    if not message.image_bytes:
+        return {"role": message.role, "content": message.content}
+    return {
+        "role": message.role,
+        "content": [
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": base64.b64encode(message.image_bytes).decode("ascii"),
+                },
+            },
+            {"type": "text", "text": message.content},
+        ],
+    }

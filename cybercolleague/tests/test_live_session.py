@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from cybercolleague.agent import ChatMessage, ChatModel
+from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 from cybercolleague.context import ContextSource, FakeObserver, ObservedSignal
 from cybercolleague.workflow import (
     ClarificationStyle,
@@ -93,3 +94,47 @@ def test_live_session_runs_without_scheduler():
     live.stop()
 
     assert reply == "继续"
+
+
+def test_latest_screen_image_reads_capture_store_bytes(tmp_path):
+    """Test latest screen context resolves to stored PNG bytes."""
+    image_bytes = b"fake-png"
+    store = CaptureStore(tmp_path)
+    record = store.add(CaptureRecord(id="frame1"), image_bytes=image_bytes)
+    session = WorkflowSession()
+    session.record_opened_resource(
+        source=ContextSource.SCREEN,
+        title="Screen",
+        description="Visible frame",
+        metadata={"capture_id": record.id},
+    )
+    live = LiveSession(session=session, chat_model=FixedChat(""), capture_store=store)
+
+    assert live._latest_screen_image() == image_bytes
+
+
+def test_user_screen_reference_attaches_latest_frame_once(tmp_path):
+    """Test screen-directed chat gets an image without storing it in history."""
+    image_bytes = b"fake-png"
+    store = CaptureStore(tmp_path)
+    record = store.add(CaptureRecord(id="frame1"), image_bytes=image_bytes)
+    session = WorkflowSession()
+    session.record_opened_resource(
+        source=ContextSource.SCREEN,
+        title="Screen",
+        description="Visible frame",
+        metadata={"capture_id": record.id},
+    )
+    chat = FixedChat("收到")
+    live = LiveSession(session=session, chat_model=chat, capture_store=store)
+
+    first = live.on_user_message("看下我屏幕这里")
+    second = live.on_user_message("继续讲刚才的背景")
+
+    assert first == "收到"
+    assert second == "收到"
+    assert chat.calls[0][0][-1].content == "看下我屏幕这里"
+    assert chat.calls[0][0][-1].image_bytes == image_bytes
+    assert chat.calls[1][0][-1].content == "继续讲刚才的背景"
+    assert chat.calls[1][0][-1].image_bytes is None
+    assert all(message.image_bytes is None for message in live.history)

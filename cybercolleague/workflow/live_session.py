@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from cybercolleague.agent import ChatMessage, ChatModel, default_chat_model
-from cybercolleague.context import ContextImportance, ContextRole
+from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 
 from .digestion import ClarificationStyle
 from .observation_scheduler import ObservationScheduler
@@ -20,6 +21,9 @@ class LiveSession:
     scheduler: ObservationScheduler | None = None
     chat_model: ChatModel = field(default_factory=default_chat_model)
     history: list[ChatMessage] = field(default_factory=list)
+    capture_store: CaptureStore | None = None
+    attach_screen: bool = True
+    _last_attached_capture_id: str | None = field(default=None, init=False)
 
     def start(self) -> None:
         """Start background screen observation when configured."""
@@ -48,8 +52,20 @@ class LiveSession:
                 pinned=True,
             )
 
-        self.history.append(ChatMessage(role="user", content=normalized))
-        reply = self.chat_model.reply(self.history, system=self._system_prompt()).strip()
+        user_message = ChatMessage(role="user", content=normalized)
+        self.history.append(user_message)
+        messages = list(self.history)
+        if self._should_attach_screen(normalized):
+            image_bytes = self._latest_screen_image()
+            capture_id = self._latest_screen_capture_id()
+            if image_bytes is not None and capture_id:
+                messages[-1] = ChatMessage(
+                    role=user_message.role,
+                    content=user_message.content,
+                    image_bytes=image_bytes,
+                )
+                self._last_attached_capture_id = capture_id
+        reply = self.chat_model.reply(messages, system=self._system_prompt()).strip()
         if not reply:
             reply = "我在听，你继续。"
         self.history.append(ChatMessage(role="assistant", content=reply))
@@ -69,3 +85,60 @@ class LiveSession:
             "简洁回应，先复述你理解的任务推进点；只有不确定或会影响行动时才提问。"
         )
         return f"{role}\n\n{self.session.build_agent_context()}"
+
+    def _latest_screen_image(self) -> bytes | None:
+        """Return PNG bytes for the latest stored screen frame, if available."""
+        record = self._latest_screen_record()
+        if record is None or not record.image_path:
+            return None
+        try:
+            return (self.capture_store.root / record.image_path).read_bytes()
+        except OSError:
+            return None
+
+    def _should_attach_screen(self, text: str) -> bool:
+        """Return whether the next chat request should include the latest frame."""
+        if not self.attach_screen or self._latest_screen_image() is None:
+            return False
+        capture_id = self._latest_screen_capture_id()
+        if capture_id and capture_id != self._last_attached_capture_id:
+            return True
+        normalized = text.strip().lower()
+        return any(keyword in normalized for keyword in _SCREEN_HINT_KEYWORDS)
+
+    def _latest_screen_capture_id(self) -> str | None:
+        if self.session.context is None:
+            return None
+        for item in reversed(self.session.context.items):
+            if item.source == ContextSource.SCREEN:
+                capture_id = item.metadata.get("capture_id")
+                return str(capture_id) if capture_id else None
+        return None
+
+    def _latest_screen_record(self) -> CaptureRecord | None:
+        if self.capture_store is None:
+            return None
+        capture_id = self._latest_screen_capture_id()
+        if not capture_id:
+            return None
+        for record in reversed(self.capture_store.all()):
+            if record.id == capture_id:
+                return record
+        return None
+
+
+_SCREEN_HINT_KEYWORDS = (
+    "屏幕",
+    "这里",
+    "看",
+    "界面",
+    "这个",
+    "图",
+    "报错",
+    "画面",
+    "页面",
+    "窗口",
+    "截图",
+    "error",
+    "screen",
+)
