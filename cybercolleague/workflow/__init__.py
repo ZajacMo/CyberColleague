@@ -24,6 +24,7 @@ from .execution_boundary import (
     requires_confirmation,
 )
 from .observation import ObservationIngestor
+from .observation_scheduler import ObservationScheduler
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
 from .session import WorkflowSession
 from .service import WorkflowService, WorkflowServiceResult
@@ -40,6 +41,7 @@ __all__ = [
     "DEFAULT_DIMENSION",
     "DigestionQueue",
     "ObservationIngestor",
+    "ObservationScheduler",
     "PlanStep",
     "StepKind",
     "TaskStatus",

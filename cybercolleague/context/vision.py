@@ -32,7 +32,10 @@ class VisionModel(ABC):
 
 
 class AnthropicVisionModel(VisionModel):
-    """Describe images through an Anthropic Messages-compatible endpoint."""
+    """Describe images through an Anthropic Messages-compatible endpoint.
+
+    Compatible with Kimi Coding API's Anthropic Messages-format vision input.
+    """
 
     _warned = False
 
@@ -44,9 +47,14 @@ class AnthropicVisionModel(VisionModel):
         model: str | None = None,
         timeout: float = 20.0,
     ) -> None:
-        self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY", "")
-        self.base_url = (base_url or os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com")).rstrip("/")
-        self.model = model or os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-latest")
+        self.api_key = api_key or os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY", "")
+        self.base_url = (
+            base_url
+            or os.getenv("LLM_BASE_URL")
+            or os.getenv("ANTHROPIC_BASE_URL")
+            or "https://api.kimi.com/coding/v1"
+        ).rstrip("/")
+        self.model = model or os.getenv("LLM_MODEL") or os.getenv("ANTHROPIC_MODEL", "kimi-for-coding")
         self.timeout = timeout
 
     def describe(self, image_bytes: bytes, *, prompt: str = "") -> VisionSummary:
@@ -84,6 +92,7 @@ class AnthropicVisionModel(VisionModel):
         return {
             "model": self.model,
             "max_tokens": 256,
+            "modalities": {"input": ["text", "image"], "output": ["text"]},
             "messages": [
                 {
                     "role": "user",
@@ -119,8 +128,8 @@ class NullVisionModel(VisionModel):
 
 
 def default_vision_model() -> VisionModel:
-    """Return an Anthropic vision model when configured, otherwise a null model."""
-    if os.getenv("ANTHROPIC_API_KEY"):
+    """Return a Messages-compatible vision model when configured, otherwise null."""
+    if os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY"):
         return AnthropicVisionModel()
     return NullVisionModel()
 

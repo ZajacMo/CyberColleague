@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 from PIL import Image
 
 from cybercolleague.context import (
+    AnthropicVisionModel,
     CaptureRecord,
     CaptureStore,
     ContextSource,
@@ -61,6 +63,7 @@ class TestNullExtractors:
 
     def test_default_extractors_do_not_raise(self, monkeypatch):
         """Test default factories safely handle missing optional runtime capability."""
+        monkeypatch.delenv("KIMI_API_KEY", raising=False)
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
         text_extractor = default_text_extractor()
@@ -68,6 +71,51 @@ class TestNullExtractors:
 
         assert hasattr(text_extractor, "extract")
         assert isinstance(vision_model, NullVisionModel)
+
+    def test_default_vision_model_uses_kimi_key(self, monkeypatch):
+        """Test Kimi configuration enables the Messages-compatible vision model."""
+        monkeypatch.setenv("KIMI_API_KEY", "kimi-test-key")
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+        vision_model = default_vision_model()
+
+        assert isinstance(vision_model, AnthropicVisionModel)
+        assert vision_model.api_key == "kimi-test-key"
+        assert vision_model.base_url == "https://api.kimi.com/coding/v1"
+        assert vision_model.model == "kimi-for-coding"
+
+    def test_vision_payload_includes_kimi_modalities_and_image(self, monkeypatch):
+        """Test vision requests include Kimi modalities and image content."""
+        captured: dict[str, object] = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+            def read(self) -> bytes:
+                return b'{"content":[{"type":"text","text":"screen summary"}]}'
+
+        def fake_urlopen(request, timeout):
+            captured["payload"] = json.loads(request.data.decode("utf-8"))
+            captured["timeout"] = timeout
+            return FakeResponse()
+
+        monkeypatch.setattr("cybercolleague.context.vision.urlopen", fake_urlopen)
+        model = AnthropicVisionModel(api_key="test-key", timeout=1.5)
+
+        summary = model.describe(b"png-bytes", prompt="Describe this.")
+        payload = captured["payload"]
+        content = payload["messages"][0]["content"]
+
+        assert summary.text == "screen summary"
+        assert captured["timeout"] == 1.5
+        assert payload["modalities"] == {"input": ["text", "image"], "output": ["text"]}
+        assert content[0]["type"] == "image"
+        assert content[0]["source"]["media_type"] == "image/png"
+        assert content[0]["source"]["data"]
 
 
 class TestCaptureStore:
