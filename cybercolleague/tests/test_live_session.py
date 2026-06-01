@@ -5,8 +5,10 @@ from __future__ import annotations
 from cybercolleague.agent import ChatMessage, ChatModel
 from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 from cybercolleague.context import ContextSource, FakeObserver, ObservedSignal
+from cybercolleague.workflow.clarification import AnswerType, InterruptCost
 from cybercolleague.workflow import (
     ClarificationStyle,
+    ClarificationQuestion,
     LiveSession,
     ObservationIngestor,
     ObservationScheduler,
@@ -83,6 +85,42 @@ def test_enter_reading_flushes_deferred_screen_questions():
 
     assert len(items) == 1
     assert questions == ["我刚才看到的屏幕内容里，哪些部分是这个任务最关键的线索？"]
+
+
+def test_enter_reading_dedupes_overlapping_questions_by_id():
+    """Test begin and finish overlap is printed once while preserving order."""
+    duplicate = ClarificationQuestion(
+        id="same_question",
+        question="这个问题只应该出现一次？",
+        reason="test",
+        required=False,
+        answer_type=AnswerType.FREE_TEXT,
+        interrupt_cost=InterruptCost.MEDIUM,
+    )
+    later = ClarificationQuestion(
+        id="later_question",
+        question="后续问题仍然保留？",
+        reason="test",
+        required=False,
+        answer_type=AnswerType.FREE_TEXT,
+        interrupt_cost=InterruptCost.MEDIUM,
+    )
+
+    class FakeSession:
+        def set_clarification_style(self, style):
+            self.style = style
+
+        def begin_digestion(self):
+            return [duplicate]
+
+        def finish_digestion(self):
+            return [duplicate, later]
+
+    live = LiveSession(session=FakeSession(), chat_model=FixedChat("收到"))
+
+    questions = live.enter_reading(style=ClarificationStyle.DEFER)
+
+    assert questions == ["这个问题只应该出现一次？", "后续问题仍然保留？"]
 
 
 def test_live_session_runs_without_scheduler():

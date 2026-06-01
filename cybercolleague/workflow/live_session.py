@@ -77,7 +77,14 @@ class LiveSession:
             self.session.set_clarification_style(style)
         surfaced = self.session.begin_digestion()
         flushed = self.session.finish_digestion()
-        return [question.question for question in [*surfaced, *flushed]]
+        questions = []
+        seen_ids: set[str] = set()
+        for question in [*surfaced, *flushed]:
+            if question.id in seen_ids:
+                continue
+            seen_ids.add(question.id)
+            questions.append(question.question)
+        return questions
 
     def _system_prompt(self) -> str:
         role = (

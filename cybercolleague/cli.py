@@ -60,6 +60,20 @@ def main():
         choices=["defer", "balanced", "interrupt"],
         help="Clarification style for stage-2 reading",
     )
+    voice_reply_group = live_parser.add_mutually_exclusive_group()
+    voice_reply_group.add_argument(
+        "--voice-reply",
+        dest="voice_reply",
+        action="store_true",
+        default=True,
+        help="Read assistant replies aloud",
+    )
+    voice_reply_group.add_argument(
+        "--no-voice-reply",
+        dest="voice_reply",
+        action="store_false",
+        help="Keep assistant replies text-only",
+    )
 
     args = parser.parse_args()
 
@@ -121,17 +135,22 @@ async def handle_meeting_command(args):
 
 def handle_live_command(args: argparse.Namespace) -> None:
     """Run the stage-1 live watch-and-chat REPL."""
-    from cybercolleague.voice import VoiceInput
+    from cybercolleague.voice import VoiceInput, default_tts
     from cybercolleague.workflow import ClarificationStyle, LiveSession
 
     style = ClarificationStyle(args.style)
+    voice_reply = bool(getattr(args, "voice_reply", True))
     session = _build_live_workflow_session()
     live = LiveSession(
         session=session,
         scheduler=None if args.no_screen else _build_live_scheduler(session),
     )
     voice_input = VoiceInput()
-    print("Live session started. Type /say to talk, /read to enter stage-2 reading, /quit to exit.")
+    tts = default_tts() if voice_reply else None
+    print(
+        "Live session started. Commands: /say, /voice on|off, /read, /quit. "
+        f"Voice reply: {'on' if voice_reply else 'off'}."
+    )
     live.start()
     try:
         for line in sys.stdin:
@@ -148,6 +167,16 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 else:
                     print("助手: 我暂时没有要追问的问题。")
                 continue
+            if text.startswith("/voice"):
+                parts = text.split()
+                if len(parts) == 2 and parts[1] in {"on", "off"}:
+                    voice_reply = parts[1] == "on"
+                    if voice_reply and tts is None:
+                        tts = default_tts()
+                    print(f"助手朗读已{'开启' if voice_reply else '关闭'}。")
+                else:
+                    print("用法: /voice on 或 /voice off")
+                continue
             if text == "/say":
                 if not voice_input.start():
                     print("麦克风不可用，请直接打字")
@@ -160,13 +189,22 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 speech_text = voice_input.stop_and_transcribe()
                 if speech_text:
                     print(f"你（语音）: {speech_text}")
-                    print(f"助手: {live.on_user_message(speech_text)}")
+                    _respond(live, speech_text, tts, voice_reply)
                 else:
                     print("没听清，再说一次")
                 continue
-            print(f"助手: {live.on_user_message(text)}")
+            _respond(live, text, tts, voice_reply)
     finally:
         live.stop()
+
+
+def _respond(live, text: str, tts, voice_reply: bool) -> str:
+    """Print one assistant reply and optionally read it aloud."""
+    reply = live.on_user_message(text)
+    print(f"助手: {reply}")
+    if voice_reply and reply and tts is not None:
+        tts.speak(reply)
+    return reply
 
 
 def _build_live_workflow_session():

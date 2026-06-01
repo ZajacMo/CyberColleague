@@ -33,7 +33,7 @@ class FasterWhisperSTT(SpeechToText):
         """Return transcript text, or an empty string on optional dependency failure."""
         try:
             model = self._load_model()
-            segments, _info = model.transcribe(audio_path)
+            segments, _info = model.transcribe(audio_path, language="zh")
             return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
         except Exception as exc:  # noqa: BLE001 - STT is optional runtime capability.
             self._warn_once(f"faster-whisper transcription failed: {exc}")
