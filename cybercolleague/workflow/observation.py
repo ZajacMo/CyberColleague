@@ -32,6 +32,7 @@ class ObservationIngestor:
                     uri_or_path=signal.uri_or_path,
                     description=signal.snippet,
                     mime_type=signal.mime_type,
+                    metadata=signal.metadata,
                 )
             )
         return items

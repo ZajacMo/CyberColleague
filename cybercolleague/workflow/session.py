@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from cybercolleague.context import (
     ContextEventActor,
@@ -163,6 +164,7 @@ class WorkflowSession:
         importance: ContextImportance = ContextImportance.MEDIUM,
         pinned: bool = False,
         mime_type: str = "",
+        metadata: dict[str, Any] | None = None,
     ) -> ContextItem:
         """Record a resource the user opened or showed during work."""
         resolved_source = source
@@ -173,6 +175,9 @@ class WorkflowSession:
                 mime_type=mime_type,
             )
         content = description or "User opened or showed this resource."
+        item_metadata = dict(metadata or {})
+        if mime_type:
+            item_metadata["mime_type"] = mime_type
         item = ContextItem(
             source=resolved_source,
             role=role,
@@ -182,7 +187,7 @@ class WorkflowSession:
             importance=importance,
             pinned=pinned,
             depth=IntakeDepth.GLANCED,
-            metadata={"mime_type": mime_type} if mime_type else {},
+            metadata=item_metadata,
         )
         self.context.add_item(item)
         event = self.events.record_resource_opened(
@@ -190,6 +195,11 @@ class WorkflowSession:
             source=resolved_source,
             resource_uri=uri_or_path,
             importance=importance,
+            payload={
+                "description": description,
+                "mime_type": mime_type,
+                "metadata": item_metadata,
+            },
         )
         event.link_context_item(item.id)
         return item

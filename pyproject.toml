@@ -49,6 +49,10 @@ dev = [
     "pytest-asyncio>=0.23.0",
     "pytest-cov>=4.1.0",
 ]
+screen = [
+    "mss>=9.0.1",
+    "pytesseract>=0.3.10",
+]
 
 [project.scripts]
 cybercolleague = "cybercolleague.cli:main"

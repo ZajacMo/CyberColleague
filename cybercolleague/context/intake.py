@@ -68,6 +68,7 @@ WORK_MATERIAL_SOURCES = {
     ContextSource.OBSIDIAN,
     ContextSource.PDF,
     ContextSource.PRESENTATION,
+    ContextSource.SCREEN,
     ContextSource.SPREADSHEET,
 }
 

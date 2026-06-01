@@ -193,9 +193,13 @@ class ContextEventLog:
         source: ContextSource,
         resource_uri: str = "",
         importance: ContextImportance = ContextImportance.MEDIUM,
+        payload: dict[str, Any] | None = None,
     ) -> ContextEvent:
         """Record that the user opened or showed a resource."""
         summary = f"Opened resource: {title}" if title else "Opened resource"
+        event_payload = {"title": title}
+        if payload:
+            event_payload.update(payload)
         return self.record(
             ContextEventType.USER_OPENED_RESOURCE,
             summary,
@@ -203,7 +207,7 @@ class ContextEventLog:
             source=source,
             importance=importance,
             resource_uri=resource_uri,
-            payload={"title": title},
+            payload=event_payload,
         )
 
     def record_assistant_asked(
