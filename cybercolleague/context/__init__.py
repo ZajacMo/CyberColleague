@@ -18,6 +18,7 @@ from .intake import (
     infer_context_source,
     infer_context_role,
 )
+from .observer import FakeObserver, ObservedSignal, Observer
 
 __all__ = [
     "ContextEvent",
@@ -29,7 +30,10 @@ __all__ = [
     "ContextItem",
     "ContextRole",
     "ContextSource",
+    "FakeObserver",
     "IntakeDepth",
+    "ObservedSignal",
+    "Observer",
     "WORK_MATERIAL_SOURCES",
     "WorkspaceContext",
     "infer_context_source",
