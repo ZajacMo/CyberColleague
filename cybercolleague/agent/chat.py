@@ -115,10 +115,31 @@ class NullChatModel(ChatModel):
         return ""
 
 
+def _settings_llm_config() -> tuple[str, str, str]:
+    """Read (api_key, base_url, model) from project settings (.env), if available."""
+    try:
+        from cybercolleague.config import get_settings
+
+        settings = get_settings()
+    except Exception:  # noqa: BLE001 - settings are optional; degrade to env only.
+        return "", "", ""
+    return (
+        getattr(settings, "llm_api_key", "") or "",
+        getattr(settings, "llm_base_url", "") or "",
+        getattr(settings, "llm_model", "") or "",
+    )
+
+
 def default_chat_model() -> ChatModel:
     """Return Kimi chat when configured, otherwise a null chat model."""
-    if os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY"):
-        return KimiChatModel()
+    api_key, base_url, model = _settings_llm_config()
+    api_key = api_key or os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY", "")
+    if api_key:
+        return KimiChatModel(
+            api_key=api_key,
+            base_url=base_url or None,
+            model=model or None,
+        )
     return NullChatModel()
 
 

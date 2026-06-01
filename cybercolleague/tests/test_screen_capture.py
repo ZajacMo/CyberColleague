@@ -63,6 +63,9 @@ class TestNullExtractors:
 
     def test_default_extractors_do_not_raise(self, monkeypatch):
         """Test default factories safely handle missing optional runtime capability."""
+        monkeypatch.setattr(
+            "cybercolleague.context.vision._settings_llm_config", lambda: ("", "", "")
+        )
         monkeypatch.delenv("KIMI_API_KEY", raising=False)
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
@@ -74,6 +77,9 @@ class TestNullExtractors:
 
     def test_default_vision_model_uses_kimi_key(self, monkeypatch):
         """Test Kimi configuration enables the Messages-compatible vision model."""
+        monkeypatch.setattr(
+            "cybercolleague.context.vision._settings_llm_config", lambda: ("", "", "")
+        )
         monkeypatch.setenv("KIMI_API_KEY", "kimi-test-key")
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 

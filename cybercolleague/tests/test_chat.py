@@ -19,6 +19,9 @@ def test_null_chat_model_returns_empty():
 
 def test_default_chat_model_uses_null_without_key(monkeypatch):
     """Test default chat gracefully disables network chat without credentials."""
+    monkeypatch.setattr(
+        "cybercolleague.agent.chat._settings_llm_config", lambda: ("", "", "")
+    )
     monkeypatch.delenv("KIMI_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
@@ -27,6 +30,9 @@ def test_default_chat_model_uses_null_without_key(monkeypatch):
 
 def test_default_chat_model_uses_kimi_with_key(monkeypatch):
     """Test Kimi credentials enable the Messages-compatible chat model."""
+    monkeypatch.setattr(
+        "cybercolleague.agent.chat._settings_llm_config", lambda: ("", "", "")
+    )
     monkeypatch.setenv("KIMI_API_KEY", "test-key")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
