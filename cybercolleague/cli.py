@@ -257,6 +257,21 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 else:
                     print("助手: 我暂时没有要追问的问题。")
                 continue
+            if text == "/study":
+                results = live.study_materials()
+                if not results:
+                    print("没有需要精读的材料")
+                    continue
+                for result in results:
+                    print(f"📖 已精读 {result.title}")
+                    summary = result.summary.replace("\n", " ").strip()
+                    if summary:
+                        print(f"总结: {summary[:80]}")
+                    for question in result.questions:
+                        print(f"助手: {question}")
+                        if voice_reply and tts is not None:
+                            tts.speak(question)
+                continue
             if text.startswith("/voice"):
                 if not caps.can_voice_reply:
                     print("TTS 未启用：请安装 edge-tts 后再使用语音朗读。")
@@ -312,7 +327,7 @@ def _live_start_message(caps, *, voice_reply: bool, screen_enabled: bool) -> str
     hint_text = f"（{'; '.join(hints)}）" if hints else ""
     task_help = (
         "\n任务模式: /task <目标> 开始，边讲我边整理你还缺哪些信息，"
-        "/checklist 看进度，/done 让我一次性问你。"
+        "/checklist 看进度，/done 让我一次性问你，/study 精读已看过的材料。"
     )
     return f"Live session. 可用: {' '.join(abilities)}。{hint_text}{task_help}"
 

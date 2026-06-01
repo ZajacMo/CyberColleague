@@ -53,6 +53,9 @@ screen = [
     "mss>=9.0.1",
     "pytesseract>=0.3.10",
 ]
+reader = [
+    "pypdf>=4.0",
+]
 voice = [
     "sounddevice>=0.4",
 ]

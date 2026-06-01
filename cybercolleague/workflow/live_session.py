@@ -9,6 +9,7 @@ from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 
 from .digestion import ClarificationStyle
+from .deep_reading import DeepReader, DeepReadResult
 from .information_checklist import ChecklistEngine, InformationChecklist
 from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
@@ -26,6 +27,7 @@ class LiveSession:
     attach_screen: bool = True
     checklist: InformationChecklist | None = None
     checklist_engine: ChecklistEngine | None = None
+    deep_reader: DeepReader | None = None
     _last_attached_capture_id: str | None = field(default=None, init=False)
 
     def start(self) -> None:
@@ -116,6 +118,12 @@ class LiveSession:
             seen_ids.add(question.id)
             questions.append(question.question)
         return questions
+
+    def study_materials(self) -> list[DeepReadResult]:
+        """Deep-read all unstudied material currently known to the session."""
+        if self.deep_reader is None:
+            self.deep_reader = DeepReader(chat_model=self.chat_model)
+        return self.deep_reader.study_session(self.session)
 
     def _system_prompt(self) -> str:
         role = (

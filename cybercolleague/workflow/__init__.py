@@ -8,6 +8,7 @@ from .digestion import (
     should_flush_queue,
     should_surface_now,
 )
+from .deep_reading import DeepReader, DeepReadResult
 from .clarification_policy import (
     generate_session_questions,
     get_active_session_questions,
@@ -42,20 +43,22 @@ from .status import build_workflow_status
 
 __all__ = [
     "ALLOWED_DIMENSIONS",
+    "ChecklistEngine",
     "ClarificationQuestion",
     "ClarificationStyle",
-    "ChecklistEngine",
     "DEFAULT_BOUNDARY",
     "DEFAULT_DIMENSION",
+    "DeepReadResult",
+    "DeepReader",
     "DigestionQueue",
-    "InformationChecklist",
     "InfoSlot",
+    "InformationChecklist",
     "LiveSession",
     "ObservationIngestor",
     "ObservationScheduler",
     "PlanStep",
-    "StepKind",
     "SlotStatus",
+    "StepKind",
     "TaskPlan",
     "TaskStatus",
     "WorkSession",

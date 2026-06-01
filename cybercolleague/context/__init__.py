@@ -19,6 +19,16 @@ from .intake import (
     infer_context_role,
     infer_context_source,
 )
+from .material_reader import (
+    ImageReader,
+    MaterialReader,
+    PdfReader,
+    ReadResult,
+    TextFileReader,
+    WebpageReader,
+    default_readers,
+    read_material,
+)
 from .observer import FakeObserver, ObservedSignal, Observer
 from .ocr import NullExtractor, TesseractExtractor, TextExtractor, default_text_extractor
 from .screen_observer import ScreenObserver
@@ -44,20 +54,28 @@ __all__ = [
     "ContextRole",
     "ContextSource",
     "FakeObserver",
+    "ImageReader",
     "IntakeDepth",
+    "MaterialReader",
     "NullExtractor",
     "NullVisionModel",
     "ObservedSignal",
     "Observer",
+    "PdfReader",
+    "ReadResult",
     "ScreenObserver",
     "TesseractExtractor",
     "TextExtractor",
+    "TextFileReader",
     "VisionModel",
     "VisionSummary",
     "WORK_MATERIAL_SOURCES",
+    "WebpageReader",
     "WorkspaceContext",
+    "default_readers",
     "default_text_extractor",
     "default_vision_model",
-    "infer_context_source",
     "infer_context_role",
+    "infer_context_source",
+    "read_material",
 ]
