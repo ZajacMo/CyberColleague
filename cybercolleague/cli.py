@@ -194,10 +194,10 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 live.start()
                 if speech_text:
                     if task_state[0]:
-                        live.ingest(text=speech_text)
+                        live.ingest_async(text=speech_text)
                         print(
-                            f"📝 已记录你说的：{speech_text[:30]}…"
-                            f"（{_checklist_progress(live)}）"
+                            f"📝 已收到你说的：{speech_text[:30]}…"
+                            f"（后台整理中，待处理 {live.pending_intake()} 段）"
                         )
                     else:
                         print(f"你（语音）: {speech_text}")
@@ -227,6 +227,10 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 if not task_state[0] and live.checklist is None:
                     print("还没有任务，用 /task <目标> 开始。")
                     continue
+                pending = live.pending_intake()
+                if pending > 0:
+                    print(f"⏳ 还在消化 {pending} 段，请稍候…")
+                    live.drain_intake(on_progress=lambda d, t: print(f"  已消化 {d}/{t}"))
                 questions = live.ask_missing()
                 if questions:
                     print("我已经听完，还需要你补充：")
@@ -294,13 +298,14 @@ def handle_live_command(args: argparse.Namespace) -> None:
                     continue
                 # Pause background screen observation while recording so its
                 # output does not interleave with the prompt.
-                live.stop()
+                if live.scheduler is not None:
+                    live.scheduler.stop()
                 recording = True
                 print("🎤 录音中… 再按一次回车停止")
                 continue
             if task_state[0]:
-                live.ingest(text=text)
-                print(f"📝 已记录（{_checklist_progress(live)}）")
+                live.ingest_async(text=text)
+                print(f"📝 已收到（后台整理中，待处理 {live.pending_intake()} 段）")
                 continue
             _respond(live, text, tts, voice_reply)
     finally:
@@ -401,8 +406,8 @@ def _make_screen_ingest_callback(live, task_state):
             capture_id = item.metadata.get("capture_id") if item.metadata else None
             image_bytes = live.screen_image_for(capture_id) if capture_id else None
             if image_bytes is not None:
-                live.ingest(text="（屏幕画面）", image_bytes_list=[image_bytes])
-                print(f"👁 已把屏幕画面纳入任务信息（{_checklist_progress(live)}）")
+                live.ingest_async(text="（屏幕画面）", image_bytes_list=[image_bytes])
+                print(f"👁 已收到屏幕画面（后台整理中，待处理 {live.pending_intake()} 段）")
             else:
                 print("[观察到屏幕变化]")
 

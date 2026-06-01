@@ -28,8 +28,10 @@ from .information_checklist import (
     ChecklistEngine,
     InformationChecklist,
     InfoSlot,
+    IntakeDelta,
     SlotStatus,
 )
+from .intake_queue import IntakeQueue
 from .live_session import LiveSession
 from .observation import ObservationIngestor
 from .observation_scheduler import ObservationScheduler
@@ -53,6 +55,8 @@ __all__ = [
     "DigestionQueue",
     "InfoSlot",
     "InformationChecklist",
+    "IntakeDelta",
+    "IntakeQueue",
     "LiveSession",
     "ObservationIngestor",
     "ObservationScheduler",

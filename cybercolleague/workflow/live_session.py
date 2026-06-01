@@ -11,6 +11,7 @@ from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 from .digestion import ClarificationStyle
 from .deep_reading import DeepReader, DeepReadResult
 from .information_checklist import ChecklistEngine, InformationChecklist
+from .intake_queue import IntakeQueue
 from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
 
@@ -27,6 +28,7 @@ class LiveSession:
     attach_screen: bool = True
     checklist: InformationChecklist | None = None
     checklist_engine: ChecklistEngine | None = None
+    intake_queue: IntakeQueue | None = None
     deep_reader: DeepReader | None = None
     _last_attached_capture_id: str | None = field(default=None, init=False)
 
@@ -39,6 +41,9 @@ class LiveSession:
         """Stop background screen observation when configured."""
         if self.scheduler is not None:
             self.scheduler.stop()
+        if self.intake_queue is not None:
+            self.intake_queue.shutdown()
+            self.intake_queue = None
 
     def on_user_message(self, text: str) -> str:
         """Process one typed or transcribed user message."""
@@ -79,7 +84,10 @@ class LiveSession:
     def start_task(self, goal: str) -> InformationChecklist:
         """Start optional rolling checklist intake for a task goal."""
         engine = self._checklist_engine()
+        if self.intake_queue is not None:
+            self.intake_queue.shutdown()
         self.checklist = engine.build_checklist(goal)
+        self.intake_queue = IntakeQueue(engine=engine, checklist=self.checklist)
         return self.checklist
 
     def ingest(
@@ -97,6 +105,33 @@ class LiveSession:
             image_bytes_list=image_bytes_list,
         )
         return self.checklist
+
+    def ingest_async(
+        self,
+        text: str = "",
+        image_bytes_list: list[bytes] | None = None,
+    ) -> None:
+        """Queue one text/image segment for asynchronous checklist intake."""
+        if self.checklist is None:
+            self.start_task(self.session.work.goal)
+        if self.intake_queue is None:
+            self.intake_queue = IntakeQueue(
+                engine=self._checklist_engine(),
+                checklist=self.checklist or InformationChecklist(goal=self.session.work.goal),
+            )
+        self.intake_queue.submit(text=text, image_bytes_list=image_bytes_list)
+
+    def pending_intake(self) -> int:
+        """Return queued or currently processing intake segment count."""
+        if self.intake_queue is None:
+            return 0
+        return self.intake_queue.pending()
+
+    def drain_intake(self, on_progress=None, timeout: float | None = None) -> bool:
+        """Wait until queued intake segments have been applied."""
+        if self.intake_queue is None:
+            return True
+        return self.intake_queue.drain(timeout=timeout, on_progress=on_progress)
 
     def ask_missing(self) -> list[str]:
         """Return questions for checklist slots that remain empty."""

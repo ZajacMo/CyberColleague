@@ -90,6 +90,14 @@ class InformationChecklist:
 
 
 @dataclass
+class IntakeDelta:
+    """One intake segment's proposed checklist updates and summary."""
+
+    filled: list[dict[str, Any]]
+    summary: str
+
+
+@dataclass
 class ChecklistEngine:
     """LLM-backed checklist builder and rolling intake updater."""
 
@@ -131,13 +139,29 @@ class ChecklistEngine:
         image_bytes_list: list[bytes] | None = None,
     ) -> InformationChecklist:
         """Fill empty checklist slots from one input segment and append its summary."""
+        delta = self.compute_delta(
+            checklist.to_dict(),
+            text=text,
+            image_bytes_list=image_bytes_list,
+        )
+        self.apply_delta(checklist, delta)
+        return checklist
+
+    def compute_delta(
+        self,
+        checklist_snapshot: dict[str, Any],
+        *,
+        text: str = "",
+        image_bytes_list: list[bytes] | None = None,
+    ) -> IntakeDelta:
+        """Compute checklist changes for one segment without mutating shared state."""
         segment = text.strip()
         messages = [
             ChatMessage(
                 role="user",
                 content=(
                     "Current checklist:\n"
-                    f"{json.dumps(checklist.to_dict(), ensure_ascii=False)}\n\n"
+                    f"{json.dumps(checklist_snapshot, ensure_ascii=False)}\n\n"
                     "Fill an empty slot ONLY when this segment gives a definite, specific,"
                     " unambiguous answer for it.\n"
                     "Do NOT fill a slot when the user is uncertain, undecided, or vague"
@@ -171,16 +195,20 @@ class ChecklistEngine:
         )
         data = _parse_json_block(reply)
         if data:
-            _apply_filled(checklist, data.get("filled", []))
+            raw_filled = data.get("filled", [])
+            filled = raw_filled if isinstance(raw_filled, list) else []
             summary = str(data.get("summary", "")).strip()
-            if summary:
-                checklist.summaries.append(summary)
-                return checklist
+            return IntakeDelta(filled=filled, summary=summary)
 
         fallback = _fallback_summary(segment, image_count=len(image_bytes_list or []))
-        if fallback:
-            checklist.summaries.append(fallback)
-        return checklist
+        return IntakeDelta(filled=[], summary=fallback)
+
+    def apply_delta(self, checklist: InformationChecklist, delta: IntakeDelta) -> None:
+        """Apply a computed intake delta into the checklist."""
+        _apply_filled(checklist, delta.filled)
+        summary = str(delta.summary).strip()
+        if summary:
+            checklist.summaries.append(summary)
 
     def missing_questions(self, checklist: InformationChecklist) -> list[str]:
         """Ask one concise question for each still-empty slot, using only the checklist."""
