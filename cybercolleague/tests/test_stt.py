@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import importlib
+from types import SimpleNamespace
 
-from cybercolleague.voice.stt import FasterWhisperSTT, NullSTT, default_stt
+from cybercolleague.voice.stt import FasterWhisperSTT, NullSTT, OpenAIWhisperSTT, default_stt
 
 
 def test_null_stt_returns_empty():
@@ -14,6 +15,10 @@ def test_null_stt_returns_empty():
 
 def test_default_stt_returns_null_when_faster_whisper_missing(monkeypatch):
     """Test missing faster-whisper does not break imports or factory calls."""
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.get_settings",
+        lambda: SimpleNamespace(asr_provider="local", whisper_model="base"),
+    )
     real_import_module = importlib.import_module
 
     def fake_import_module(name: str, package: str | None = None):
@@ -24,6 +29,89 @@ def test_default_stt_returns_null_when_faster_whisper_missing(monkeypatch):
     monkeypatch.setattr("cybercolleague.voice.stt.importlib.import_module", fake_import_module)
 
     assert isinstance(default_stt(), NullSTT)
+
+
+def test_default_stt_returns_openai_provider(monkeypatch):
+    """Test the factory selects OpenAI-compatible cloud ASR."""
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.get_settings",
+        lambda: SimpleNamespace(
+            asr_provider="openai",
+            asr_api_key="test-key",
+            asr_base_url="https://example.test/v1",
+            asr_model="whisper-1",
+        ),
+    )
+
+    assert isinstance(default_stt(), OpenAIWhisperSTT)
+
+
+def test_default_stt_returns_null_for_none_provider(monkeypatch):
+    """Test ASR can be disabled explicitly."""
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.get_settings",
+        lambda: SimpleNamespace(asr_provider="none"),
+    )
+
+    assert isinstance(default_stt(), NullSTT)
+
+
+def test_default_stt_returns_local_provider_when_available(monkeypatch):
+    """Test the factory selects faster-whisper for local ASR when importable."""
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.get_settings",
+        lambda: SimpleNamespace(asr_provider="local", whisper_model="tiny"),
+    )
+    real_import_module = importlib.import_module
+
+    class FakeFasterWhisper:
+        class WhisperModel:
+            pass
+
+    def fake_import_module(name: str, package: str | None = None):
+        if name == "faster_whisper":
+            return FakeFasterWhisper
+        return real_import_module(name, package)
+
+    monkeypatch.setattr("cybercolleague.voice.stt.importlib.import_module", fake_import_module)
+
+    assert isinstance(default_stt(), FasterWhisperSTT)
+
+
+def test_openai_whisper_returns_empty_without_key(monkeypatch):
+    """Test missing cloud ASR key returns an empty transcript without raising."""
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.get_settings",
+        lambda: SimpleNamespace(asr_api_key="", asr_base_url="", asr_model=""),
+    )
+
+    def fail_urlopen(*args, **kwargs):
+        raise AssertionError("urlopen should not be called without a key")
+
+    monkeypatch.setattr("cybercolleague.voice.stt.request.urlopen", fail_urlopen)
+
+    assert OpenAIWhisperSTT().transcribe("audio.wav") == ""
+
+
+def test_openai_whisper_returns_empty_on_request_failure(monkeypatch, tmp_path):
+    """Test cloud ASR request failures return an empty transcript."""
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"fake wav")
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.get_settings",
+        lambda: SimpleNamespace(
+            asr_api_key="test-key",
+            asr_base_url="https://example.test/v1",
+            asr_model="whisper-1",
+        ),
+    )
+
+    def fail_urlopen(*args, **kwargs):
+        raise OSError("network unavailable")
+
+    monkeypatch.setattr("cybercolleague.voice.stt.request.urlopen", fail_urlopen)
+
+    assert OpenAIWhisperSTT().transcribe(str(audio)) == ""
 
 
 def test_faster_whisper_transcribe_uses_chinese_language(monkeypatch):

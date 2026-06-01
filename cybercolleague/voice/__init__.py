@@ -2,7 +2,7 @@
 
 from .bridge import VoiceAgentBridge
 from .recorder import AudioRecorder, NullRecorder, SoundDeviceRecorder, default_recorder
-from .stt import FasterWhisperSTT, NullSTT, SpeechToText, default_stt
+from .stt import FasterWhisperSTT, NullSTT, OpenAIWhisperSTT, SpeechToText, default_stt
 from .tts import EdgeTTS, NullTTS, TextToSpeech, default_tts
 from .voice_input import VoiceInput
 
@@ -12,6 +12,7 @@ __all__ = [
     "FasterWhisperSTT",
     "NullRecorder",
     "NullSTT",
+    "OpenAIWhisperSTT",
     "SpeechToText",
     "SoundDeviceRecorder",
     "NullTTS",

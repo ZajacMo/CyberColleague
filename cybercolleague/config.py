@@ -1,5 +1,7 @@
 """Configuration management for CyberColleague."""
 
+from __future__ import annotations
+
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -21,6 +23,13 @@ class Settings(BaseSettings):
     llm_api_key: str = Field(default="", alias="KIMI_API_KEY")
     llm_base_url: str = Field(default="https://api.kimi.com/coding")
     llm_model: str = Field(default="kimi-for-coding")
+
+    # Product tier and ASR provider
+    tier: str = Field(default="free", alias="TIER")
+    asr_provider: str = Field(default="local", alias="ASR_PROVIDER")
+    asr_api_key: str = Field(default="", alias="ASR_API_KEY")
+    asr_base_url: str = Field(default="", alias="ASR_BASE_URL")
+    asr_model: str = Field(default="", alias="ASR_MODEL")
 
     # Voice
     whisper_model: str = Field(default="base")

@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import importlib
+import json
 import logging
+import mimetypes
+import uuid
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Any
+from urllib import request
 
 from cybercolleague.config import get_settings
 
@@ -61,10 +66,108 @@ class NullSTT(SpeechToText):
         return ""
 
 
+class OpenAIWhisperSTT(SpeechToText):
+    """Cloud transcription via an OpenAI-compatible audio transcription endpoint."""
+
+    _warned = False
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        model: str | None = None,
+    ) -> None:
+        try:
+            settings = get_settings()
+        except Exception:  # noqa: BLE001 - STT must remain optional when settings fail.
+            settings = None
+        self.api_key = api_key if api_key is not None else getattr(settings, "asr_api_key", "")
+        configured_base_url = base_url if base_url is not None else getattr(settings, "asr_base_url", "")
+        configured_model = model if model is not None else getattr(settings, "asr_model", "")
+        self.base_url = configured_base_url or "https://api.openai.com/v1"
+        self.model = configured_model or "whisper-1"
+
+    def transcribe(self, audio_path: str) -> str:
+        """Return transcript text, or an empty string when cloud ASR is unavailable."""
+        if not self.api_key:
+            self._warn_once("OpenAI-compatible ASR key is not configured")
+            return ""
+
+        try:
+            payload, content_type = self._multipart_body(audio_path)
+            endpoint = f"{self.base_url.rstrip('/')}/audio/transcriptions"
+            req = request.Request(
+                endpoint,
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": content_type,
+                },
+                method="POST",
+            )
+            with request.urlopen(req, timeout=60) as response:
+                body = response.read().decode("utf-8")
+        except Exception as exc:  # noqa: BLE001 - STT is optional runtime capability.
+            self._warn_once(f"OpenAI-compatible ASR transcription failed: {exc}")
+            return ""
+
+        return _extract_transcript_text(body)
+
+    def _multipart_body(self, audio_path: str) -> tuple[bytes, str]:
+        path = Path(audio_path)
+        boundary = f"----CyberColleagueASR{uuid.uuid4().hex}"
+        mime_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        audio_bytes = path.read_bytes()
+        parts = [
+            (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="model"\r\n\r\n'
+                f"{self.model}\r\n"
+            ).encode("utf-8"),
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{path.name}"\r\n'
+                f"Content-Type: {mime_type}\r\n\r\n"
+            ).encode("utf-8"),
+            audio_bytes,
+            f"\r\n--{boundary}--\r\n".encode("utf-8"),
+        ]
+        return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+    @classmethod
+    def _warn_once(cls, message: str) -> None:
+        if cls._warned:
+            return
+        cls._warned = True
+        logger.warning("%s; falling back to empty transcript", message)
+
+
 def default_stt() -> SpeechToText:
-    """Return faster-whisper STT when importable, otherwise null STT."""
+    """Pick the speech-to-text backend from settings.asr_provider."""
     try:
-        importlib.import_module("faster_whisper")
-    except Exception:
+        settings = get_settings()
+    except Exception:  # noqa: BLE001 - STT is optional; fail closed.
         return NullSTT()
-    return FasterWhisperSTT()
+    provider = getattr(settings, "asr_provider", "local").strip().lower()
+    if provider == "openai":
+        return OpenAIWhisperSTT()
+    if provider == "none":
+        return NullSTT()
+    if provider == "local":
+        try:
+            importlib.import_module("faster_whisper")
+        except Exception:
+            return NullSTT()
+        return FasterWhisperSTT()
+    return NullSTT()
+
+
+def _extract_transcript_text(body: str) -> str:
+    """Extract text from a transcription JSON response."""
+    try:
+        data = json.loads(body)
+    except Exception:  # noqa: BLE001 - providers may return non-JSON errors.
+        return ""
+    text = data.get("text") if isinstance(data, dict) else ""
+    return text.strip() if isinstance(text, str) else ""
