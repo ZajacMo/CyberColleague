@@ -141,9 +141,23 @@ def handle_live_command(args: argparse.Namespace) -> None:
     style = ClarificationStyle(args.style)
     voice_reply = bool(getattr(args, "voice_reply", True))
     session = _build_live_workflow_session()
+
+    capture_store = None
+    scheduler = None
+    if not args.no_screen:
+        from pathlib import Path
+
+        from cybercolleague.context import CaptureStore
+
+        # One shared store: the observer writes frames into it, and LiveSession
+        # reads the latest frame back to attach to the chat request.
+        capture_store = CaptureStore(Path("data/captures"))
+        scheduler = _build_live_scheduler(session, capture_store)
+
     live = LiveSession(
         session=session,
-        scheduler=None if args.no_screen else _build_live_scheduler(session),
+        scheduler=scheduler,
+        capture_store=capture_store,
     )
     voice_input = VoiceInput()
     tts = default_tts() if voice_reply else None
@@ -152,9 +166,26 @@ def handle_live_command(args: argparse.Namespace) -> None:
         f"Voice reply: {'on' if voice_reply else 'off'}."
     )
     live.start()
+    recording = False
     try:
         for line in sys.stdin:
             text = line.strip()
+
+            # While recording, the next line (any line, including empty) stops
+            # it. Using the single main stdin loop avoids the nested input()
+            # call that previously fought this loop for the same stdin.
+            if recording:
+                recording = False
+                print("⏳ 识别中…（首次会下载语音模型，请稍候）")
+                speech_text = voice_input.stop_and_transcribe()
+                live.start()
+                if speech_text:
+                    print(f"你（语音）: {speech_text}")
+                    _respond(live, speech_text, tts, voice_reply)
+                else:
+                    print("没听清，再说一次")
+                continue
+
             if not text:
                 continue
             if text == "/quit":
@@ -182,20 +213,10 @@ def handle_live_command(args: argparse.Namespace) -> None:
                     print("麦克风不可用，请直接打字")
                     continue
                 # Pause background screen observation while recording so its
-                # output does not interleave with the prompt and input.
+                # output does not interleave with the prompt.
                 live.stop()
-                print("🎤 录音中… 按回车停止")
-                try:
-                    input()
-                except EOFError:
-                    pass
-                speech_text = voice_input.stop_and_transcribe()
-                live.start()
-                if speech_text:
-                    print(f"你（语音）: {speech_text}")
-                    _respond(live, speech_text, tts, voice_reply)
-                else:
-                    print("没听清，再说一次")
+                recording = True
+                print("🎤 录音中… 再按一次回车停止")
                 continue
             _respond(live, text, tts, voice_reply)
     finally:
@@ -217,7 +238,7 @@ def _build_live_workflow_session():
     return WorkflowSession()
 
 
-def _build_live_scheduler(session):
+def _build_live_scheduler(session, capture_store):
     from cybercolleague.context import ContextItem, ScreenObserver
     from cybercolleague.workflow import ObservationIngestor, ObservationScheduler
 
@@ -228,11 +249,11 @@ def _build_live_scheduler(session):
         if items:
             print("[观察到屏幕变化]")
 
-    # Lightweight background observation: capture frames and dedupe by diff,
-    # but do NOT call the VLM on every frame (a slow per-frame network call
-    # that floods the REPL and burns tokens). The screen is read on demand
-    # when the user's message points at it.
-    observer = ScreenObserver(use_vision=False)
+    # Lightweight background observation: capture frames into the shared store
+    # and dedupe by diff, but do NOT call the VLM on every frame (a slow
+    # per-frame network call that floods the REPL and burns tokens). The screen
+    # is read on demand when the user's message points at it.
+    observer = ScreenObserver(use_vision=False, capture_store=capture_store)
     ingestor = ObservationIngestor(session=session, observer=observer)
     return ObservationScheduler(
         ingestor=ingestor,
