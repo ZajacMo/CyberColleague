@@ -23,6 +23,12 @@ from .execution_boundary import (
     normalize_boundary,
     requires_confirmation,
 )
+from .information_checklist import (
+    ChecklistEngine,
+    InformationChecklist,
+    InfoSlot,
+    SlotStatus,
+)
 from .live_session import LiveSession
 from .observation import ObservationIngestor
 from .observation_scheduler import ObservationScheduler
@@ -38,16 +44,20 @@ __all__ = [
     "ALLOWED_DIMENSIONS",
     "ClarificationQuestion",
     "ClarificationStyle",
+    "ChecklistEngine",
     "DEFAULT_BOUNDARY",
     "DEFAULT_DIMENSION",
     "DigestionQueue",
+    "InformationChecklist",
+    "InfoSlot",
     "LiveSession",
     "ObservationIngestor",
     "ObservationScheduler",
     "PlanStep",
     "StepKind",
-    "TaskStatus",
+    "SlotStatus",
     "TaskPlan",
+    "TaskStatus",
     "WorkSession",
     "WorkflowEngine",
     "WorkflowService",
@@ -61,10 +71,10 @@ __all__ = [
     "build_workflow_status",
     "generate_clarifying_questions",
     "generate_digestion_questions",
-    "get_required_session_questions",
+    "generate_session_questions",
     "get_active_session_questions",
     "get_pending_session_questions",
-    "generate_session_questions",
+    "get_required_session_questions",
     "normalize_boundary",
     "record_session_question_asked",
     "requires_confirmation",

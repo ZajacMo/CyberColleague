@@ -9,6 +9,7 @@ from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 
 from .digestion import ClarificationStyle
+from .information_checklist import ChecklistEngine, InformationChecklist
 from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
 
@@ -23,6 +24,8 @@ class LiveSession:
     history: list[ChatMessage] = field(default_factory=list)
     capture_store: CaptureStore | None = None
     attach_screen: bool = True
+    checklist: InformationChecklist | None = None
+    checklist_engine: ChecklistEngine | None = None
     _last_attached_capture_id: str | None = field(default=None, init=False)
 
     def start(self) -> None:
@@ -71,6 +74,34 @@ class LiveSession:
         self.history.append(ChatMessage(role="assistant", content=reply))
         return reply
 
+    def start_task(self, goal: str) -> InformationChecklist:
+        """Start optional rolling checklist intake for a task goal."""
+        engine = self._checklist_engine()
+        self.checklist = engine.build_checklist(goal)
+        return self.checklist
+
+    def ingest(
+        self,
+        text: str = "",
+        image_bytes_list: list[bytes] | None = None,
+    ) -> InformationChecklist:
+        """Ingest one text/image segment into the optional rolling checklist."""
+        if self.checklist is None:
+            self.start_task(self.session.work.goal)
+        engine = self._checklist_engine()
+        self.checklist = engine.ingest_part(
+            self.checklist or InformationChecklist(goal=self.session.work.goal),
+            text=text,
+            image_bytes_list=image_bytes_list,
+        )
+        return self.checklist
+
+    def ask_missing(self) -> list[str]:
+        """Return questions for checklist slots that remain empty."""
+        if self.checklist is None:
+            return []
+        return self._checklist_engine().missing_questions(self.checklist)
+
     def enter_reading(self, *, style: ClarificationStyle | None = None) -> list[str]:
         """Enter stage-2 reading and return questions to ask the user."""
         if style is not None:
@@ -94,6 +125,11 @@ class LiveSession:
             "真有不清楚、且会影响下一步时才问一个问题，否则就直接接话。"
         )
         return f"{role}\n\n{self.session.build_agent_context()}"
+
+    def _checklist_engine(self) -> ChecklistEngine:
+        if self.checklist_engine is None:
+            self.checklist_engine = ChecklistEngine(chat_model=self.chat_model)
+        return self.checklist_engine
 
     def _latest_screen_image(self) -> bytes | None:
         """Return PNG bytes for the latest stored screen frame, if available."""
