@@ -1,6 +1,12 @@
 """Workflow primitives for ongoing desktop collaboration tasks."""
 
 from .clarification import ClarificationQuestion, generate_clarifying_questions
+from .digestion import (
+    ClarificationStyle,
+    DigestionQueue,
+    should_flush_queue,
+    should_surface_now,
+)
 from .clarification_policy import (
     generate_session_questions,
     get_active_session_questions,
@@ -27,8 +33,10 @@ from .status import build_workflow_status
 __all__ = [
     "ALLOWED_DIMENSIONS",
     "ClarificationQuestion",
+    "ClarificationStyle",
     "DEFAULT_BOUNDARY",
     "DEFAULT_DIMENSION",
+    "DigestionQueue",
     "PlanStep",
     "StepKind",
     "TaskStatus",
@@ -54,4 +62,6 @@ __all__ = [
     "requires_confirmation",
     "restore_workflow_session",
     "run_workflow_smoke",
+    "should_flush_queue",
+    "should_surface_now",
 ]

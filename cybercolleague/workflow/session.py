@@ -18,6 +18,13 @@ from cybercolleague.context import (
     infer_context_source,
 )
 
+from .clarification import ClarificationQuestion
+from .digestion import (
+    ClarificationStyle,
+    DigestionQueue,
+    should_flush_queue,
+    should_surface_now,
+)
 from .execution_boundary import (
     ALLOWED_DIMENSIONS,
     DEFAULT_BOUNDARY,
@@ -34,6 +41,7 @@ class WorkflowSession:
     work: WorkSession = field(default_factory=WorkSession)
     context: WorkspaceContext | None = None
     events: ContextEventLog | None = None
+    digestion: DigestionQueue = field(default_factory=DigestionQueue)
 
     def __post_init__(self) -> None:
         if self.context is None:
@@ -480,6 +488,102 @@ class WorkflowSession:
             if item.role == ContextRole.REFERENCE:
                 return item
         return None
+
+    def set_clarification_style(self, style: ClarificationStyle | str) -> ClarificationStyle:
+        """Set how eagerly the assistant interrupts during this session."""
+        if isinstance(style, str):
+            style = ClarificationStyle(style)
+        self.digestion.style = style
+        return style
+
+    def begin_digestion(self) -> None:
+        """Enter the self-reading phase where questions are batched, not asked."""
+        self.work.transition(TaskStatus.DIGESTING)
+        self.events.record(
+            ContextEventType.CHECKPOINT_RECORDED,
+            "Started reading the shared material on its own.",
+            actor=ContextEventActor.ASSISTANT,
+            source=ContextSource.UNKNOWN,
+            importance=ContextImportance.MEDIUM,
+            payload={"phase": "digestion_start", "style": self.digestion.style.value},
+        )
+
+    def raise_question(self, question: ClarificationQuestion) -> bool:
+        """Raise a clarifying question during work.
+
+        Returns True if it should be surfaced to the user now, False if it was
+        held in the digestion queue for a later batched flush. High-cost
+        questions and INTERRUPT-style sessions always return True.
+        """
+        if should_surface_now(
+            question,
+            style=self.digestion.style,
+            status=self.work.status,
+        ):
+            from .clarification_policy import record_session_question_asked
+
+            self.work.add_question(question.question)
+            record_session_question_asked(self, question.id)
+            return True
+
+        newly_queued = self.digestion.enqueue(question)
+        if newly_queued:
+            self.events.record(
+                ContextEventType.ASSISTANT_ASKED,
+                question.question,
+                actor=ContextEventActor.ASSISTANT,
+                source=ContextSource.UNKNOWN,
+                importance=ContextImportance.LOW,
+                status=ContextEventStatus.NEEDS_REVIEW,
+                payload={"deferred": True, "question_id": question.id},
+                correlation_id=question.id,
+            )
+        return False
+
+    def pending_digestion_questions(self) -> list[ClarificationQuestion]:
+        """Return the held questions as full objects, in arrival order."""
+        return list(self.digestion.questions)
+
+    def finish_digestion(
+        self,
+        *,
+        user_prompted: bool = False,
+    ) -> list[ClarificationQuestion]:
+        """Finish reading and flush the batched questions in one go.
+
+        Returns the questions to ask the user now. When there is nothing to
+        ask, the session moves on to READY_TO_ACT so execution can begin.
+        """
+        flush = should_flush_queue(
+            self.digestion,
+            reading_finished=not user_prompted,
+            user_prompted=user_prompted,
+        )
+        questions = self.pending_digestion_questions() if flush else []
+
+        if questions:
+            from .clarification_policy import record_session_question_asked
+
+            self.work.transition(TaskStatus.NEEDS_CLARIFICATION)
+            for question in questions:
+                self.work.add_question(question.question)
+                record_session_question_asked(self, question.id)
+            self.events.record(
+                ContextEventType.ASSISTANT_ASKED,
+                f"Asking {len(questions)} batched questions after reading.",
+                actor=ContextEventActor.ASSISTANT,
+                source=ContextSource.UNKNOWN,
+                importance=ContextImportance.HIGH,
+                payload={
+                    "phase": "digestion_flush",
+                    "question_ids": [question.id for question in questions],
+                },
+            )
+        elif self.work.status == TaskStatus.DIGESTING:
+            self.work.transition(TaskStatus.READY_TO_ACT)
+
+        self.digestion.clear()
+        return questions
 
     def build_initial_plan(self) -> TaskPlan:
         """Build a task plan from the current work state."""

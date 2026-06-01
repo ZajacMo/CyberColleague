@@ -8,6 +8,7 @@ from typing import Any
 
 from cybercolleague.context import ContextEventLog, WorkspaceContext
 
+from .digestion import DigestionQueue
 from .engine import WorkflowTurn
 from .session import WorkflowSession
 from .state import WorkSession
@@ -28,6 +29,7 @@ class WorkflowSnapshot:
             "work": self.session.work.to_dict(),
             "context": self.session.context.to_dict(),
             "events": self.session.events.to_dict(),
+            "digestion": self.session.digestion.to_dict(),
             "agent_context": self.session.build_agent_context(),
         }
         if self.turn is not None:
@@ -47,8 +49,11 @@ def build_workflow_snapshot(
 
 def restore_workflow_session(data: dict[str, Any]) -> WorkflowSession:
     """Restore a workflow session from snapshot data."""
-    return WorkflowSession(
+    session = WorkflowSession(
         work=WorkSession.from_dict(data["work"]),
         context=WorkspaceContext.from_dict(data["context"]),
         events=ContextEventLog.from_dict(data["events"]),
     )
+    if "digestion" in data:
+        session.digestion = DigestionQueue.from_dict(data["digestion"])
+    return session

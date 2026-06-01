@@ -15,6 +15,7 @@ class TaskStatus(Enum):
     NEW = auto()
     UNDERSTANDING = auto()
     NEEDS_CLARIFICATION = auto()
+    DIGESTING = auto()
     READY_TO_ACT = auto()
     ACTING = auto()
     VERIFYING = auto()
