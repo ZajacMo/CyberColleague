@@ -50,11 +50,6 @@ def main():
     # Live command
     live_parser = subparsers.add_parser("live", help="Start live watch-and-chat loop")
     live_parser.add_argument(
-        "--tier",
-        choices=["free", "pro"],
-        help="Override configured product tier for this live session",
-    )
-    live_parser.add_argument(
         "--no-screen",
         action="store_true",
         help="Disable background screen observation",
@@ -140,11 +135,10 @@ async def handle_meeting_command(args):
 
 def handle_live_command(args: argparse.Namespace) -> None:
     """Run the stage-1 live watch-and-chat REPL."""
-    from cybercolleague.capabilities import capabilities_for_tier, current_capabilities
+    from cybercolleague.capabilities import detect_capabilities
     from cybercolleague.workflow import ClarificationStyle, LiveSession
 
-    tier = _live_tier(args)
-    caps = capabilities_for_tier(tier) if getattr(args, "tier", None) else current_capabilities()
+    caps = detect_capabilities()
     style = ClarificationStyle(args.style)
     voice_reply = bool(getattr(args, "voice_reply", True)) and caps.can_voice_reply
     session = _build_live_workflow_session()
@@ -176,7 +170,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
         from cybercolleague.voice import default_tts
 
         tts = default_tts()
-    print(_live_start_message(tier, caps, voice_reply=voice_reply, screen_enabled=scheduler is not None))
+    print(_live_start_message(caps, voice_reply=voice_reply, screen_enabled=scheduler is not None))
     live.start()
     recording = False
     try:
@@ -212,7 +206,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 continue
             if text.startswith("/voice"):
                 if not caps.can_voice_reply:
-                    print("语音朗读是 Pro 功能，免费版请直接打字")
+                    print("TTS 未启用：请安装 edge-tts 后再使用语音朗读。")
                     continue
                 parts = text.split()
                 if len(parts) == 2 and parts[1] in {"on", "off"}:
@@ -225,7 +219,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 continue
             if text == "/say":
                 if not caps.can_voice_input or voice_input is None:
-                    print("语音是 Pro 功能，免费版请直接打字")
+                    print("语音未启用：请在 .env 配置 ASR（asr_provider + key）")
                     continue
                 if not voice_input.start():
                     print("麦克风不可用，请直接打字")
@@ -241,25 +235,8 @@ def handle_live_command(args: argparse.Namespace) -> None:
         live.stop()
 
 
-def _live_tier(args: argparse.Namespace) -> str:
-    """Return the live tier from CLI override or settings."""
-    override = getattr(args, "tier", None)
-    if override:
-        return override
-    try:
-        from cybercolleague.config import get_settings
-
-        return getattr(get_settings(), "tier", "free")
-    except Exception:  # noqa: BLE001 - live should degrade safely to free.
-        return "free"
-
-
-def _live_start_message(tier: str, caps, *, voice_reply: bool, screen_enabled: bool) -> str:
+def _live_start_message(caps, *, voice_reply: bool, screen_enabled: bool) -> str:
     """Build the live REPL start message."""
-    normalized_tier = tier.strip().lower() if tier else "free"
-    if not caps.can_voice_input and not caps.can_voice_reply and not caps.can_see_screen:
-        return "Live session (tier=free). 可用: 打字。语音/看屏为 Pro 功能。"
-
     abilities = ["打字"]
     if caps.can_voice_input:
         abilities.append("/say语音")
@@ -267,7 +244,16 @@ def _live_start_message(tier: str, caps, *, voice_reply: bool, screen_enabled: b
         abilities.append("/voice朗读" if voice_reply else "/voice朗读(关闭)")
     if caps.can_see_screen:
         abilities.append("看屏" if screen_enabled else "看屏(关闭)")
-    return f"Live session (tier={normalized_tier}). 可用: {' '.join(abilities)}。"
+
+    hints = []
+    if not caps.can_voice_input:
+        hints.append("语音需在 .env 配置 ASR（asr_provider + key）")
+    if not caps.can_voice_reply:
+        hints.append("朗读需安装 edge-tts")
+    if not caps.can_see_screen:
+        hints.append("看屏需配置 LLM key")
+    hint_text = f"（{'; '.join(hints)}）" if hints else ""
+    return f"Live session. 可用: {' '.join(abilities)}。{hint_text}"
 
 
 def _respond(live, text: str, tts, voice_reply: bool) -> str:
