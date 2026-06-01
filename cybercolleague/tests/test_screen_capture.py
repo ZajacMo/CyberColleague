@@ -37,6 +37,29 @@ class FixedExtractor(TextExtractor):
         return self.text
 
 
+class FixedVisionModel(NullVisionModel):
+    """Return fixed vision text for deterministic tests."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.calls = 0
+        self.prompts: list[str] = []
+
+    def describe(self, image_bytes: bytes, *, prompt: str = "") -> VisionSummary:
+        """Return the configured vision summary."""
+        self.calls += 1
+        self.prompts.append(prompt)
+        return VisionSummary(text=self.text)
+
+
+class ExplodingVisionModel(NullVisionModel):
+    """Raise if vision is called."""
+
+    def describe(self, image_bytes: bytes, *, prompt: str = "") -> VisionSummary:
+        """Raise to prove this model was not used."""
+        raise AssertionError("vision model should not be called")
+
+
 def png_bytes(color: str, *, marker: bool = False) -> bytes:
     """Build small PNG bytes for fake screen captures."""
     image = Image.new("RGB", (12, 12), color)
@@ -168,6 +191,7 @@ class TestScreenObserver:
         store = CaptureStore(tmp_path)
         observer = ScreenObserver(
             text_extractor=FixedExtractor("Dashboard total: 42"),
+            use_vision=False,
             capture_store=store,
             capture_fn=lambda: image,
         )
@@ -189,6 +213,7 @@ class TestScreenObserver:
         session = WorkflowSession()
         observer = ScreenObserver(
             text_extractor=FixedExtractor("IDE shows failing test output"),
+            use_vision=False,
             capture_fn=lambda: image,
         )
         ingestor = ObservationIngestor(session=session, observer=observer)
@@ -201,3 +226,128 @@ class TestScreenObserver:
         assert items[0].depth == IntakeDepth.GLANCED
         assert items[0].content == "IDE shows failing test output"
         assert unstudied == items
+
+    def test_poll_uses_vision_summary_when_ocr_is_empty(self, tmp_path: Path):
+        """Test changed frames use VLM text and persist it with the capture."""
+        image = png_bytes("purple", marker=True)
+        store = CaptureStore(tmp_path)
+        vision = FixedVisionModel("屏幕显示代码编辑器和测试结果。")
+        observer = ScreenObserver(
+            text_extractor=FixedExtractor(""),
+            vision_model=vision,
+            capture_store=store,
+            capture_fn=lambda: image,
+        )
+
+        signals = observer.poll()
+        records = store.all()
+
+        assert signals[0].snippet == "屏幕显示代码编辑器和测试结果。"
+        assert records[0].ocr_text == ""
+        assert records[0].vision_summary == "屏幕显示代码编辑器和测试结果。"
+        assert vision.calls == 1
+        assert vision.prompts == ["简要描述这个屏幕画面里的应用和关键内容，一两句话。"]
+
+    def test_poll_persists_ocr_and_vision_but_snippet_prefers_vision(self, tmp_path: Path):
+        """Test OCR is retained while signal text favors the vision summary."""
+        image = png_bytes("green", marker=True)
+        store = CaptureStore(tmp_path)
+        observer = ScreenObserver(
+            text_extractor=FixedExtractor("Terminal output: passed"),
+            vision_model=FixedVisionModel("屏幕显示终端窗口，测试已通过。"),
+            capture_store=store,
+            capture_fn=lambda: image,
+        )
+
+        signals = observer.poll()
+        record = store.all()[0]
+
+        assert record.ocr_text == "Terminal output: passed"
+        assert record.vision_summary == "屏幕显示终端窗口，测试已通过。"
+        assert signals[0].snippet == "屏幕显示终端窗口，测试已通过。"
+
+    def test_poll_falls_back_when_vision_and_ocr_are_empty(self, tmp_path: Path):
+        """Test empty OCR and null vision still produce usable material text."""
+        image = png_bytes("orange", marker=True)
+        store = CaptureStore(tmp_path)
+        observer = ScreenObserver(
+            text_extractor=FixedExtractor(""),
+            vision_model=NullVisionModel(),
+            capture_store=store,
+            capture_fn=lambda: image,
+        )
+
+        signals = observer.poll()
+
+        assert signals[0].snippet == "（屏幕画面，未提取到文字）"
+        assert store.all()[0].ocr_text == ""
+        assert store.all()[0].vision_summary == ""
+
+    def test_use_vision_false_skips_injected_vision_model(self, tmp_path: Path):
+        """Test disabling vision prevents calls even when a model was passed."""
+        image = png_bytes("red", marker=True)
+        observer = ScreenObserver(
+            text_extractor=FixedExtractor(""),
+            vision_model=ExplodingVisionModel(),
+            use_vision=False,
+            capture_store=CaptureStore(tmp_path),
+            capture_fn=lambda: image,
+        )
+
+        signals = observer.poll()
+
+        assert signals[0].snippet == "（屏幕画面，未提取到文字）"
+
+    def test_default_vision_model_is_resolved_lazily(self, monkeypatch, tmp_path: Path):
+        """Test constructing an observer does not load default vision settings."""
+        calls = 0
+
+        def fake_default_vision_model():
+            nonlocal calls
+            calls += 1
+            return FixedVisionModel("屏幕显示一个应用窗口。")
+
+        monkeypatch.setattr(
+            "cybercolleague.context.screen_observer.default_vision_model",
+            fake_default_vision_model,
+        )
+
+        image = png_bytes("yellow", marker=True)
+        observer = ScreenObserver(
+            text_extractor=FixedExtractor(""),
+            capture_store=CaptureStore(tmp_path),
+            capture_fn=lambda: image,
+        )
+
+        assert calls == 0
+
+        signals = observer.poll()
+
+        assert calls == 1
+        assert signals[0].snippet == "屏幕显示一个应用窗口。"
+
+    def test_explicit_none_vision_model_does_not_resolve_default(self, monkeypatch, tmp_path: Path):
+        """Test explicitly disabling the model does not load default vision."""
+        calls = 0
+
+        def fake_default_vision_model():
+            nonlocal calls
+            calls += 1
+            return FixedVisionModel("should not be used")
+
+        monkeypatch.setattr(
+            "cybercolleague.context.screen_observer.default_vision_model",
+            fake_default_vision_model,
+        )
+
+        observer = ScreenObserver(
+            text_extractor=FixedExtractor(""),
+            vision_model=None,
+            capture_store=CaptureStore(tmp_path),
+            capture_fn=lambda: png_bytes("white", marker=True),
+        )
+
+        signals = observer.poll()
+
+        assert calls == 0
+        assert signals[0].snippet == "（屏幕画面，未提取到文字）"

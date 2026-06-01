@@ -176,7 +176,7 @@ def _build_live_workflow_session():
 
 
 def _build_live_scheduler(session):
-    from cybercolleague.context import ContextItem, ScreenObserver, default_vision_model
+    from cybercolleague.context import ContextItem, ScreenObserver
     from cybercolleague.workflow import ObservationIngestor, ObservationScheduler
 
     def on_new_material(items: list[ContextItem]) -> None:
@@ -185,7 +185,7 @@ def _build_live_scheduler(session):
             if snippet:
                 print(f"[观察到屏幕] {snippet}")
 
-    observer = ScreenObserver(vision_model=default_vision_model())
+    observer = ScreenObserver()
     ingestor = ObservationIngestor(session=session, observer=observer)
     return ObservationScheduler(ingestor=ingestor, on_new_material=on_new_material)
 

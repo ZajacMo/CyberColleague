@@ -5,15 +5,17 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from io import BytesIO
-from typing import Any
+from typing import Any, cast
 
 from .capture_store import CaptureRecord, CaptureStore
 from .intake import ContextSource
 from .observer import ObservedSignal, Observer
 from .ocr import TextExtractor, default_text_extractor
-from .vision import VisionModel
+from .vision import VisionModel, default_vision_model
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_VISION_MODEL = object()
 
 
 class ScreenObserver(Observer):
@@ -25,14 +27,19 @@ class ScreenObserver(Observer):
         self,
         *,
         text_extractor: TextExtractor | None = None,
-        vision_model: VisionModel | None = None,
+        vision_model: VisionModel | None | object = _DEFAULT_VISION_MODEL,
+        use_vision: bool = True,
         capture_store: CaptureStore | None = None,
         diff_threshold: float = 1.0,
         vlm_when_text_below: int = 20,
         capture_fn: Callable[[], bytes] | None = None,
     ) -> None:
         self.text_extractor = text_extractor or default_text_extractor()
-        self.vision_model = vision_model
+        self._use_default_vision_model = vision_model is _DEFAULT_VISION_MODEL
+        self._vision_model: VisionModel | None = (
+            None if self._use_default_vision_model else cast(VisionModel | None, vision_model)
+        )
+        self.use_vision = use_vision
         self.capture_store = capture_store
         self.diff_threshold = diff_threshold
         self.vlm_when_text_below = vlm_when_text_below
@@ -56,8 +63,12 @@ class ScreenObserver(Observer):
 
         ocr_text = self.text_extractor.extract(image_bytes).strip()
         vision_summary = ""
-        if len(ocr_text) < self.vlm_when_text_below and self.vision_model is not None:
-            vision_summary = self.vision_model.describe(image_bytes).text.strip()
+        vision_model = self._get_vision_model()
+        if vision_model is not None:
+            vision_summary = vision_model.describe(
+                image_bytes,
+                prompt="简要描述这个屏幕画面里的应用和关键内容，一两句话。",
+            ).text.strip()
 
         record = self._store_capture(
             image_bytes,
@@ -65,7 +76,7 @@ class ScreenObserver(Observer):
             vision_summary=vision_summary,
             metadata={"diff_threshold": self.diff_threshold},
         )
-        snippet = _truncate(ocr_text or vision_summary)
+        snippet = _truncate(vision_summary or ocr_text or "（屏幕画面，未提取到文字）")
         metadata: dict[str, Any] = {}
         if record is not None:
             metadata["capture_id"] = record.id
@@ -80,6 +91,14 @@ class ScreenObserver(Observer):
                 metadata=metadata,
             )
         ]
+
+    def _get_vision_model(self) -> VisionModel | None:
+        """Return the configured vision model, resolving the default lazily."""
+        if not self.use_vision:
+            return None
+        if self._vision_model is None and self._use_default_vision_model:
+            self._vision_model = default_vision_model()
+        return self._vision_model
 
     def _capture_bytes(self) -> bytes:
         if self.capture_fn is not None:
