@@ -180,6 +180,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
     print(_live_start_message(caps, voice_reply=voice_reply, screen_enabled=scheduler is not None))
     live.start()
     recording = False
+    qa_pending: list[str] = []  # remaining one-at-a-time follow-up questions
     try:
         for line in sys.stdin:
             text = line.strip()
@@ -210,6 +211,23 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 continue
             if text == "/quit":
                 break
+            # Q&A mode: a line is the user's answer to the question just asked.
+            # Record it (it may also fill other slots), then ask the next one.
+            if qa_pending and not text.startswith("/"):
+                live.ingest(text=text)
+                # Always advance past the slot we just asked about, even if the
+                # answer did not fill it — never re-ask the same slot in a loop.
+                # qa_pending holds slot KEYS in ask order; drop the head, then
+                # also drop any later keys the answer happened to fill.
+                qa_pending.pop(0)
+                still_empty = {slot.key for slot in live.checklist.missing()}
+                qa_pending[:] = [key for key in qa_pending if key in still_empty]
+                if qa_pending:
+                    _ask_next_question(live, qa_pending, tts, voice_reply)
+                else:
+                    print("好，我问的都过了一遍，可以开始推进了。")
+                    print(_checklist_progress(live, done=True))
+                continue
             if text.startswith("/task"):
                 goal = text[len("/task"):].strip()
                 if not goal:
@@ -231,17 +249,19 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 if pending > 0:
                     print(f"⏳ 还在消化 {pending} 段，请稍候…")
                     live.drain_intake(on_progress=lambda d, t: print(f"  已消化 {d}/{t}"))
-                questions = live.ask_missing()
-                if questions:
-                    print("我已经听完，还需要你补充：")
-                    for question in questions:
-                        print(f"助手: {question}")
-                        if voice_reply and tts is not None:
-                            tts.speak(question)
-                else:
-                    print("信息差不多齐了，我可以开始推进了。")
-                print(_checklist_progress(live, done=True))
+                missing_slots = live.checklist.missing() if live.checklist else []
                 task_state[0] = False
+                if not missing_slots:
+                    print("信息差不多齐了，我可以开始推进了。")
+                    print(_checklist_progress(live, done=True))
+                    continue
+                # Ask one at a time, by slot key, so the same slot is never
+                # re-asked with reworded text. Each subsequent line is the
+                # user's answer; we record it then move to the next empty slot.
+                qa_pending.clear()
+                qa_pending.extend(slot.key for slot in missing_slots)
+                print("我已经听完，有几点想问你（一次一个，你答完我再问下一个）：")
+                _ask_next_question(live, qa_pending, tts, voice_reply)
                 continue
             if text == "/checklist":
                 if live.checklist is None:
@@ -347,6 +367,22 @@ def _checklist_progress(live, *, done: bool = False) -> str:
     if done:
         return f"已掌握 {filled} 项，待补充 {total - filled} 项。"
     return f"已知 {filled} / 共 {total}"
+
+
+def _ask_next_question(live, qa_pending: list[str], tts, voice_reply: bool) -> None:
+    """Ask about the first remaining empty slot, one at a time, by slot key."""
+    if not qa_pending:
+        return
+    key = qa_pending[0]
+    question = key
+    if live.checklist is not None:
+        for slot in live.checklist.slots:
+            if slot.key == key:
+                question = slot.description or key
+                break
+    print(f"助手: {question}")
+    if voice_reply and tts is not None:
+        tts.speak(question)
 
 
 def _respond(live, text: str, tts, voice_reply: bool) -> str:
