@@ -138,10 +138,16 @@ class ChecklistEngine:
                 content=(
                     "Current checklist:\n"
                     f"{json.dumps(checklist.to_dict(), ensure_ascii=False)}\n\n"
-                    "Use only this new segment to fill currently empty slots and summarize it.\n"
+                    "Fill an empty slot ONLY when this segment gives a definite, specific,"
+                    " unambiguous answer for it.\n"
+                    "Do NOT fill a slot when the user is uncertain, undecided, or vague"
+                    " (e.g. says 不确定/没定/没想好/还没/可能/大概/待定/不知道/再看看,"
+                    " or asks a question instead of stating a fact). Leave such slots empty"
+                    " so we ask about them.\n"
                     f"New segment text:\n{segment or '[no text]'}\n\n"
                     "Return JSON only: {\"filled\":[{\"key\":\"...\",\"value\":\"...\"}],"
-                    "\"summary\":\"one sentence\"}."
+                    "\"summary\":\"one sentence\"}. Only include a slot in 'filled' if it is"
+                    " definitely answered; omit anything uncertain."
                 ),
             )
         ]
@@ -158,7 +164,9 @@ class ChecklistEngine:
             messages,
             system=(
                 "You update a compact checklist from one intake segment. "
-                "Only fill slots supported by this segment. Return valid JSON only."
+                "Be strict: only fill a slot when the segment definitely and specifically "
+                "answers it; leave uncertain or vague points empty so they get asked. "
+                "Return valid JSON only."
             ),
         )
         data = _parse_json_block(reply)
@@ -275,6 +283,32 @@ def _fallback_slots() -> list[InfoSlot]:
     ]
 
 
+# Words that signal the user has not actually settled this information; a slot
+# "filled" with such a value is really still missing and should stay EMPTY.
+_HEDGE_MARKERS = (
+    "不确定",
+    "没想好",
+    "没定",
+    "还没",
+    "待定",
+    "不知道",
+    "再看看",
+    "可能",
+    "大概",
+    "也许",
+    "tbd",
+    "unsure",
+    "not sure",
+    "undecided",
+    "unknown",
+)
+
+
+def _is_hedged(value: str) -> bool:
+    lowered = value.lower()
+    return any(marker in lowered for marker in _HEDGE_MARKERS)
+
+
 def _apply_filled(checklist: InformationChecklist, raw_filled: Any) -> None:
     if not isinstance(raw_filled, list):
         return
@@ -286,6 +320,10 @@ def _apply_filled(checklist: InformationChecklist, raw_filled: Any) -> None:
         value = str(item.get("value", "")).strip()
         slot = slots_by_key.get(key)
         if slot is None or not value:
+            continue
+        # Double-check: reject values the user expressed uncertainty about, so
+        # the slot stays EMPTY and gets asked. Belt-and-suspenders with the prompt.
+        if _is_hedged(value):
             continue
         slot.status = SlotStatus.FILLED
         slot.value = value

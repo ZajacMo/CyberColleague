@@ -27,6 +27,43 @@ class FakeChat(ChatModel):
         return self.responses.pop(0)
 
 
+def test_hedged_value_is_not_filled():
+    """Test a slot the user is uncertain about stays empty for asking."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"filled":[{"key":"dataset","value":"还没定，可能用 LongBench"}],'
+            '"summary":"用户在考虑数据集"}'
+        )
+    )
+    checklist = InformationChecklist(
+        goal="g", slots=[InfoSlot(key="dataset", description="Which dataset?")]
+    )
+
+    engine.ingest_part(checklist, text="数据集我还没定，可能用 LongBench")
+
+    # Uncertain value rejected -> slot stays EMPTY so it gets asked.
+    assert checklist.slots[0].status == SlotStatus.EMPTY
+    assert checklist.missing()
+
+
+def test_definite_value_is_filled():
+    """Test a clear, specific answer fills the slot."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"filled":[{"key":"base_model","value":"Qwen3-30B-A3B"}],'
+            '"summary":"基座确定"}'
+        )
+    )
+    checklist = InformationChecklist(
+        goal="g", slots=[InfoSlot(key="base_model", description="Which base model?")]
+    )
+
+    engine.ingest_part(checklist, text="基座就用 Qwen3-30B-A3B")
+
+    assert checklist.slots[0].status == SlotStatus.FILLED
+    assert checklist.slots[0].value == "Qwen3-30B-A3B"
+
+
 def test_build_checklist_uses_model_slots():
     """Test model JSON creates empty checklist slots."""
     engine = ChecklistEngine(
