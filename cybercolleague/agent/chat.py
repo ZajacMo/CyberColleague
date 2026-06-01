@@ -166,6 +166,8 @@ def _message_payload(message: ChatMessage) -> dict[str, Any]:
                     "data": base64.b64encode(message.image_bytes).decode("ascii"),
                 },
             },
-            {"type": "text", "text": message.content},
+            # An image block must be paired with non-empty text, or Kimi rejects
+            # the request with 400 "text content is empty".
+            {"type": "text", "text": message.content or "请看这张图片。"},
         ],
     }
