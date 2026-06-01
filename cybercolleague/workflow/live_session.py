@@ -131,6 +131,18 @@ class LiveSession:
             self.checklist_engine = ChecklistEngine(chat_model=self.chat_model)
         return self.checklist_engine
 
+    def screen_image_for(self, capture_id: str) -> bytes | None:
+        """Return PNG bytes for a stored screen frame by capture id, if available."""
+        if not capture_id or self.capture_store is None:
+            return None
+        for record in reversed(self.capture_store.all()):
+            if record.id == capture_id and record.image_path:
+                try:
+                    return (self.capture_store.root / record.image_path).read_bytes()
+                except OSError:
+                    return None
+        return None
+
     def _latest_screen_image(self) -> bytes | None:
         """Return PNG bytes for the latest stored screen frame, if available."""
         record = self._latest_screen_record()

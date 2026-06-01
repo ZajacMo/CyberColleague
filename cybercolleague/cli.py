@@ -160,6 +160,13 @@ def handle_live_command(args: argparse.Namespace) -> None:
         scheduler=scheduler,
         capture_store=capture_store,
     )
+
+    # In task mode, observed screen frames are fed into the rolling checklist
+    # too. task_state[0] tracks whether we are currently collecting a task; the
+    # scheduler callback (set below) reads it.
+    task_state = [False]
+    if scheduler is not None:
+        scheduler.on_new_material = _make_screen_ingest_callback(live, task_state)
     voice_input = None
     if caps.can_voice_input:
         from cybercolleague.voice import VoiceInput
@@ -186,8 +193,15 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 speech_text = voice_input.stop_and_transcribe()
                 live.start()
                 if speech_text:
-                    print(f"你（语音）: {speech_text}")
-                    _respond(live, speech_text, tts, voice_reply)
+                    if task_state[0]:
+                        live.ingest(text=speech_text)
+                        print(
+                            f"📝 已记录你说的：{speech_text[:30]}…"
+                            f"（{_checklist_progress(live)}）"
+                        )
+                    else:
+                        print(f"你（语音）: {speech_text}")
+                        _respond(live, speech_text, tts, voice_reply)
                 else:
                     print("没听清，再说一次")
                 continue
@@ -196,6 +210,45 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 continue
             if text == "/quit":
                 break
+            if text.startswith("/task"):
+                goal = text[len("/task"):].strip()
+                if not goal:
+                    print("用法: /task <你的任务目标>")
+                    continue
+                live.start_task(goal)
+                slot_count = len(live.checklist.slots) if live.checklist else 0
+                task_state[0] = True
+                print(
+                    f"已开始任务，正在整理需要哪些信息… 共 {slot_count} 个待收集项。"
+                    "\n（任务模式：边讲我边整理，/checklist 看进度，/done 让我问你还缺什么）"
+                )
+                continue
+            if text == "/done":
+                if not task_state[0] and live.checklist is None:
+                    print("还没有任务，用 /task <目标> 开始。")
+                    continue
+                questions = live.ask_missing()
+                if questions:
+                    print("我已经听完，还需要你补充：")
+                    for question in questions:
+                        print(f"助手: {question}")
+                        if voice_reply and tts is not None:
+                            tts.speak(question)
+                else:
+                    print("信息差不多齐了，我可以开始推进了。")
+                print(_checklist_progress(live, done=True))
+                task_state[0] = False
+                continue
+            if text == "/checklist":
+                if live.checklist is None:
+                    print("还没有任务，用 /task <目标> 开始。")
+                    continue
+                for slot in live.checklist.slots:
+                    if slot.status.value == "filled":
+                        print(f"  [✓] {slot.key}: {slot.value[:40]}")
+                    else:
+                        print(f"  [✗] {slot.key}: {slot.description[:40]}")
+                continue
             if text == "/read":
                 questions = live.enter_reading(style=style)
                 if questions:
@@ -230,6 +283,10 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 recording = True
                 print("🎤 录音中… 再按一次回车停止")
                 continue
+            if task_state[0]:
+                live.ingest(text=text)
+                print(f"📝 已记录（{_checklist_progress(live)}）")
+                continue
             _respond(live, text, tts, voice_reply)
     finally:
         live.stop()
@@ -253,7 +310,23 @@ def _live_start_message(caps, *, voice_reply: bool, screen_enabled: bool) -> str
     if not caps.can_see_screen:
         hints.append("看屏需配置 LLM key")
     hint_text = f"（{'; '.join(hints)}）" if hints else ""
-    return f"Live session. 可用: {' '.join(abilities)}。{hint_text}"
+    task_help = (
+        "\n任务模式: /task <目标> 开始，边讲我边整理你还缺哪些信息，"
+        "/checklist 看进度，/done 让我一次性问你。"
+    )
+    return f"Live session. 可用: {' '.join(abilities)}。{hint_text}{task_help}"
+
+
+def _checklist_progress(live, *, done: bool = False) -> str:
+    """Describe how much of the task checklist is filled."""
+    checklist = getattr(live, "checklist", None)
+    if checklist is None:
+        return "暂无清单"
+    filled = len(checklist.filled())
+    total = len(checklist.slots)
+    if done:
+        return f"已掌握 {filled} 项，待补充 {total - filled} 项。"
+    return f"已知 {filled} / 共 {total}"
 
 
 def _respond(live, text: str, tts, voice_reply: bool) -> str:
@@ -293,6 +366,32 @@ def _build_live_scheduler(session, capture_store):
         interval_seconds=5.0,
         on_new_material=on_new_material,
     )
+
+
+def _make_screen_ingest_callback(live, task_state):
+    """Build an on_new_material callback that feeds screen frames into the task.
+
+    In task mode, each newly observed screen frame is read back from the capture
+    store and ingested into the rolling checklist, so what the user shows on
+    screen also fills task slots. Otherwise it just notes the change.
+    """
+
+    def on_new_material(items) -> None:
+        if not items:
+            return
+        if not task_state[0]:
+            print("[观察到屏幕变化]")
+            return
+        for item in items:
+            capture_id = item.metadata.get("capture_id") if item.metadata else None
+            image_bytes = live.screen_image_for(capture_id) if capture_id else None
+            if image_bytes is not None:
+                live.ingest(text="（屏幕画面）", image_bytes_list=[image_bytes])
+                print(f"👁 已把屏幕画面纳入任务信息（{_checklist_progress(live)}）")
+            else:
+                print("[观察到屏幕变化]")
+
+    return on_new_material
 
 
 if __name__ == "__main__":
