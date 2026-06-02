@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 from urllib.error import URLError
@@ -30,6 +31,12 @@ class ChatModel(ABC):
     @abstractmethod
     def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
         """Return an assistant reply."""
+
+    def reply_stream(self, messages: list[ChatMessage], *, system: str = "") -> Iterator[str]:
+        """Yield assistant reply chunks, falling back to one complete reply."""
+        reply = self.reply(messages, system=system)
+        if reply:
+            yield reply
 
 
 class KimiChatModel(ChatModel):
@@ -78,6 +85,34 @@ class KimiChatModel(ChatModel):
             self._warn_once(f"Kimi chat request failed: {exc}")
             return ""
         return _extract_response_text(raw)
+
+    def reply_stream(self, messages: list[ChatMessage], *, system: str = "") -> Iterator[str]:
+        """Yield text chunks from an Anthropic SSE stream when available."""
+        if not self.api_key:
+            self._warn_once("Kimi chat API key is unavailable")
+            return
+
+        payload = self._payload(messages, system)
+        payload["stream"] = True
+        request = Request(
+            self._messages_url(),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "content-type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                for line in response:
+                    chunk = _extract_sse_text(line)
+                    if chunk:
+                        yield chunk
+        except (OSError, URLError) as exc:
+            self._warn_once(f"Kimi chat stream failed: {exc}")
+            return
 
     def _messages_url(self) -> str:
         base_url = self.base_url
@@ -171,3 +206,27 @@ def _message_payload(message: ChatMessage) -> dict[str, Any]:
             {"type": "text", "text": message.content or "请看这张图片。"},
         ],
     }
+
+
+def _extract_sse_text(line: bytes | str) -> str:
+    if isinstance(line, bytes):
+        line = line.decode("utf-8", errors="replace")
+    stripped = line.strip()
+    if not stripped or not stripped.startswith("data:"):
+        return ""
+    data = stripped[len("data:"):].strip()
+    if not data or data == "[DONE]":
+        return ""
+    try:
+        raw = json.loads(data)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(raw, dict):
+        return ""
+    if raw.get("type") != "content_block_delta":
+        return ""
+    delta = raw.get("delta")
+    if not isinstance(delta, dict):
+        return ""
+    text = delta.get("text")
+    return text if isinstance(text, str) else ""

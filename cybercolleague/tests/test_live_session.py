@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 from cybercolleague.agent import ChatMessage, ChatModel
-from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 from cybercolleague.context import ContextSource, FakeObserver, ObservedSignal
-from cybercolleague.workflow.clarification import AnswerType, InterruptCost
+from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 from cybercolleague.workflow import (
-    ClarificationStyle,
     ClarificationQuestion,
+    ClarificationStyle,
     LiveSession,
     ObservationIngestor,
     ObservationScheduler,
     WorkflowSession,
 )
+from cybercolleague.workflow.clarification import AnswerType, InterruptCost
 
 
 class FixedChat(ChatModel):
@@ -27,6 +27,24 @@ class FixedChat(ChatModel):
         """Record the call and return the configured response."""
         self.calls.append((list(messages), system))
         return self.response
+
+
+class StreamingChat(ChatModel):
+    """Yield fixed response chunks while recording inputs."""
+
+    def __init__(self, chunks: list[str]) -> None:
+        self.chunks = chunks
+        self.calls: list[tuple[list[ChatMessage], str]] = []
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        """Return the joined chunks for synchronous callers."""
+        self.calls.append((list(messages), system))
+        return "".join(self.chunks)
+
+    def reply_stream(self, messages: list[ChatMessage], *, system: str = ""):
+        """Yield configured chunks for streaming callers."""
+        self.calls.append((list(messages), system))
+        yield from self.chunks
 
 
 def test_on_user_message_sets_goal_then_adds_context():
@@ -50,6 +68,24 @@ def test_on_user_message_sets_goal_then_adds_context():
     ]
     assert "科研助手学弟" in chat.calls[-1][1]
     assert "重点看实验设置" in chat.calls[-1][1]
+
+
+def test_stream_user_message_sets_goal_and_records_joined_reply():
+    """Test streamed live replies are yielded and stored as one history turn."""
+    chat = StreamingChat(["明", "白"])
+    session = WorkflowSession()
+    live = LiveSession(session=session, chat_model=chat)
+
+    chunks = list(live.stream_user_message("帮我读这篇论文"))
+
+    assert chunks == ["明", "白"]
+    assert "".join(chunks) == "明白"
+    assert session.work.goal == "帮我读这篇论文"
+    assert live.history == [
+        ChatMessage(role="user", content="帮我读这篇论文"),
+        ChatMessage(role="assistant", content="明白"),
+    ]
+    assert chat.calls[0][0] == [ChatMessage(role="user", content="帮我读这篇论文")]
 
 
 def test_empty_chat_reply_uses_fallback():

@@ -92,6 +92,7 @@ def main():
 
     if args.command == "server" or args.command is None:
         import uvicorn
+
         from cybercolleague.ui.main import app
 
         logger.info(f"Starting CyberColleague server host={args.host} port={args.port}")
@@ -294,7 +295,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
                     for question in result.questions:
                         print(f"助手: {question}")
                         if voice_reply and tts is not None:
-                            tts.speak(question)
+                            tts.speak_async(question)
                 continue
             if text.startswith("/voice"):
                 if not caps.can_voice_reply:
@@ -382,15 +383,20 @@ def _ask_next_question(live, qa_pending: list[str], tts, voice_reply: bool) -> N
                 break
     print(f"助手: {question}")
     if voice_reply and tts is not None:
-        tts.speak(question)
+        tts.speak_async(question)
 
 
 def _respond(live, text: str, tts, voice_reply: bool) -> str:
-    """Print one assistant reply and optionally read it aloud."""
-    reply = live.on_user_message(text)
-    print(f"助手: {reply}")
+    """Stream one assistant reply and optionally read it aloud."""
+    print("助手: ", end="", flush=True)
+    chunks: list[str] = []
+    for chunk in live.stream_user_message(text):
+        print(chunk, end="", flush=True)
+        chunks.append(chunk)
+    print()
+    reply = "".join(chunks).strip() or "我在听，你继续。"
     if voice_reply and reply and tts is not None:
-        tts.speak(reply)
+        tts.speak_async(reply)
     return reply
 
 

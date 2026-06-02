@@ -7,6 +7,7 @@ import json
 
 from cybercolleague.agent.chat import (
     ChatMessage,
+    ChatModel,
     KimiChatModel,
     NullChatModel,
     default_chat_model,
@@ -16,6 +17,18 @@ from cybercolleague.agent.chat import (
 def test_null_chat_model_returns_empty():
     """Test offline chat returns no content."""
     assert NullChatModel().reply([ChatMessage(role="user", content="hello")]) == ""
+
+
+def test_chat_model_stream_falls_back_to_reply():
+    """Test base stream support yields the complete reply."""
+
+    class FixedChat(ChatModel):
+        def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+            return "complete"
+
+    assert list(FixedChat().reply_stream([ChatMessage(role="user", content="hi")])) == [
+        "complete"
+    ]
 
 
 def test_default_chat_model_uses_null_without_key(monkeypatch):
@@ -133,3 +146,53 @@ def test_kimi_chat_payload_supports_multimodal_messages(monkeypatch):
         },
         {"type": "text", "text": "look"},
     ]
+
+
+def test_kimi_chat_stream_yields_sse_text_chunks(monkeypatch):
+    """Test Kimi streaming parses Anthropic SSE deltas without real network."""
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def __iter__(self):
+            lines = [
+                "event: message_start\n",
+                "\n",
+                'data: {"type":"message_start"}\n',
+                'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"你"}}\n',
+                "data: not-json\n",
+                'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"好"}}\n',
+                "data: [DONE]\n",
+            ]
+            return iter(line.encode("utf-8") for line in lines)
+
+    def fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr("cybercolleague.agent.chat.urlopen", fake_urlopen)
+    model = KimiChatModel(api_key="test-key", model="kimi-test", timeout=1.5)
+
+    chunks = list(model.reply_stream([ChatMessage(role="user", content="hello")]))
+
+    assert chunks == ["你", "好"]
+    assert "".join(chunks) == "你好"
+    assert captured["payload"]["stream"] is True
+    assert captured["timeout"] == 1.5
+
+
+def test_kimi_chat_stream_without_key_yields_nothing(monkeypatch):
+    """Test missing credentials do not raise or produce chunks."""
+
+    def fake_urlopen(_request, _timeout):
+        raise AssertionError("network should not be called")
+
+    monkeypatch.setattr("cybercolleague.agent.chat.urlopen", fake_urlopen)
+
+    assert list(KimiChatModel(api_key="").reply_stream([ChatMessage("user", "hi")])) == []

@@ -9,13 +9,16 @@ import platform
 import shutil
 import subprocess
 import tempfile
+import threading
 from abc import ABC, abstractmethod
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_TTS_VOICE = "zh-CN-XiaoxiaoNeural"
+_SPEAK_LOCK = threading.RLock()
 
 
 class TextToSpeech(ABC):
@@ -24,6 +27,18 @@ class TextToSpeech(ABC):
     @abstractmethod
     def speak(self, text: str) -> bool:
         """Synthesize and play the text. Return True on success, False if unavailable."""
+
+    def speak_async(self, text: str) -> None:
+        """Synthesize and play text in a background daemon thread."""
+
+        def worker() -> None:
+            try:
+                with _SPEAK_LOCK:
+                    self.speak(text)
+            except Exception:  # noqa: BLE001 - async speech must never break callers.
+                logger.debug("background speech failed", exc_info=True)
+
+        threading.Thread(target=worker, daemon=True).start()
 
 
 class EdgeTTS(TextToSpeech):
@@ -57,22 +72,21 @@ class EdgeTTS(TextToSpeech):
             if command is None:
                 self._warn_once("no supported audio player found")
                 return False
-            subprocess.run(
-                command,
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+            with _SPEAK_LOCK:
+                subprocess.run(
+                    command,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
             return True
         except Exception as exc:  # noqa: BLE001 - TTS is optional runtime capability.
             self._warn_once(f"edge-tts speech failed: {exc}")
             return False
         finally:
             if temp_path is not None:
-                try:
+                with suppress(OSError):
                     temp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
 
     async def _save_mp3(self, text: str, path: Path) -> None:
         module = importlib.import_module("edge_tts")

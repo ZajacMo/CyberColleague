@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from cybercolleague.agent import ChatMessage, ChatModel, default_chat_model
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 
-from .digestion import ClarificationStyle
 from .deep_reading import DeepReader, DeepReadResult
+from .digestion import ClarificationStyle
 from .information_checklist import ChecklistEngine, InformationChecklist
 from .intake_queue import IntakeQueue
 from .observation_scheduler import ObservationScheduler
@@ -47,39 +48,32 @@ class LiveSession:
 
     def on_user_message(self, text: str) -> str:
         """Process one typed or transcribed user message."""
-        normalized = text.strip()
-        if not normalized:
+        messages = self._chat_messages_for_user(text)
+        if not messages:
             return "我在听，你继续。"
-
-        if not self.session.work.goal:
-            self.session.add_user_goal(normalized)
-        else:
-            self.session.add_user_context(
-                normalized,
-                title="Live conversation",
-                role=ContextRole.IMPORTANT_NOTE,
-                importance=ContextImportance.HIGH,
-                pinned=True,
-            )
-
-        user_message = ChatMessage(role="user", content=normalized)
-        self.history.append(user_message)
-        messages = list(self.history)
-        if self._should_attach_screen(normalized):
-            image_bytes = self._latest_screen_image()
-            capture_id = self._latest_screen_capture_id()
-            if image_bytes is not None and capture_id:
-                messages[-1] = ChatMessage(
-                    role=user_message.role,
-                    content=user_message.content,
-                    image_bytes=image_bytes,
-                )
-                self._last_attached_capture_id = capture_id
         reply = self.chat_model.reply(messages, system=self._system_prompt()).strip()
         if not reply:
             reply = "我在听，你继续。"
         self.history.append(ChatMessage(role="assistant", content=reply))
         return reply
+
+    def stream_user_message(self, text: str) -> Iterator[str]:
+        """Process one user message and yield assistant reply chunks."""
+        messages = self._chat_messages_for_user(text)
+        if not messages:
+            yield "我在听，你继续。"
+            return
+
+        chunks: list[str] = []
+        for chunk in self.chat_model.reply_stream(messages, system=self._system_prompt()):
+            if not chunk:
+                continue
+            chunks.append(chunk)
+            yield chunk
+        reply = "".join(chunks).strip() or "我在听，你继续。"
+        if not chunks:
+            yield reply
+        self.history.append(ChatMessage(role="assistant", content=reply))
 
     def start_task(self, goal: str) -> InformationChecklist:
         """Start optional rolling checklist intake for a task goal."""
@@ -173,6 +167,38 @@ class LiveSession:
         if self.checklist_engine is None:
             self.checklist_engine = ChecklistEngine(chat_model=self.chat_model)
         return self.checklist_engine
+
+    def _chat_messages_for_user(self, text: str) -> list[ChatMessage]:
+        """Record one user turn and return chat messages for the model call."""
+        normalized = text.strip()
+        if not normalized:
+            return []
+
+        if not self.session.work.goal:
+            self.session.add_user_goal(normalized)
+        else:
+            self.session.add_user_context(
+                normalized,
+                title="Live conversation",
+                role=ContextRole.IMPORTANT_NOTE,
+                importance=ContextImportance.HIGH,
+                pinned=True,
+            )
+
+        user_message = ChatMessage(role="user", content=normalized)
+        self.history.append(user_message)
+        messages = list(self.history)
+        if self._should_attach_screen(normalized):
+            image_bytes = self._latest_screen_image()
+            capture_id = self._latest_screen_capture_id()
+            if image_bytes is not None and capture_id:
+                messages[-1] = ChatMessage(
+                    role=user_message.role,
+                    content=user_message.content,
+                    image_bytes=image_bytes,
+                )
+                self._last_attached_capture_id = capture_id
+        return messages
 
     def screen_image_for(self, capture_id: str) -> bytes | None:
         """Return PNG bytes for a stored screen frame by capture id, if available."""
