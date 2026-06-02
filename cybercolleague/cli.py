@@ -386,18 +386,51 @@ def _ask_next_question(live, qa_pending: list[str], tts, voice_reply: bool) -> N
         tts.speak_async(question)
 
 
+_SENTENCE_ENDINGS = "。！？!?\n"
+
+
 def _respond(live, text: str, tts, voice_reply: bool) -> str:
-    """Stream one assistant reply and optionally read it aloud."""
+    """Stream one assistant reply, speaking each sentence as it completes.
+
+    Instead of waiting for the whole reply before synthesizing speech, flush a
+    full sentence to TTS as soon as its ending punctuation streams in, so the
+    voice follows the text closely. _SPEAK_LOCK serializes playback in order.
+    """
+    speak = voice_reply and tts is not None
     print("助手: ", end="", flush=True)
     chunks: list[str] = []
+    buffer = ""  # accumulates text not yet spoken
     for chunk in live.stream_user_message(text):
         print(chunk, end="", flush=True)
         chunks.append(chunk)
+        if speak:
+            buffer += chunk
+            # Speak each completed sentence the moment it finishes.
+            while True:
+                cut = _first_sentence_end(buffer)
+                if cut is None:
+                    break
+                sentence = buffer[: cut + 1].strip()
+                buffer = buffer[cut + 1:]
+                if sentence:
+                    tts.speak_async(sentence)
     print()
     reply = "".join(chunks).strip() or "我在听，你继续。"
-    if voice_reply and reply and tts is not None:
-        tts.speak_async(reply)
+    if speak:
+        tail = buffer.strip()
+        if tail:
+            tts.speak_async(tail)
+        elif not chunks:
+            tts.speak_async(reply)
     return reply
+
+
+def _first_sentence_end(text: str) -> int | None:
+    """Return the index of the first sentence-ending char, or None."""
+    for i, ch in enumerate(text):
+        if ch in _SENTENCE_ENDINGS:
+            return i
+    return None
 
 
 def _build_live_workflow_session():
