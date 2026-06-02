@@ -394,14 +394,19 @@ def _ask_next_question(live, qa_pending: list[str], player) -> None:
 
 
 _SENTENCE_ENDINGS = "。！？!?\n"
+# Group sentences into chunks of at least this many chars before speaking.
+# edge-tts pads each clip with ~1s of leading/trailing silence, so speaking
+# every short sentence separately stacks up silence and feels choppy. Merging
+# into longer "phrase groups" means far fewer clips and smoother playback.
+_MIN_SPEAK_CHARS = 24
 
 
 def _respond(live, text: str, player) -> str:
-    """Stream one assistant reply, speaking each sentence as it completes.
+    """Stream one assistant reply, speaking it in phrase groups as it streams.
 
-    Instead of waiting for the whole reply before synthesizing speech, flush a
-    full sentence to the speech player as soon as its ending punctuation
-    streams in, so synthesis can run ahead while playback stays in order.
+    Flush a phrase group to the speech player once it ends on sentence
+    punctuation AND is long enough, so synthesis runs ahead while playback
+    stays in order, without the per-sentence silence stacking up.
     """
     speak = player is not None
     print("助手: ", end="", flush=True)
@@ -412,15 +417,13 @@ def _respond(live, text: str, player) -> str:
         chunks.append(chunk)
         if speak:
             buffer += chunk
-            # Speak each completed sentence the moment it finishes.
-            while True:
-                cut = _first_sentence_end(buffer)
-                if cut is None:
-                    break
-                sentence = buffer[: cut + 1].strip()
+            # Flush a phrase group: ends on punctuation and is long enough.
+            cut = _last_sentence_end(buffer)
+            if cut is not None and len(buffer[: cut + 1].strip()) >= _MIN_SPEAK_CHARS:
+                group = buffer[: cut + 1].strip()
                 buffer = buffer[cut + 1:]
-                if sentence:
-                    player.enqueue(sentence)
+                if group:
+                    player.enqueue(group)
     print()
     reply = "".join(chunks).strip() or "我在听，你继续。"
     if speak:
@@ -432,10 +435,14 @@ def _respond(live, text: str, player) -> str:
     return reply
 
 
-def _first_sentence_end(text: str) -> int | None:
-    """Return the index of the first sentence-ending char, or None."""
-    for i, ch in enumerate(text):
-        if ch in _SENTENCE_ENDINGS:
+def _last_sentence_end(text: str) -> int | None:
+    """Return the index of the last sentence-ending char, or None.
+
+    Using the last ending (not the first) lets several short sentences merge
+    into one phrase group instead of being spoken one tiny clip at a time.
+    """
+    for i in range(len(text) - 1, -1, -1):
+        if text[i] in _SENTENCE_ENDINGS:
             return i
     return None
 
