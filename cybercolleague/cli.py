@@ -393,37 +393,41 @@ def _ask_next_question(live, qa_pending: list[str], player) -> None:
         player.enqueue(question)
 
 
-_SENTENCE_ENDINGS = "。！？!?\n"
-# Group sentences into chunks of at least this many chars before speaking.
-# edge-tts pads each clip with ~1s of leading/trailing silence, so speaking
-# every short sentence separately stacks up silence and feels choppy. Merging
-# into longer "phrase groups" means far fewer clips and smoother playback.
-_MIN_SPEAK_CHARS = 24
+# Clause boundaries (incl. commas) let us start speaking as early as possible.
+_CLAUSE_BOUNDARIES = "。！？!?，,、；;：:\n"
+# The first clause flushes as soon as it forms (start talking ASAP); later
+# clauses wait for a slightly longer chunk so playback stays smooth. Silence is
+# trimmed from every clip (EdgeTTS), so short first clauses no longer feel choppy.
+_FIRST_CLAUSE_MIN = 2
+_LATER_CLAUSE_MIN = 12
 
 
 def _respond(live, text: str, player) -> str:
-    """Stream one assistant reply, speaking it in phrase groups as it streams.
+    """Stream one assistant reply, speaking each clause as soon as it forms.
 
-    Flush a phrase group to the speech player once it ends on sentence
-    punctuation AND is long enough, so synthesis runs ahead while playback
-    stays in order, without the per-sentence silence stacking up.
+    The first clause is flushed to speech the moment it ends on punctuation, so
+    the voice starts almost as soon as the text does; later clauses are spoken
+    as they stream while synthesis runs ahead. Per-clip silence is trimmed, so
+    speaking clause-by-clause stays smooth instead of choppy.
     """
     speak = player is not None
     print("助手: ", end="", flush=True)
     chunks: list[str] = []
     buffer = ""  # accumulates text not yet spoken
+    spoken_any = False
     for chunk in live.stream_user_message(text):
         print(chunk, end="", flush=True)
         chunks.append(chunk)
         if speak:
             buffer += chunk
-            # Flush a phrase group: ends on punctuation and is long enough.
-            cut = _last_sentence_end(buffer)
-            if cut is not None and len(buffer[: cut + 1].strip()) >= _MIN_SPEAK_CHARS:
-                group = buffer[: cut + 1].strip()
+            min_len = _LATER_CLAUSE_MIN if spoken_any else _FIRST_CLAUSE_MIN
+            cut = _last_clause_end(buffer)
+            if cut is not None and len(buffer[: cut + 1].strip()) >= min_len:
+                clause = buffer[: cut + 1].strip()
                 buffer = buffer[cut + 1:]
-                if group:
-                    player.enqueue(group)
+                if clause:
+                    player.enqueue(clause)
+                    spoken_any = True
     print()
     reply = "".join(chunks).strip() or "我在听，你继续。"
     if speak:
@@ -435,14 +439,10 @@ def _respond(live, text: str, player) -> str:
     return reply
 
 
-def _last_sentence_end(text: str) -> int | None:
-    """Return the index of the last sentence-ending char, or None.
-
-    Using the last ending (not the first) lets several short sentences merge
-    into one phrase group instead of being spoken one tiny clip at a time.
-    """
+def _last_clause_end(text: str) -> int | None:
+    """Return the index of the last clause-boundary char, or None."""
     for i in range(len(text) - 1, -1, -1):
-        if text[i] in _SENTENCE_ENDINGS:
+        if text[i] in _CLAUSE_BOUNDARIES:
             return i
     return None
 
