@@ -81,7 +81,9 @@ class EdgeTTS(TextToSpeech):
             with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as temp_file:
                 temp_path = Path(temp_file.name)
             asyncio.run(self._save_mp3(normalized, temp_path))
-            return str(temp_path)
+            # edge-tts pads each clip with ~0.5s of leading/trailing silence;
+            # trim it so queued sentences play back-to-back like natural speech.
+            return _trim_silence(str(temp_path))
         except Exception as exc:  # noqa: BLE001 - TTS is optional runtime capability.
             self._warn_once(f"edge-tts synthesis failed: {exc}")
             if temp_path is not None:
@@ -150,6 +152,43 @@ def _settings_tts_voice() -> str:
     except Exception:  # noqa: BLE001 - settings are optional; use default voice.
         return DEFAULT_TTS_VOICE
     return getattr(settings, "tts_voice", "") or DEFAULT_TTS_VOICE
+
+
+def _trim_silence(path: str) -> str:
+    """Trim leading/trailing silence from an audio file with ffmpeg.
+
+    Returns a path to the trimmed file (replacing the original) on success, or
+    the original path unchanged when ffmpeg is unavailable or trimming fails —
+    speech must keep working without ffmpeg installed.
+    """
+    if shutil.which("ffmpeg") is None:
+        return path
+    trimmed = f"{path}.trim.mp3"
+    try:
+        result = subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", path,
+                "-af",
+                # Cut silence at the start, and all silent runs at the end.
+                "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05"
+                ":stop_periods=-1:stop_threshold=-50dB:stop_silence=0.05",
+                trimmed,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        if result.returncode != 0 or not Path(trimmed).exists() or Path(trimmed).stat().st_size == 0:
+            with suppress(OSError):
+                Path(trimmed).unlink(missing_ok=True)
+            return path
+        with suppress(OSError):
+            Path(path).unlink(missing_ok=True)
+        return trimmed
+    except Exception:  # noqa: BLE001 - trimming is best-effort; fall back to original.
+        with suppress(OSError):
+            Path(trimmed).unlink(missing_ok=True)
+        return path
 
 
 def _player_command(path: str) -> list[str] | None:
