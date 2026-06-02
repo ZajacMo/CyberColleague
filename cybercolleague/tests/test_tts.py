@@ -14,6 +14,15 @@ def test_null_tts_returns_false():
     assert NullTTS().speak("你好") is False
 
 
+def test_null_tts_split_methods_are_unavailable():
+    """Test offline TTS split synthesis/playback methods are no-ops."""
+    tts = NullTTS()
+
+    assert tts.synthesize("你好") is None
+    assert tts.play_file("/tmp/missing.mp3") is False
+    assert tts.speak("你好") is False
+
+
 def test_speak_async_returns_without_waiting_for_speech():
     """Test async speech dispatch does not block the caller."""
 

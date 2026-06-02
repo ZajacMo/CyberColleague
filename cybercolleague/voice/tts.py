@@ -28,6 +28,14 @@ class TextToSpeech(ABC):
     def speak(self, text: str) -> bool:
         """Synthesize and play the text. Return True on success, False if unavailable."""
 
+    def synthesize(self, text: str) -> str | None:
+        """Synthesize text to an audio file and return its path, if available."""
+        return None
+
+    def play_file(self, path: str) -> bool:
+        """Play an existing audio file. Return True on success."""
+        return False
+
     def speak_async(self, text: str) -> None:
         """Synthesize and play text in a background daemon thread."""
 
@@ -54,21 +62,37 @@ class EdgeTTS(TextToSpeech):
 
     def speak(self, text: str) -> bool:
         """Synthesize text to an MP3 file and play it with a system player."""
-        normalized = text.strip()
-        if not normalized:
-            return False
-
-        command = _player_command("")
-        if command is None:
+        if _player_command("") is None:
             self._warn_once("no supported audio player found")
             return False
+        path = self.synthesize(text)
+        if path is None:
+            return False
+        return self.play_file(path)
+
+    def synthesize(self, text: str) -> str | None:
+        """Synthesize text to an MP3 temp file and return its path."""
+        normalized = text.strip()
+        if not normalized:
+            return None
 
         temp_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as temp_file:
                 temp_path = Path(temp_file.name)
             asyncio.run(self._save_mp3(normalized, temp_path))
-            command = _player_command(str(temp_path))
+            return str(temp_path)
+        except Exception as exc:  # noqa: BLE001 - TTS is optional runtime capability.
+            self._warn_once(f"edge-tts synthesis failed: {exc}")
+            if temp_path is not None:
+                with suppress(OSError):
+                    temp_path.unlink(missing_ok=True)
+            return None
+
+    def play_file(self, path: str) -> bool:
+        """Play an existing audio file with the system player."""
+        try:
+            command = _player_command(path)
             if command is None:
                 self._warn_once("no supported audio player found")
                 return False
@@ -81,12 +105,11 @@ class EdgeTTS(TextToSpeech):
                 )
             return True
         except Exception as exc:  # noqa: BLE001 - TTS is optional runtime capability.
-            self._warn_once(f"edge-tts speech failed: {exc}")
+            self._warn_once(f"edge-tts playback failed: {exc}")
             return False
         finally:
-            if temp_path is not None:
-                with suppress(OSError):
-                    temp_path.unlink(missing_ok=True)
+            with suppress(OSError):
+                Path(path).unlink(missing_ok=True)
 
     async def _save_mp3(self, text: str, path: Path) -> None:
         module = importlib.import_module("edge_tts")

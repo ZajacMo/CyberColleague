@@ -173,11 +173,11 @@ def handle_live_command(args: argparse.Namespace) -> None:
         from cybercolleague.voice import VoiceInput
 
         voice_input = VoiceInput()
-    tts = None
+    player = None
     if voice_reply:
-        from cybercolleague.voice import default_tts
+        from cybercolleague.voice import SpeechPlayer, default_tts
 
-        tts = default_tts()
+        player = SpeechPlayer(default_tts())
     print(_live_start_message(caps, voice_reply=voice_reply, screen_enabled=scheduler is not None))
     live.start()
     recording = False
@@ -203,7 +203,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
                         )
                     else:
                         print(f"你（语音）: {speech_text}")
-                        _respond(live, speech_text, tts, voice_reply)
+                        _respond(live, speech_text, player)
                 else:
                     print("没听清，再说一次")
                 continue
@@ -224,7 +224,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 still_empty = {slot.key for slot in live.checklist.missing()}
                 qa_pending[:] = [key for key in qa_pending if key in still_empty]
                 if qa_pending:
-                    _ask_next_question(live, qa_pending, tts, voice_reply)
+                    _ask_next_question(live, qa_pending, player)
                 else:
                     print("好，我问的都过了一遍，可以开始推进了。")
                     print(_checklist_progress(live, done=True))
@@ -262,7 +262,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 qa_pending.clear()
                 qa_pending.extend(slot.key for slot in missing_slots)
                 print("我已经听完，有几点想问你（一次一个，你答完我再问下一个）：")
-                _ask_next_question(live, qa_pending, tts, voice_reply)
+                _ask_next_question(live, qa_pending, player)
                 continue
             if text == "/checklist":
                 if live.checklist is None:
@@ -294,8 +294,8 @@ def handle_live_command(args: argparse.Namespace) -> None:
                         print(f"总结: {summary[:80]}")
                     for question in result.questions:
                         print(f"助手: {question}")
-                        if voice_reply and tts is not None:
-                            tts.speak_async(question)
+                        if player is not None:
+                            player.enqueue(question)
                 continue
             if text.startswith("/voice"):
                 if not caps.can_voice_reply:
@@ -304,8 +304,13 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 parts = text.split()
                 if len(parts) == 2 and parts[1] in {"on", "off"}:
                     voice_reply = parts[1] == "on"
-                    if voice_reply and tts is None:
-                        tts = default_tts()
+                    if voice_reply and player is None:
+                        from cybercolleague.voice import SpeechPlayer, default_tts
+
+                        player = SpeechPlayer(default_tts())
+                    if not voice_reply and player is not None:
+                        player.shutdown()
+                        player = None
                     print(f"助手朗读已{'开启' if voice_reply else '关闭'}。")
                 else:
                     print("用法: /voice on 或 /voice off")
@@ -328,8 +333,10 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 live.ingest_async(text=text)
                 print(f"📝 已收到（后台整理中，待处理 {live.pending_intake()} 段）")
                 continue
-            _respond(live, text, tts, voice_reply)
+            _respond(live, text, player)
     finally:
+        if player is not None:
+            player.shutdown()
         live.stop()
 
 
@@ -370,7 +377,7 @@ def _checklist_progress(live, *, done: bool = False) -> str:
     return f"已知 {filled} / 共 {total}"
 
 
-def _ask_next_question(live, qa_pending: list[str], tts, voice_reply: bool) -> None:
+def _ask_next_question(live, qa_pending: list[str], player) -> None:
     """Ask about the first remaining empty slot, one at a time, by slot key."""
     if not qa_pending:
         return
@@ -382,21 +389,21 @@ def _ask_next_question(live, qa_pending: list[str], tts, voice_reply: bool) -> N
                 question = slot.description or key
                 break
     print(f"助手: {question}")
-    if voice_reply and tts is not None:
-        tts.speak_async(question)
+    if player is not None:
+        player.enqueue(question)
 
 
 _SENTENCE_ENDINGS = "。！？!?\n"
 
 
-def _respond(live, text: str, tts, voice_reply: bool) -> str:
+def _respond(live, text: str, player) -> str:
     """Stream one assistant reply, speaking each sentence as it completes.
 
     Instead of waiting for the whole reply before synthesizing speech, flush a
-    full sentence to TTS as soon as its ending punctuation streams in, so the
-    voice follows the text closely. _SPEAK_LOCK serializes playback in order.
+    full sentence to the speech player as soon as its ending punctuation
+    streams in, so synthesis can run ahead while playback stays in order.
     """
-    speak = voice_reply and tts is not None
+    speak = player is not None
     print("助手: ", end="", flush=True)
     chunks: list[str] = []
     buffer = ""  # accumulates text not yet spoken
@@ -413,15 +420,15 @@ def _respond(live, text: str, tts, voice_reply: bool) -> str:
                 sentence = buffer[: cut + 1].strip()
                 buffer = buffer[cut + 1:]
                 if sentence:
-                    tts.speak_async(sentence)
+                    player.enqueue(sentence)
     print()
     reply = "".join(chunks).strip() or "我在听，你继续。"
     if speak:
         tail = buffer.strip()
         if tail:
-            tts.speak_async(tail)
+            player.enqueue(tail)
         elif not chunks:
-            tts.speak_async(reply)
+            player.enqueue(reply)
     return reply
 
 
