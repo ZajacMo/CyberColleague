@@ -168,10 +168,15 @@ def _trim_silence(path: str) -> str:
         result = subprocess.run(
             [
                 "ffmpeg", "-y", "-i", path,
+                # Trim only the leading and trailing silence, NOT pauses inside
+                # the clip: cut the head, reverse, cut the new head (old tail),
+                # reverse back. A milder -40dB threshold keeps soft onset
+                # consonants so quiet syllables are not swallowed.
                 "-af",
-                # Cut silence at the start, and all silent runs at the end.
-                "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05"
-                ":stop_periods=-1:stop_threshold=-50dB:stop_silence=0.05",
+                "silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.1"
+                ",areverse"
+                ",silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.1"
+                ",areverse",
                 trimmed,
             ],
             stdout=subprocess.DEVNULL,
