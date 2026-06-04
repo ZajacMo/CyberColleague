@@ -8,6 +8,7 @@ import { getSidebarIconLabel } from '@renderer/i18n/label'
 import { getDefaultRouteTitle } from '@renderer/utils/routeTitle'
 import type { SidebarIcon as SidebarIconType } from '@shared/data/preference/preferenceTypes'
 import {
+  Bot,
   Code,
   FileSearch,
   Folder,
@@ -31,6 +32,8 @@ import type { SidebarMenuItem, SidebarUser } from '../Sidebar/types'
 
 const APP_LOGO = <img src={AppLogo} alt="Cherry Studio" className="h-9 w-9 rounded-lg" draggable={false} />
 const noop = () => {}
+const CYBER_COLLEAGUE_ID = 'cybercolleague'
+const CYBER_COLLEAGUE_PATH = '/app/cybercolleague'
 
 const routePrefixMap: Record<SidebarIconType, string> = {
   assistants: '/app/chat',
@@ -64,7 +67,11 @@ function getMenuPath(icon: SidebarIconType): string {
   return routePrefixMap[icon] || ''
 }
 
-function resolveActiveItem(pathname: string): SidebarIconType | '' {
+function resolveActiveItem(pathname: string): SidebarIconType | typeof CYBER_COLLEAGUE_ID | '' {
+  if (pathname === CYBER_COLLEAGUE_PATH || pathname.startsWith(`${CYBER_COLLEAGUE_PATH}/`)) {
+    return CYBER_COLLEAGUE_ID
+  }
+
   const match = (Object.entries(routePrefixMap) as Array<[SidebarIconType, string]>).find(
     ([, prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   )
@@ -106,8 +113,8 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
   const pathname = activeTab?.url || '/'
 
   const items = useMemo<SidebarMenuItem[]>(
-    () =>
-      visibleSidebarIcons.flatMap((icon) => {
+    () => [
+      ...visibleSidebarIcons.flatMap((icon) => {
         const path = getMenuPath(icon)
         const Icon = iconMap[icon]
         if (!path || !Icon) {
@@ -121,6 +128,12 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
           }
         ]
       }),
+      {
+        id: CYBER_COLLEAGUE_ID,
+        label: 'CyberColleague',
+        icon: Bot
+      }
+    ],
     [visibleSidebarIcons]
   )
 
@@ -128,6 +141,26 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
 
   const handleNavigate = useCallback(
     async (menuItemId: string) => {
+      if (menuItemId === CYBER_COLLEAGUE_ID) {
+        try {
+          await modelGenerating()
+        } catch {
+          return
+        }
+
+        if (activeTab?.isPinned) {
+          openTab(CYBER_COLLEAGUE_PATH, { forceNew: true, title: 'CyberColleague' })
+          return
+        }
+
+        if (activeTab && activeTab.id !== 'home') {
+          updateTab(activeTab.id, { url: CYBER_COLLEAGUE_PATH, title: 'CyberColleague', icon: undefined })
+        } else {
+          openTab(CYBER_COLLEAGUE_PATH, { forceNew: true, title: 'CyberColleague' })
+        }
+        return
+      }
+
       const menuId = menuItemId as SidebarIconType
       const path = getMenuPath(menuId)
       if (!path) return

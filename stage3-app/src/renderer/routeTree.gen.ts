@@ -39,6 +39,7 @@ import { Route as AppNotesRouteImport } from './routes/app/notes'
 import { Route as AppLibraryRouteImport } from './routes/app/library'
 import { Route as AppKnowledgeRouteImport } from './routes/app/knowledge'
 import { Route as AppFilesRouteImport } from './routes/app/files'
+import { Route as AppCybercolleagueRouteImport } from './routes/app/cybercolleague'
 import { Route as AppCodeRouteImport } from './routes/app/code'
 import { Route as AppChatRouteImport } from './routes/app/chat'
 import { Route as AppAssistantRouteImport } from './routes/app/assistant'
@@ -207,6 +208,11 @@ const AppFilesRoute = AppFilesRouteImport.update({
   path: '/files',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCybercolleagueRoute = AppCybercolleagueRouteImport.update({
+  id: '/cybercolleague',
+  path: '/cybercolleague',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCodeRoute = AppCodeRouteImport.update({
   id: '/code',
   path: '/code',
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/app/assistant': typeof AppAssistantRoute
   '/app/chat': typeof AppChatRoute
   '/app/code': typeof AppCodeRoute
+  '/app/cybercolleague': typeof AppCybercolleagueRoute
   '/app/files': typeof AppFilesRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/library': typeof AppLibraryRoute
@@ -345,6 +352,7 @@ export interface FileRoutesByTo {
   '/app/assistant': typeof AppAssistantRoute
   '/app/chat': typeof AppChatRoute
   '/app/code': typeof AppCodeRoute
+  '/app/cybercolleague': typeof AppCybercolleagueRoute
   '/app/files': typeof AppFilesRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/library': typeof AppLibraryRoute
@@ -393,6 +401,7 @@ export interface FileRoutesById {
   '/app/assistant': typeof AppAssistantRoute
   '/app/chat': typeof AppChatRoute
   '/app/code': typeof AppCodeRoute
+  '/app/cybercolleague': typeof AppCybercolleagueRoute
   '/app/files': typeof AppFilesRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/library': typeof AppLibraryRoute
@@ -443,6 +452,7 @@ export interface FileRouteTypes {
     | '/app/assistant'
     | '/app/chat'
     | '/app/code'
+    | '/app/cybercolleague'
     | '/app/files'
     | '/app/knowledge'
     | '/app/library'
@@ -490,6 +500,7 @@ export interface FileRouteTypes {
     | '/app/assistant'
     | '/app/chat'
     | '/app/code'
+    | '/app/cybercolleague'
     | '/app/files'
     | '/app/knowledge'
     | '/app/library'
@@ -537,6 +548,7 @@ export interface FileRouteTypes {
     | '/app/assistant'
     | '/app/chat'
     | '/app/code'
+    | '/app/cybercolleague'
     | '/app/files'
     | '/app/knowledge'
     | '/app/library'
@@ -796,6 +808,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFilesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/cybercolleague': {
+      id: '/app/cybercolleague'
+      path: '/cybercolleague'
+      fullPath: '/app/cybercolleague'
+      preLoaderRoute: typeof AppCybercolleagueRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/code': {
       id: '/app/code'
       path: '/code'
@@ -916,6 +935,7 @@ interface AppRouteChildren {
   AppAssistantRoute: typeof AppAssistantRoute
   AppChatRoute: typeof AppChatRoute
   AppCodeRoute: typeof AppCodeRoute
+  AppCybercolleagueRoute: typeof AppCybercolleagueRoute
   AppFilesRoute: typeof AppFilesRoute
   AppKnowledgeRoute: typeof AppKnowledgeRoute
   AppLibraryRoute: typeof AppLibraryRoute
@@ -933,6 +953,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAssistantRoute: AppAssistantRoute,
   AppChatRoute: AppChatRoute,
   AppCodeRoute: AppCodeRoute,
+  AppCybercolleagueRoute: AppCybercolleagueRoute,
   AppFilesRoute: AppFilesRoute,
   AppKnowledgeRoute: AppKnowledgeRoute,
   AppLibraryRoute: AppLibraryRoute,
