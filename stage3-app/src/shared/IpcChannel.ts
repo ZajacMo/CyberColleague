@@ -93,6 +93,10 @@ export enum IpcChannel {
   Python_ExecutionRequest = 'python:execution-request',
   Python_ExecutionResponse = 'python:execution-response',
 
+  // CyberColleague
+  CyberColleague_Request = 'cybercolleague:request',
+  CyberColleague_StreamChat = 'cybercolleague:stream-chat',
+
   // agent messages
   AgentMessage_PersistExchange = 'agent-message:persist-exchange',
   AgentMessage_GetHistory = 'agent-message:get-history',

@@ -847,6 +847,18 @@ const api = {
     removeCustomTerminalPath: (terminalId: string): Promise<void> =>
       ipcRenderer.invoke(IpcChannel.CodeCli_RemoveCustomTerminalPath, terminalId)
   },
+  cyberColleague: {
+    request: (method: string, params?: unknown): Promise<unknown> =>
+      ipcRenderer.invoke(IpcChannel.CyberColleague_Request, method, params),
+    streamChat: (text: string, onChunk: (chunk: string) => void): Promise<unknown> => {
+      const channel = 'cybercolleague:chunk'
+      const listener = (_event: Electron.IpcRendererEvent, chunk: string) => onChunk(chunk)
+      ipcRenderer.on(channel, listener)
+      return ipcRenderer.invoke(IpcChannel.CyberColleague_StreamChat, text).finally(() => {
+        ipcRenderer.removeListener(channel, listener)
+      })
+    }
+  },
   ocr: {
     ocr: (file: SupportedOcrFile, provider: OcrProvider): Promise<OcrResult> =>
       ipcRenderer.invoke(IpcChannel.OCR_ocr, file, provider),
