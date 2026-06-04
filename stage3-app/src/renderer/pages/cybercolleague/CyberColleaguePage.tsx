@@ -325,28 +325,34 @@ const CyberColleaguePage: FC = () => {
                       已知 {progress.filled} / 共 {progress.total}
                     </div>
                   )}
-                  <div className="flex overflow-hidden rounded-md border border-border">
-                    <Button
-                      variant={handoffMode === 'agent' ? 'default' : 'ghost'}
-                      size="sm"
+                  <div className="flex items-center gap-1 text-xs text-foreground-secondary">
+                    <span>执行方式:</span>
+                    <button
+                      type="button"
                       onClick={() => setHandoffMode('agent')}
-                      disabled={isBusy}>
+                      disabled={isBusy}
+                      className={
+                        handoffMode === 'agent' ? 'font-medium text-foreground underline' : 'hover:underline'
+                      }>
                       自主执行
-                    </Button>
-                    <Button
-                      variant={handoffMode === 'chat' ? 'default' : 'ghost'}
-                      size="sm"
+                    </button>
+                    <span>/</span>
+                    <button
+                      type="button"
                       onClick={() => setHandoffMode('chat')}
-                      disabled={isBusy}>
+                      disabled={isBusy}
+                      className={
+                        handoffMode === 'chat' ? 'font-medium text-foreground underline' : 'hover:underline'
+                      }>
                       对话执行
-                    </Button>
+                    </button>
                   </div>
                   <Button
-                    variant="outline"
+                    variant="default"
                     onClick={handleHandoffToCherry}
                     loading={isHandingOff}
                     disabled={isBusy || !canUseChecklistActions}>
-                    交给 Cherry 执行
+                    {handoffMode === 'agent' ? '▶ 交给 Cherry 自主执行' : '▶ 交给 Cherry 对话'}
                   </Button>
                 </div>
               </div>
