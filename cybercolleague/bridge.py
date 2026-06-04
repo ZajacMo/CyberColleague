@@ -1,0 +1,172 @@
+"""Line-delimited JSON-RPC bridge for the stage-1/2 live session."""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Callable
+from typing import Any
+
+
+ChunkWriter = Callable[[dict[str, Any]], None]
+
+
+class BridgeSession:
+    """Hold the reusable LiveSession behind the JSON-RPC bridge."""
+
+    def __init__(self, live: Any | None = None) -> None:
+        self.live = live if live is not None else self._build_live_session()
+
+    @staticmethod
+    def _build_live_session() -> Any:
+        from cybercolleague.agent import default_chat_model
+        from cybercolleague.workflow import ChecklistEngine, LiveSession, WorkflowSession
+
+        chat_model = default_chat_model()
+        return LiveSession(
+            session=WorkflowSession(),
+            chat_model=chat_model,
+            checklist_engine=ChecklistEngine(chat_model=chat_model),
+            scheduler=None,
+            attach_screen=False,
+        )
+
+
+def handle_request(
+    session: BridgeSession | Any,
+    req: dict[str, Any],
+    *,
+    emit_chunk: ChunkWriter | None = None,
+) -> dict[str, Any]:
+    """Dispatch one parsed JSON-RPC request and return the final response."""
+    request_id = req.get("id")
+    method = req.get("method")
+    params = req.get("params", {})
+    if not isinstance(method, str) or not method:
+        return _error(request_id, "missing method")
+    if not isinstance(params, dict):
+        return _error(request_id, "params must be an object")
+
+    live = getattr(session, "live", session)
+    try:
+        result = _dispatch(live, method, params, request_id=request_id, emit_chunk=emit_chunk)
+    except Exception as exc:  # noqa: BLE001 - one bad request must not stop the bridge.
+        return _error(request_id, str(exc) or exc.__class__.__name__)
+    return {"id": request_id, "ok": True, "result": result}
+
+
+def handle_line(
+    session: BridgeSession | Any,
+    line: str,
+    *,
+    emit_chunk: ChunkWriter | None = None,
+) -> dict[str, Any]:
+    """Parse and dispatch one input line, isolating malformed JSON."""
+    try:
+        req = json.loads(line)
+    except json.JSONDecodeError:
+        return _error(None, "bad request")
+    if not isinstance(req, dict):
+        return _error(None, "bad request")
+    return handle_request(session, req, emit_chunk=emit_chunk)
+
+
+def main() -> None:
+    """Read line-delimited JSON-RPC requests from stdin and write responses."""
+    bridge = BridgeSession()
+
+    def emit(message: dict[str, Any]) -> None:
+        _write_json(message)
+
+    for line in sys.stdin:
+        response = handle_line(bridge, line, emit_chunk=emit)
+        _write_json(response)
+
+
+def _dispatch(
+    live: Any,
+    method: str,
+    params: dict[str, Any],
+    *,
+    request_id: Any,
+    emit_chunk: ChunkWriter | None,
+) -> dict[str, Any]:
+    if method == "ping":
+        return {"pong": True}
+    if method == "start_task":
+        checklist = live.start_task(_param_text(params, "goal"))
+        return _checklist_result(checklist)
+    if method == "ingest":
+        checklist = live.ingest(text=_param_text(params, "text"))
+        return _checklist_result(checklist)
+    if method == "get_checklist":
+        return _checklist_result(getattr(live, "checklist", None))
+    if method == "ask_missing":
+        return {"questions": list(live.ask_missing())}
+    if method == "chat":
+        return {"reply": str(live.on_user_message(_param_text(params, "text")))}
+    if method == "stream_chat":
+        chunks: list[str] = []
+        for chunk in live.stream_user_message(_param_text(params, "text")):
+            text = str(chunk)
+            chunks.append(text)
+            if emit_chunk is not None:
+                emit_chunk({"id": request_id, "chunk": text})
+        return {"reply": "".join(chunks)}
+    if method == "study_materials":
+        results = [_deep_read_result(result) for result in live.study_materials()]
+        payload = {"results": results}
+        payload.update(_checklist_result(getattr(live, "checklist", None)))
+        return payload
+    if method == "deep_questions":
+        return {"questions": list(live.deep_questions())}
+    raise ValueError(f"unknown method: {method}")
+
+
+def _param_text(params: dict[str, Any], name: str) -> str:
+    value = params.get(name, "")
+    if value is None:
+        return ""
+    return str(value)
+
+
+def _checklist_result(checklist: Any | None) -> dict[str, Any]:
+    return {
+        "checklist": _checklist_dict(checklist),
+        "progress": _checklist_progress(checklist),
+    }
+
+
+def _checklist_dict(checklist: Any | None) -> dict[str, Any] | None:
+    if checklist is None:
+        return None
+    return checklist.to_dict()
+
+
+def _checklist_progress(checklist: Any | None) -> dict[str, int]:
+    if checklist is None:
+        return {"filled": 0, "total": 0}
+    slots = list(getattr(checklist, "slots", []))
+    return {"filled": len(checklist.filled()), "total": len(slots)}
+
+
+def _deep_read_result(result: Any) -> dict[str, Any]:
+    return {
+        "item_id": str(getattr(result, "item_id", "")),
+        "title": str(getattr(result, "title", "")),
+        "summary": str(getattr(result, "summary", "")),
+        "questions": list(getattr(result, "questions", [])),
+        "read_ok": bool(getattr(result, "read_ok", False)),
+    }
+
+
+def _error(request_id: Any, message: str) -> dict[str, Any]:
+    return {"id": request_id, "ok": False, "error": message}
+
+
+def _write_json(message: dict[str, Any]) -> None:
+    print(json.dumps(message, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()

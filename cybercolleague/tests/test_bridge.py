@@ -1,0 +1,102 @@
+"""Tests for the line-delimited JSON-RPC bridge."""
+
+from __future__ import annotations
+
+from cybercolleague.agent import ChatMessage, ChatModel
+from cybercolleague.bridge import BridgeSession, handle_line, handle_request
+from cybercolleague.workflow import ChecklistEngine, LiveSession, WorkflowSession
+
+
+class FakeChat(ChatModel):
+    """Return deterministic JSON/replies without network access."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[list[ChatMessage], str]] = []
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        self.calls.append((list(messages), system))
+        prompt = messages[-1].content
+        if "Return JSON only: {\"slots\"" in prompt:
+            return '{"slots":[{"key":"goal","description":"Goal"},{"key":"deadline","description":"Deadline"}]}'
+        if "Return JSON only: {\"filled\"" in prompt:
+            return '{"filled":[{"key":"deadline","value":"Friday"}],"summary":"Deadline is Friday."}'
+        if "Return JSON only: {\"questions\"" in prompt:
+            return '{"questions":["What is the goal?"]}'
+        return "fixed reply"
+
+    def reply_stream(self, messages: list[ChatMessage], *, system: str = ""):
+        self.calls.append((list(messages), system))
+        yield "fixed "
+        yield "stream"
+
+
+def _bridge() -> BridgeSession:
+    chat = FakeChat()
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+        scheduler=None,
+        attach_screen=False,
+    )
+    return BridgeSession(live=live)
+
+
+def test_ping_returns_pong():
+    """Test connectivity method."""
+    response = handle_request(_bridge(), {"id": 1, "method": "ping", "params": {}})
+
+    assert response == {"id": 1, "ok": True, "result": {"pong": True}}
+
+
+def test_start_task_then_get_checklist_returns_checklist():
+    """Test task start creates a reusable LiveSession checklist."""
+    bridge = _bridge()
+
+    started = handle_request(
+        bridge,
+        {"id": 1, "method": "start_task", "params": {"goal": "测试任务"}},
+    )
+    fetched = handle_request(bridge, {"id": 2, "method": "get_checklist", "params": {}})
+
+    assert started["ok"] is True
+    assert started["result"]["checklist"]["goal"] == "测试任务"
+    assert started["result"]["progress"] == {"filled": 0, "total": 2}
+    assert fetched["result"]["checklist"] is not None
+    assert fetched["result"]["checklist"]["slots"][0]["key"] == "goal"
+
+
+def test_ingest_returns_updated_checklist_with_progress():
+    """Test ingest maps to the existing checklist engine."""
+    bridge = _bridge()
+    handle_request(bridge, {"id": 1, "method": "start_task", "params": {"goal": "测试任务"}})
+
+    response = handle_request(
+        bridge,
+        {"id": 2, "method": "ingest", "params": {"text": "Deadline is Friday."}},
+    )
+
+    assert response["ok"] is True
+    assert response["result"]["progress"] == {"filled": 1, "total": 2}
+    assert response["result"]["checklist"]["slots"][1]["value"] == "Friday"
+
+
+def test_bad_json_line_returns_error_without_raising():
+    """Test malformed input is isolated to one bad-request response."""
+    response = handle_line(_bridge(), "{not json")
+
+    assert response == {"id": None, "ok": False, "error": "bad request"}
+
+
+def test_stream_chat_emits_chunks_and_final_reply():
+    """Test streaming chat sends chunk messages before the final response."""
+    chunks: list[dict] = []
+
+    response = handle_request(
+        _bridge(),
+        {"id": "s1", "method": "stream_chat", "params": {"text": "你好"}},
+        emit_chunk=chunks.append,
+    )
+
+    assert chunks == [{"id": "s1", "chunk": "fixed "}, {"id": "s1", "chunk": "stream"}]
+    assert response == {"id": "s1", "ok": True, "result": {"reply": "fixed stream"}}
