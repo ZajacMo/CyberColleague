@@ -162,9 +162,14 @@ export const useCyberColleagueAgentHandoff = () => {
         cacheService.set('agent.active_id', agent.id)
         cacheService.set('agent.session.active_id_map', { ...currentMap, [agent.id]: session.id })
 
-        await sendInitialMessage(agent, session, text)
+        // Navigate first so the user always sees a reaction. Sending the
+        // initial message may hang or fail if no model API is configured, so
+        // it must not block the jump to the agent page.
         await navigate({ to: '/app/agents' })
         window.toast?.success?.('已交给 Cherry Agent 自主执行。')
+        void sendInitialMessage(agent, session, text).catch((error) => {
+          logger.warn('Failed to send initial agent message', error as Error)
+        })
         return true
       } catch (error) {
         logger.warn('Agent handoff failed; falling back to chat handoff', error as Error)
