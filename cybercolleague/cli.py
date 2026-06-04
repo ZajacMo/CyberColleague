@@ -182,6 +182,7 @@ def handle_live_command(args: argparse.Namespace) -> None:
     live.start()
     recording = False
     qa_pending: list[str] = []  # remaining one-at-a-time follow-up questions
+    deep_question_by_key: dict[str, str] = {}
     try:
         for line in sys.stdin:
             text = line.strip()
@@ -215,16 +216,29 @@ def handle_live_command(args: argparse.Namespace) -> None:
             # Q&A mode: a line is the user's answer to the question just asked.
             # Record it (it may also fill other slots), then ask the next one.
             if qa_pending and not text.startswith("/"):
+                current_key = qa_pending[0]
+                current_deep_question = deep_question_by_key.get(current_key)
                 live.ingest(text=text)
-                # Always advance past the slot we just asked about, even if the
-                # answer did not fill it — never re-ask the same slot in a loop.
-                # qa_pending holds slot KEYS in ask order; drop the head, then
-                # also drop any later keys the answer happened to fill.
+                if current_deep_question is not None:
+                    live.mark_deep_question_answered(current_deep_question)
+                    deep_question_by_key.pop(current_key, None)
+                # Always advance past the question we just asked, even if the
+                # answer did not fill its slot, so the same item is not asked in a
+                # loop. Slot keys that the answer happened to fill are dropped;
+                # deep questions are virtual keys and are asked only once.
                 qa_pending.pop(0)
-                still_empty = {slot.key for slot in live.checklist.missing()}
-                qa_pending[:] = [key for key in qa_pending if key in still_empty]
+                still_empty = (
+                    {slot.key for slot in live.checklist.missing()}
+                    if live.checklist is not None
+                    else set()
+                )
+                qa_pending[:] = [
+                    key
+                    for key in qa_pending
+                    if key.startswith(_DEEP_QUESTION_PREFIX) or key in still_empty
+                ]
                 if qa_pending:
-                    _ask_next_question(live, qa_pending, player)
+                    _ask_next_question(live, qa_pending, player, deep_question_by_key)
                 else:
                     print("好，我问的都过了一遍，可以开始推进了。")
                     print(_checklist_progress(live, done=True))
@@ -250,19 +264,17 @@ def handle_live_command(args: argparse.Namespace) -> None:
                 if pending > 0:
                     print(f"⏳ 还在消化 {pending} 段，请稍候…")
                     live.drain_intake(on_progress=lambda d, t: print(f"  已消化 {d}/{t}"))
-                missing_slots = live.checklist.missing() if live.checklist else []
                 task_state[0] = False
-                if not missing_slots:
+                qa_pending[:], deep_question_by_key = _build_qa_queue(live)
+                if not qa_pending:
                     print("信息差不多齐了，我可以开始推进了。")
                     print(_checklist_progress(live, done=True))
                     continue
                 # Ask one at a time, by slot key, so the same slot is never
                 # re-asked with reworded text. Each subsequent line is the
                 # user's answer; we record it then move to the next empty slot.
-                qa_pending.clear()
-                qa_pending.extend(slot.key for slot in missing_slots)
                 print("我已经听完，有几点想问你（一次一个，你答完我再问下一个）：")
-                _ask_next_question(live, qa_pending, player)
+                _ask_next_question(live, qa_pending, player, deep_question_by_key)
                 continue
             if text == "/checklist":
                 if live.checklist is None:
@@ -292,10 +304,9 @@ def handle_live_command(args: argparse.Namespace) -> None:
                     summary = result.summary.replace("\n", " ").strip()
                     if summary:
                         print(f"总结: {summary[:80]}")
-                    for question in result.questions:
-                        print(f"助手: {question}")
-                        if player is not None:
-                            player.enqueue(question)
+                print(_checklist_progress(live))
+                if live.deep_questions():
+                    print("精读后我还有几点想确认，输入 /done 我逐个问你。")
                 continue
             if text.startswith("/voice"):
                 if not caps.can_voice_reply:
@@ -377,13 +388,36 @@ def _checklist_progress(live, *, done: bool = False) -> str:
     return f"已知 {filled} / 共 {total}"
 
 
-def _ask_next_question(live, qa_pending: list[str], player) -> None:
-    """Ask about the first remaining empty slot, one at a time, by slot key."""
+_DEEP_QUESTION_PREFIX = "deep:"
+
+
+def _build_qa_queue(live) -> tuple[list[str], dict[str, str]]:
+    """Build the one-at-a-time Q&A queue from empty slots plus deep questions."""
+    pending: list[str] = []
+    deep_question_by_key: dict[str, str] = {}
+    checklist = getattr(live, "checklist", None)
+    if checklist is not None:
+        pending.extend(slot.key for slot in checklist.missing())
+    for index, question in enumerate(live.deep_questions()):
+        key = f"{_DEEP_QUESTION_PREFIX}{index}"
+        pending.append(key)
+        deep_question_by_key[key] = question
+    return pending, deep_question_by_key
+
+
+def _ask_next_question(
+    live,
+    qa_pending: list[str],
+    player,
+    deep_question_by_key: dict[str, str] | None = None,
+) -> None:
+    """Ask about the first remaining slot or deep-reading question."""
     if not qa_pending:
         return
     key = qa_pending[0]
-    question = key
-    if live.checklist is not None:
+    deep_questions = deep_question_by_key or {}
+    question = deep_questions.get(key, key)
+    if key not in deep_questions and live.checklist is not None:
         for slot in live.checklist.slots:
             if slot.key == key:
                 question = slot.description or key

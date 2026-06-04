@@ -32,6 +32,7 @@ class LiveSession:
     intake_queue: IntakeQueue | None = None
     deep_reader: DeepReader | None = None
     _last_attached_capture_id: str | None = field(default=None, init=False)
+    _deep_questions: list[str] = field(default_factory=list, init=False)
 
     def start(self) -> None:
         """Start background screen observation when configured."""
@@ -152,7 +153,59 @@ class LiveSession:
         """Deep-read all unstudied material currently known to the session."""
         if self.deep_reader is None:
             self.deep_reader = DeepReader(chat_model=self.chat_model)
-        return self.deep_reader.study_session(self.session)
+        results = self.deep_reader.study_session(self.session)
+        self._remember_deep_questions(results)
+        if self.checklist is not None:
+            engine = self._checklist_engine()
+            for result in results:
+                if getattr(result, "read_ok", False) and getattr(result, "summary", ""):
+                    delta = engine.compute_delta(
+                        self.checklist.to_dict(),
+                        text=result.summary,
+                    )
+                    engine.apply_delta(self.checklist, delta)
+        return results
+
+    def deep_questions(self) -> list[str]:
+        """Return deduplicated advanced questions from deep-read material."""
+        questions = list(self._deep_questions)
+        if self.session.context is not None:
+            for item in self.session.context.items:
+                raw_questions = item.metadata.get("deep_questions", [])
+                if not isinstance(raw_questions, list):
+                    continue
+                questions.extend(str(question).strip() for question in raw_questions)
+        return _dedupe_nonempty(questions)
+
+    def mark_deep_question_answered(self, question: str) -> None:
+        """Remove a deep-reading question once the user has answered it."""
+        normalized = question.strip()
+        if not normalized:
+            return
+        self._deep_questions = [
+            existing
+            for existing in self._deep_questions
+            if existing.strip() != normalized
+        ]
+        if self.session.context is None:
+            return
+        for item in self.session.context.items:
+            raw_questions = item.metadata.get("deep_questions", [])
+            if not isinstance(raw_questions, list):
+                continue
+            item.metadata["deep_questions"] = [
+                existing
+                for existing in raw_questions
+                if str(existing).strip() != normalized
+            ]
+
+    def _remember_deep_questions(self, results: list[DeepReadResult]) -> None:
+        questions = list(self._deep_questions)
+        for result in results:
+            raw_questions = getattr(result, "questions", [])
+            if isinstance(raw_questions, list):
+                questions.extend(str(question).strip() for question in raw_questions)
+        self._deep_questions = _dedupe_nonempty(questions)
 
     def _system_prompt(self) -> str:
         role = (
@@ -268,3 +321,15 @@ _SCREEN_HINT_KEYWORDS = (
     "error",
     "screen",
 )
+
+
+def _dedupe_nonempty(values: list[str]) -> list[str]:
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        normalized = value.strip()
+        if not normalized or normalized in seen:
+            continue
+        seen.add(normalized)
+        deduped.append(normalized)
+    return deduped
