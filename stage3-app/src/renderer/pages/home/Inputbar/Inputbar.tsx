@@ -71,6 +71,13 @@ interface Props {
   assistant: Assistant
   setActiveTopic: (topic: Topic) => void
   topic: Topic
+  handoffRequest?: {
+    id: string
+    text: string
+    topicId: string
+    autoSend: boolean
+    onFinished: (sent: boolean) => void
+  }
 }
 
 type ProviderActionHandlers = {
@@ -86,7 +93,7 @@ interface InputbarInnerProps extends Props {
   actionsRef: React.RefObject<ProviderActionHandlers>
 }
 
-const Inputbar: FC<Props> = ({ assistant: initialAssistant, setActiveTopic, topic }) => {
+const Inputbar: FC<Props> = ({ assistant: initialAssistant, setActiveTopic, topic, handoffRequest }) => {
   const actionsRef = useRef<ProviderActionHandlers>({
     resizeTextArea: () => {},
     addNewTopic: () => {},
@@ -125,13 +132,20 @@ const Inputbar: FC<Props> = ({ assistant: initialAssistant, setActiveTopic, topi
         assistant={initialAssistant}
         setActiveTopic={setActiveTopic}
         topic={topic}
+        handoffRequest={handoffRequest}
         actionsRef={actionsRef}
       />
     </InputbarToolsProvider>
   )
 }
 
-const InputbarInner: FC<InputbarInnerProps> = ({ assistant: initialAssistant, setActiveTopic, topic, actionsRef }) => {
+const InputbarInner: FC<InputbarInnerProps> = ({
+  assistant: initialAssistant,
+  setActiveTopic,
+  topic,
+  handoffRequest,
+  actionsRef
+}) => {
   const scope = topic.type ?? TopicType.Chat
   const config = getInputbarConfig(scope)
 
@@ -171,6 +185,7 @@ const InputbarInner: FC<InputbarInnerProps> = ({ assistant: initialAssistant, se
   const isGenerateImageAssistant = useMemo(() => isGenerateImageModel(model), [model])
   const { setTimeoutTimer } = useTimer()
   const [isMultiSelectMode] = useCache('chat.multi_select_mode')
+  const handledHandoffRef = useRef<string | null>(null)
 
   const isVisionSupported = useMemo(
     () =>
@@ -232,15 +247,17 @@ const InputbarInner: FC<InputbarInnerProps> = ({ assistant: initialAssistant, se
         })
       })
 
-  const sendMessage = useCallback(async () => {
+  const sendMessage = useCallback(async (overrideText?: string): Promise<boolean> => {
+    const messageText = overrideText ?? text
+
     if (checkRateLimit(assistant)) {
-      return
+      return false
     }
 
     logger.info('Starting to send message')
 
     const parent = await spanManagerService.startTrace(
-      { topicId: topic.id, name: 'sendMessage', inputs: text },
+      { topicId: topic.id, name: 'sendMessage', inputs: messageText },
       mentionedModels.length > 0 ? mentionedModels : [assistant.model]
     )
     void EventEmitter.emit(EVENT_NAMES.SEND_MESSAGE, { topicId: topic.id, traceId: parent?.spanContext().traceId })
@@ -248,7 +265,7 @@ const InputbarInner: FC<InputbarInnerProps> = ({ assistant: initialAssistant, se
     try {
       const uploadedFiles = await FileManager.uploadFiles(files)
 
-      const baseUserMessage: MessageInputBaseParams = { assistant, topic, content: text }
+      const baseUserMessage: MessageInputBaseParams = { assistant, topic, content: messageText }
       if (uploadedFiles) {
         baseUserMessage.files = uploadedFiles
       }
@@ -269,9 +286,11 @@ const InputbarInner: FC<InputbarInnerProps> = ({ assistant: initialAssistant, se
       setTimeoutTimer('sendMessage_2', () => resizeTextArea(), 0)
       // Restore focus to textarea after sending to maintain IME state (fcitx5 issue)
       focusTextarea()
+      return true
     } catch (error) {
       logger.warn('Failed to send message:', error as Error)
       parent?.recordException(error as Error)
+      return false
     }
   }, [
     assistant,
@@ -286,6 +305,34 @@ const InputbarInner: FC<InputbarInnerProps> = ({ assistant: initialAssistant, se
     resizeTextArea,
     focusTextarea
   ])
+
+  useEffect(() => {
+    if (!handoffRequest || handoffRequest.topicId !== topic.id || handledHandoffRef.current === handoffRequest.id) {
+      return
+    }
+
+    if (!handoffRequest.autoSend) {
+      handledHandoffRef.current = handoffRequest.id
+      setText(handoffRequest.text)
+      resizeTextArea()
+      handoffRequest.onFinished(false)
+      return
+    }
+
+    handledHandoffRef.current = handoffRequest.id
+    const timer = window.setTimeout(() => {
+      void sendMessage(handoffRequest.text).then((sent) => {
+        if (!sent) {
+          setText(handoffRequest.text)
+          resizeTextArea()
+        }
+
+        handoffRequest.onFinished(sent)
+      })
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [handoffRequest, resizeTextArea, sendMessage, setText, topic.id])
 
   const tokenCountProps = useMemo(() => {
     if (!config.showTokenCount || estimateTokenCount === undefined || !showInputEstimatedTokens) {

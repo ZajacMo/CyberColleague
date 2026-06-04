@@ -1,10 +1,12 @@
 import { usePreference } from '@data/hooks/usePreference'
+import { dataApiService } from '@renderer/data/DataApiService'
 import { ErrorBoundary } from '@renderer/components/ErrorBoundary'
-import { useAssistants } from '@renderer/hooks/useAssistant'
+import { useAssistant, useAssistants } from '@renderer/hooks/useAssistant'
 import { useNavbarPosition } from '@renderer/hooks/useNavbar'
 import { useShortcut } from '@renderer/hooks/useShortcuts'
 import { useShowAssistants, useShowTopics } from '@renderer/hooks/useStore'
 import { useActiveTopic } from '@renderer/hooks/useTopic'
+import { getDefaultTopic, mapLegacyTopicToDto } from '@renderer/services/AssistantService'
 import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import NavigationService from '@renderer/services/NavigationService'
 import { newMessagesActions } from '@renderer/store/newMessage'
@@ -13,7 +15,7 @@ import { MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, SECOND_MIN_WINDOW_WIDTH } from '@s
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import type { FC } from 'react'
-import { startTransition, useCallback, useEffect, useState } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import { useDispatch } from 'react-redux'
 import styled from 'styled-components'
 
@@ -23,19 +25,36 @@ import HomeTabs from './Tabs'
 
 let _activeAssistant: Assistant
 
+type HomeLocationState = {
+  assistant?: Assistant
+  topic?: Topic
+  cyberColleagueHandoff?: string
+}
+
+type HandoffRequest = {
+  id: string
+  text: string
+  topicId: string
+  autoSend: boolean
+  onFinished: (sent: boolean) => void
+}
+
 const HomePage: FC = () => {
   const { assistants } = useAssistants()
   const navigate = useNavigate()
   const { isLeftNavbar } = useNavbarPosition()
 
   const location = useLocation()
-  const state = location.state as { assistant?: Assistant; topic?: Topic } | undefined
+  const state = location.state as HomeLocationState | undefined
 
   const [activeAssistant, _setActiveAssistant] = useState<Assistant>(
     state?.assistant || _activeAssistant || assistants[0]
   )
 
+  const { assistant, addTopic } = useAssistant(activeAssistant?.id ?? '')
   const { activeTopic, setActiveTopic: _setActiveTopic } = useActiveTopic(activeAssistant?.id ?? '', state?.topic)
+  const [handoffRequest, setHandoffRequest] = useState<HandoffRequest | undefined>()
+  const handledHandoffRef = useRef<string | null>(null)
   const [showAssistants] = usePreference('assistant.tab.show')
   const [showTopics] = usePreference('topic.tab.show')
   const [topicPosition] = usePreference('topic.position')
@@ -114,6 +133,55 @@ const HomePage: FC = () => {
   }, [state])
 
   useEffect(() => {
+    const handoffText = state?.cyberColleagueHandoff?.trim()
+
+    if (!handoffText || handledHandoffRef.current === handoffText || !assistant?.id || !activeTopic?.id) {
+      return
+    }
+
+    handledHandoffRef.current = handoffText
+
+    async function prepareHandoff() {
+      try {
+        const newTopic = getDefaultTopic(assistant.id)
+        const createdTopic = (await dataApiService.post('/topics', {
+          body: mapLegacyTopicToDto(newTopic)
+        })) as Topic
+
+        addTopic(createdTopic)
+        setActiveTopic(createdTopic)
+        setHandoffRequest({
+          id: createdTopic.id,
+          text: handoffText,
+          topicId: createdTopic.id,
+          autoSend: true,
+          onFinished: (sent) => {
+            setHandoffRequest(undefined)
+            if (sent) {
+              window.toast?.success?.('已交给 Cherry 执行。')
+            } else {
+              window.toast?.info?.('已填入 Cherry 对话，请手动发送。')
+            }
+          }
+        })
+      } catch {
+        setHandoffRequest({
+          id: `fallback-${activeTopic.id}`,
+          text: handoffText,
+          topicId: activeTopic.id,
+          autoSend: false,
+          onFinished: () => {
+            setHandoffRequest(undefined)
+            window.toast?.info?.('已填入 Cherry 对话，请手动发送。')
+          }
+        })
+      }
+    }
+
+    void prepareHandoff()
+  }, [activeTopic?.id, addTopic, assistant?.id, setActiveTopic, state?.cyberColleagueHandoff])
+
+  useEffect(() => {
     const canMinimize = topicPosition == 'left' ? !showAssistants : !showAssistants && !showTopics
     void window.api.window.setMinimumSize(canMinimize ? SECOND_MIN_WINDOW_WIDTH : MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
 
@@ -160,6 +228,7 @@ const HomePage: FC = () => {
             activeTopic={activeTopic}
             setActiveTopic={setActiveTopic}
             setActiveAssistant={setActiveAssistant}
+            handoffRequest={handoffRequest}
           />
         </ErrorBoundary>
       </ContentContainer>

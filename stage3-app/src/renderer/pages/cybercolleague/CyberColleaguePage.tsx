@@ -1,5 +1,6 @@
 import { Button, Input, Textarea } from '@cherrystudio/ui'
 import { Navbar, NavbarCenter } from '@renderer/components/app/Navbar'
+import { useNavigate } from '@tanstack/react-router'
 import type { FC } from 'react'
 import { useEffect, useState } from 'react'
 
@@ -66,7 +67,55 @@ function stringifyValue(value: unknown): string {
   }
 }
 
+export function buildHandoffText(goal: string, checklist: Checklist | null, studyResults: StudyMaterial[]): string {
+  const taskGoal = (checklist?.goal || goal).trim()
+  const filledSlots = checklist?.slots
+    .filter((slot) => slot.status === 'filled')
+    .map((slot) => ({
+      description: slot.description.trim(),
+      value: stringifyValue(slot.value).trim()
+    }))
+    .filter((slot) => slot.description && slot.value)
+
+  const lines = [
+    '这是一个已经通过 CyberColleague 收集好背景信息的任务，请你接手推进并直接执行。',
+    '',
+    '任务目标：',
+    taskGoal || '未填写',
+    '',
+    '已确认信息：'
+  ]
+
+  if (filledSlots?.length) {
+    filledSlots.forEach((slot, index) => {
+      lines.push(`${index + 1}. ${slot.description}：${slot.value}`)
+    })
+  } else {
+    lines.push('暂无已填清单项。')
+  }
+
+  if (studyResults.length > 0) {
+    lines.push('', '精读摘要：')
+    studyResults.forEach((result, index) => {
+      const title = result.title.trim() || result.item_id
+      const summary = result.summary.trim()
+      lines.push(`${index + 1}. ${title}`)
+      if (summary) {
+        lines.push(summary)
+      }
+    })
+  }
+
+  lines.push(
+    '',
+    '请基于以上上下文继续推进：必要时制定步骤、调用可用工具，并完成可执行产出；如果仍缺关键信息，只追问会阻塞执行的问题。'
+  )
+
+  return lines.join('\n')
+}
+
 const CyberColleaguePage: FC = () => {
+  const navigate = useNavigate()
   const [goal, setGoal] = useState('')
   const [pingStatus, setPingStatus] = useState('checking')
   const [checklist, setChecklist] = useState<Checklist | null>(null)
@@ -79,6 +128,7 @@ const CyberColleaguePage: FC = () => {
   const [isIngesting, setIsIngesting] = useState(false)
   const [isStudying, setIsStudying] = useState(false)
   const [isAskingMissing, setIsAskingMissing] = useState(false)
+  const [isHandingOff, setIsHandingOff] = useState(false)
 
   useEffect(() => {
     let disposed = false
@@ -179,7 +229,30 @@ const CyberColleaguePage: FC = () => {
     }
   }
 
-  const isBusy = isStarting || isIngesting || isStudying || isAskingMissing
+  const handleHandoffToCherry = async () => {
+    const handoffText = buildHandoffText(goal, checklist, studyResults)
+
+    setIsHandingOff(true)
+    setError('')
+
+    try {
+      await navigate({
+        to: '/app/chat',
+        state: { cyberColleagueHandoff: handoffText } as never
+      })
+    } catch (error) {
+      try {
+        await navigator.clipboard.writeText(handoffText)
+        window.toast?.success?.('已复制交接文本，请在 Cherry 对话中粘贴发送。')
+      } catch {
+        setError(getErrorMessage(error))
+      }
+    } finally {
+      setIsHandingOff(false)
+    }
+  }
+
+  const isBusy = isStarting || isIngesting || isStudying || isAskingMissing || isHandingOff
   const canStart = goal.trim().length > 0
   const canIngest = Boolean(checklist) && ingestText.trim().length > 0
   const canUseChecklistActions = Boolean(checklist)
@@ -221,11 +294,20 @@ const CyberColleaguePage: FC = () => {
             <section className="flex max-w-3xl flex-col gap-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-sm font-medium">补充信息</div>
-                {progress && (
-                  <div className="text-sm text-foreground-secondary">
-                    已知 {progress.filled} / 共 {progress.total}
-                  </div>
-                )}
+                <div className="flex items-center gap-3">
+                  {progress && (
+                    <div className="text-sm text-foreground-secondary">
+                      已知 {progress.filled} / 共 {progress.total}
+                    </div>
+                  )}
+                  <Button
+                    variant="outline"
+                    onClick={handleHandoffToCherry}
+                    loading={isHandingOff}
+                    disabled={isBusy || !canUseChecklistActions}>
+                    交给 Cherry 执行
+                  </Button>
+                </div>
               </div>
               <Textarea.Input
                 value={ingestText}
