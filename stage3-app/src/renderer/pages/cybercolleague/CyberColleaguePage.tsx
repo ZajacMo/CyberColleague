@@ -4,6 +4,8 @@ import { useNavigate } from '@tanstack/react-router'
 import type { FC } from 'react'
 import { useEffect, useState } from 'react'
 
+import { useCyberColleagueAgentHandoff } from './useCyberColleagueAgentHandoff'
+
 type ChecklistSlot = {
   key: string
   description: string
@@ -116,6 +118,7 @@ export function buildHandoffText(goal: string, checklist: Checklist | null, stud
 
 const CyberColleaguePage: FC = () => {
   const navigate = useNavigate()
+  const { handoffToAgent } = useCyberColleagueAgentHandoff()
   const [goal, setGoal] = useState('')
   const [pingStatus, setPingStatus] = useState('checking')
   const [checklist, setChecklist] = useState<Checklist | null>(null)
@@ -129,6 +132,8 @@ const CyberColleaguePage: FC = () => {
   const [isStudying, setIsStudying] = useState(false)
   const [isAskingMissing, setIsAskingMissing] = useState(false)
   const [isHandingOff, setIsHandingOff] = useState(false)
+  const [handoffMode, setHandoffMode] = useState<'agent' | 'chat'>('agent')
+  const [handoffStatus, setHandoffStatus] = useState('')
 
   useEffect(() => {
     let disposed = false
@@ -229,17 +234,13 @@ const CyberColleaguePage: FC = () => {
     }
   }
 
-  const handleHandoffToCherry = async () => {
-    const handoffText = buildHandoffText(goal, checklist, studyResults)
-
-    setIsHandingOff(true)
-    setError('')
-
+  const handoffToChat = async (handoffText: string) => {
     try {
       await navigate({
         to: '/app/chat',
         state: { cyberColleagueHandoff: handoffText } as never
       })
+      setHandoffStatus('已降级为普通对话交接。')
     } catch (error) {
       try {
         await navigator.clipboard.writeText(handoffText)
@@ -247,6 +248,29 @@ const CyberColleaguePage: FC = () => {
       } catch {
         setError(getErrorMessage(error))
       }
+    }
+  }
+
+  const handleHandoffToCherry = async () => {
+    const handoffText = buildHandoffText(goal, checklist, studyResults)
+
+    setIsHandingOff(true)
+    setError('')
+    setHandoffStatus('')
+
+    try {
+      if (handoffMode === 'agent') {
+        const sentToAgent = await handoffToAgent(handoffText)
+
+        if (sentToAgent) {
+          setHandoffStatus('已交给 Cherry Agent 自主执行。')
+          return
+        }
+
+        window.toast?.info?.('Agent 路径不可用，已降级为普通对话交接。')
+      }
+
+      await handoffToChat(handoffText)
     } finally {
       setIsHandingOff(false)
     }
@@ -283,6 +307,7 @@ const CyberColleaguePage: FC = () => {
             </Button>
           </div>
           {error && <div className="text-sm text-error-text">{error}</div>}
+          {handoffStatus && <div className="text-sm text-foreground-secondary">{handoffStatus}</div>}
         </section>
 
         {checklist && (
@@ -300,6 +325,22 @@ const CyberColleaguePage: FC = () => {
                       已知 {progress.filled} / 共 {progress.total}
                     </div>
                   )}
+                  <div className="flex overflow-hidden rounded-md border border-border">
+                    <Button
+                      variant={handoffMode === 'agent' ? 'default' : 'ghost'}
+                      size="sm"
+                      onClick={() => setHandoffMode('agent')}
+                      disabled={isBusy}>
+                      自主执行
+                    </Button>
+                    <Button
+                      variant={handoffMode === 'chat' ? 'default' : 'ghost'}
+                      size="sm"
+                      onClick={() => setHandoffMode('chat')}
+                      disabled={isBusy}>
+                      对话执行
+                    </Button>
+                  </div>
                   <Button
                     variant="outline"
                     onClick={handleHandoffToCherry}
