@@ -62,6 +62,12 @@ When to act:
 - Before writing to \`FACT.md\`, ask: will this still matter in 6 months? If not, append to the journal instead.
 - Never write to \`memory/FACT.md\` or \`memory/JOURNAL.jsonl\` via direct file tools — always go through the memory tool so writes stay atomic and searchable.`
 
+const CYBERCOLLEAGUE_GUIDANCE = `## CyberColleague
+
+You have CyberColleague tools for task intake and material study: use \`mcp__cybercolleague__start_task\` to create an information checklist after a task begins, \`mcp__cybercolleague__ingest_info\` while talking with the user to fill checklist slots, \`mcp__cybercolleague__study_material\` to autonomously deep-read collected material, and \`mcp__cybercolleague__ask_missing\` to identify the remaining critical information.
+
+When enough information is available, execute the task end to end with your normal tools (bash, file, web) instead of stopping to wait. Ask the user only for paid actions, irreversible actions, or truly blocking missing information, and ask as few questions as possible.`
+
 const CLAW_GUIDANCE = `## CherryClaw Tools
 
 You have exclusive access to these tools for interacting with CherryStudio's autonomous features. Always prefer them over manual alternatives.
@@ -100,6 +106,7 @@ function composeToolGuidance(opts: { hasClaw: boolean }): string {
   const parts: string[] = []
   if (opts.hasClaw) parts.push(CLAW_GUIDANCE)
   parts.push(SKILLS_GUIDANCE)
+  parts.push(CYBERCOLLEAGUE_GUIDANCE)
   parts.push(MEMORY_GUIDANCE)
   parts.push(WEB_TOOLS_GUIDANCE)
   return parts.join('\n\n')

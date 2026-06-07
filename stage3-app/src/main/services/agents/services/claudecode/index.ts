@@ -28,6 +28,7 @@ import { validateModelId } from '@main/apiServer/utils'
 import { isWin } from '@main/core/platform'
 import AssistantServer from '@main/mcpServers/assistant'
 import ClawServer from '@main/mcpServers/claw'
+import CyberColleagueServer from '@main/mcpServers/cybercolleague'
 import SkillsServer from '@main/mcpServers/skills'
 import WorkspaceMemoryServer from '@main/mcpServers/workspaceMemory'
 import { configManager } from '@main/services/ConfigManager'
@@ -603,6 +604,23 @@ class ClaudeCodeService implements AgentServiceInterface {
     if (Array.isArray(options.allowedTools) && options.allowedTools.length > 0) {
       if (!options.allowedTools.includes('mcp__skills__*')) {
         options.allowedTools = [...options.allowedTools, 'mcp__skills__*']
+      }
+    }
+
+    const cyberColleagueServer = new CyberColleagueServer()
+    options.mcpServers.cybercolleague = {
+      type: 'sdk',
+      name: 'cybercolleague',
+      instance: cyberColleagueServer.mcpServer
+    }
+    autoAllowTools.add('mcp__cybercolleague__start_task')
+    autoAllowTools.add('mcp__cybercolleague__ingest_info')
+    autoAllowTools.add('mcp__cybercolleague__get_checklist')
+    autoAllowTools.add('mcp__cybercolleague__ask_missing')
+    autoAllowTools.add('mcp__cybercolleague__study_material')
+    if (Array.isArray(options.allowedTools) && options.allowedTools.length > 0) {
+      if (!options.allowedTools.includes('mcp__cybercolleague__*')) {
+        options.allowedTools = [...options.allowedTools, 'mcp__cybercolleague__*']
       }
     }
 
