@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from cybercolleague.workflow.api_smoke import run_workflow_api_smoke
 
 def main() -> None:
     """Run the API smoke flow and print JSON output."""
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
         result = run_workflow_api_smoke()
     except RuntimeError as exc:

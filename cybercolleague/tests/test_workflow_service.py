@@ -453,6 +453,19 @@ class TestWorkflowService:
         assert workflow["health_score"] >= 50
         assert workflow["next_intent"]
 
+    def test_resume_workflow_defaults_to_latest_workflow(self, tmp_path):
+        """Test service resumes the most recently updated workflow."""
+        service = WorkflowService(base_dir=tmp_path)
+        older = service.start_workflow("Older workflow")
+        service.start_workflow("Newer workflow")
+        service.record_checkpoint(older.session.work.id, "Older checkpoint")
+
+        resumed = service.resume_workflow()
+
+        assert resumed["session_id"] == older.session.work.id
+        assert resumed["goal"] == "Older workflow"
+        assert "Older checkpoint" in resumed["handoff_prompt"]
+
     def test_delete_workflow_removes_snapshot(self, tmp_path):
         """Test service can delete a persisted workflow."""
         service = WorkflowService(base_dir=tmp_path)

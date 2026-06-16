@@ -337,6 +337,20 @@ class WorkflowService:
             for workflow in workflows
         ]
 
+    def get_latest_workflow(self) -> dict[str, Any]:
+        """Return the most recently updated persisted workflow listing."""
+        workflows = self.list_workflows()
+        if not workflows:
+            raise FileNotFoundError("No workflow sessions found")
+        return max(
+            workflows,
+            key=lambda workflow: (
+                workflow.get("updated_at", ""),
+                workflow.get("created_at", ""),
+                workflow.get("session_id", ""),
+            ),
+        )
+
     def get_status(self, session_id: str) -> dict[str, Any]:
         """Return a compact status view for a persisted workflow."""
         return build_workflow_status(self.load_workflow(session_id))
@@ -467,6 +481,21 @@ class WorkflowService:
         return build_workflow_handoff(
             snapshot,
             next_action,
+            activity_limit=activity_limit,
+            context_limit=context_limit,
+        )
+
+    def resume_workflow(
+        self,
+        session_id: str = "",
+        *,
+        activity_limit: int = 10,
+        context_limit: int = 8,
+    ) -> dict[str, Any]:
+        """Return a handoff package for the requested or latest workflow."""
+        resolved_session_id = session_id or self.get_latest_workflow()["session_id"]
+        return self.get_handoff(
+            resolved_session_id,
             activity_limit=activity_limit,
             context_limit=context_limit,
         )

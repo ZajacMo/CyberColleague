@@ -1,8 +1,8 @@
-# CyberColleague 🤖💼
+# CyberColleague
 
 AI Meeting Assistant that joins your meetings, listens, understands, and acts.
 
-> **Status**: 🚧 Active Development — Core framework complete, integration in progress
+> **Status**: Active Development — workflow engine and product API are working; meeting-provider integration is still pending.
 
 ## What Works Now
 
@@ -12,14 +12,16 @@ AI Meeting Assistant that joins your meetings, listens, understands, and acts.
 | **File Tools** | ✅ Working | read_file, write_file |
 | **Shell Tool** | ✅ Working | shell_exec with safety checks |
 | **HTTP Tool** | ✅ Working | http_request |
-| **Screen Capture** | ⚠️ Code ready | Needs playwright install |
+| **Screen / Context Intake** | ✅ Working | Screen observation, capture store, context events, material reader |
 | **Slack Notify** | ⚠️ Code ready | Needs SLACK_BOT_TOKEN |
 | **Meeting State** | ✅ Working | State machine with 8 states |
 | **Transcript** | ✅ Working | Sliding window management |
 | **Action Extraction** | ✅ Working | Rule-based decision extraction |
-| **Web UI** | ✅ Working | FastAPI + WebSocket API |
-| **CLI** | ✅ Working | server, meeting commands |
-| **Voice Pipeline** | ❌ Blocked | Needs pyaudio + portaudio |
+| **Workflow Engine** | ✅ Working | Intake, clarification, planning, execution boundary, verification, delivery, review |
+| **Workflow Persistence** | ✅ Working | Snapshots, list/status/next/handoff/resume |
+| **Web UI / API** | ✅ Working | FastAPI + WebSocket + workflow REST API |
+| **CLI** | ✅ Working | server, live, meeting, workflow commands |
+| **Voice Input / Reply** | ⚠️ Code ready | Optional local audio dependencies required |
 | **Meeting Join** | ❌ Blocked | Needs MeetingBaas API key |
 
 ## Architecture
@@ -98,7 +100,18 @@ cp .env.example .env
 # Or: cybercolleague server
 
 # Run tests
-pytest cybercolleague/tests/ -v
+uv run pytest cybercolleague/tests -q
+
+# See what to resume from persisted workflow state
+uv run cybercolleague workflow list
+uv run cybercolleague workflow resume
+
+# Run workflow smoke tests
+uv run python scripts/workflow_smoke.py
+uv run python scripts/workflow_api_smoke.py
+
+# Start live watch-and-chat mode
+uv run cybercolleague live --no-screen
 
 # Test agent directly
 .venv/bin/python -c "
@@ -135,6 +148,8 @@ cybercolleague/
 │   ├── __init__.py
 │   ├── bridge.py            # Pipecat ↔ Agent bridge
 │   └── pipeline.py          # Voice pipeline config
+├── context/                 # Screen/material intake and event tracking
+├── workflow/                # Intake → clarification → plan → execute → verify loop
 ├── plugins/
 │   ├── meeting/             # Zoom, Teams, Meet plugins
 │   ├── voice/               # Voice processing plugins
@@ -150,10 +165,7 @@ cybercolleague/
 │   ├── __init__.py
 │   └── main.py              # FastAPI web app
 └── tests/                   # Unit tests
-    ├── test_meeting_state.py
-    ├── test_action_extractor.py
-    ├── test_transcript.py
-    └── test_voice_bridge.py
+    └── 332 workflow, context, meeting, voice, API, and CLI tests
 ```
 
 ## Development Status
@@ -165,21 +177,24 @@ cybercolleague/
 3. **Meeting State** — Full state machine with validation
 4. **Transcript** — Sliding window with callbacks
 5. **Action Extraction** — Rule-based Chinese/English extraction
-6. **Web UI** — REST API + WebSocket
-7. **CLI** — server and meeting commands
-8. **Tests** — 20 tests passing
+6. **Context Intake** — screen/resource observation, source inference, pinned context, event log
+7. **Workflow Engine** — goal intake, deferred clarification, planning, readiness, execution boundary, review loop
+8. **Workflow Service/API/CLI** — persisted snapshots plus status, next action, handoff, and resume
+9. **Live Session** — stage-1 watch-and-chat loop with checklist-driven follow-up
+10. **Tests** — 328 passing, 4 skipped
 
 ### In Progress 🚧
 
-1. **Voice Pipeline** — Pipecat integration blocked by pyaudio
-2. **Meeting Join** — MeetingBaas integration needs API key
-3. **End-to-End** — Full flow testing pending
+1. **Desktop/Product Shell** — stage3 Electron app contains a CyberColleague service bridge, but product UX integration is not finished
+2. **Voice Pipeline** — code is present; local microphone/speaker setup depends on optional audio libraries
+3. **Provider Integrations** — Slack and MeetingBaas need real credentials
+4. **Lint Cleanup** — tests pass, but `ruff check cybercolleague scripts` still reports existing style issues
 
 ### Blocked ❌
 
 | Blocker | Solution |
 |---------|----------|
-| pyaudio not installed | `apt-get install portaudio19-dev && pip install pyaudio` |
+| local audio libraries | install optional voice dependencies for your OS |
 | MeetingBaas API key | Sign up at meetingbaas.com |
 | Slack token | Create app at api.slack.com |
 
@@ -187,31 +202,37 @@ cybercolleague/
 
 1. **Kimi API 403** — Kimi coding API restricts client types. Using Xiaomi mimo-v2.5-pro as alternative.
 2. **Config caching** — pydantic-settings caches .env values; modify config.py requires `uv pip install -e .`
-3. **Voice not functional** — Local audio transport requires system audio libraries.
+3. **Ruff debt** — Existing import/typing/FastAPI style warnings are not yet cleaned up.
+
+## Workflow Recovery
+
+When returning to the project after a break:
+
+```bash
+# List saved sessions with health and next intent
+uv run cybercolleague workflow list
+
+# Resume the latest session and print the operator handoff package
+uv run cybercolleague workflow resume
+
+# Resume a specific session
+uv run cybercolleague workflow resume --id <session_id>
+
+# Inspect the next assistant-facing action for a specific session
+uv run cybercolleague workflow next --id <session_id>
+```
 
 ## Testing
 
 ```bash
 # Run all tests
-pytest cybercolleague/tests/ -v
+uv run pytest cybercolleague/tests -q
 
 # Run specific test
-pytest cybercolleague/tests/test_meeting_state.py -v
+uv run pytest cybercolleague/tests/test_workflow_service.py -q
 
 # Test with coverage
-pytest cybercolleague/tests/ --cov=cybercolleague --cov-report=html
-```
-
-## Git History
-
-```
-eeeceeb fix: tested and verified all commands
-cb7cded docs: update README
-fdd541f fix: update voice pipeline for Pipecat 1.2.1
-9d638a5 feat: add Web UI, CLI, tests
-ac16131 feat: add voice bridge and meeting plugins
-0b5d9a5 feat: add core meeting modules
-0d0c754 chore: initialize project
+uv run pytest cybercolleague/tests --cov=cybercolleague --cov-report=html
 ```
 
 ## License

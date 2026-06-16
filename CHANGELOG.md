@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `cybercolleague workflow resume` resumes the latest persisted workflow by default and prints the compact handoff package.
+- `WorkflowService.resume_workflow()` and `WorkflowService.get_latest_workflow()` for product surfaces that need a "continue where I left off" entry point.
+
+### Changed
+
+- Updated README status, testing counts, and workflow recovery commands to match the current implementation.
+- Kept the workflow API smoke wrapper quiet so its stdout remains parseable JSON.
+
 ## [0.1.0] - 2026-05-23
 
 ### Added

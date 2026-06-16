@@ -57,6 +57,12 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     handoff.add_argument("--activity-limit", type=int, default=10, help="Recent events to include")
     handoff.add_argument("--context-limit", type=int, default=8, help="Context items to include")
 
+    resume = workflow_subparsers.add_parser("resume", help="Resume the latest or selected workflow")
+    _add_common_options(resume)
+    resume.add_argument("--id", default="", help="Workflow session id; defaults to latest")
+    resume.add_argument("--activity-limit", type=int, default=10, help="Recent events to include")
+    resume.add_argument("--context-limit", type=int, default=8, help="Context items to include")
+
     show = workflow_subparsers.add_parser("show", help="Show full workflow snapshot")
     _add_common_options(show)
     show.add_argument("--id", required=True, help="Workflow session id")
@@ -259,6 +265,14 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
     elif action == "handoff":
         _print_json(
             service.get_handoff(
+                args.id,
+                activity_limit=args.activity_limit,
+                context_limit=args.context_limit,
+            )
+        )
+    elif action == "resume":
+        _print_json(
+            service.resume_workflow(
                 args.id,
                 activity_limit=args.activity_limit,
                 context_limit=args.context_limit,
