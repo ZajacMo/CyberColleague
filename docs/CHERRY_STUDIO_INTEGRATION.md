@@ -41,6 +41,9 @@
   - `get_glanced_material()` → 返回已摄入的屏幕/对话材料
   - `pending_questions()` → 返回阶段2攒的澄清问题
   - `recall_captures(query)` → 从 CaptureStore 回溯历史帧/描述
+- **当前仓库实现**：`stage3-app/src/main/mcpServers/cybercolleague.ts`
+  已经作为 Cherry 内置 SDK MCP server 注入 agent，并通过
+  `CyberColleagueService` 调 Python JSON-RPC bridge。
 - **优点**：CyberColleague 完全独立、可单独跑/测试；不碰 Cherry 源码；升级互不影响。**最符合"少造轮子、只造插件"。**
 - **缺点**：跨进程，屏幕观察的实时性受 MCP 调用节奏限制（但阶段1的轮询本就是几秒级，可接受）。
 
@@ -59,6 +62,23 @@
 2. **在 Cherry Studio 里配置接入**（上面的 stdio 配置），验证 Cherry 的 agent 能调到我们的 tool。
 3. **再加执行类 tool**，并用我们的 `execution_boundary` 给它们标 auto/ask（补 MCP 缺失的风险分级）——涉及钱/不可逆的走 ask。
 4. 最终：Cherry agent 负责执行，CyberColleague 负责摄取+理解+把关边界。
+
+### 当前已暴露给 Cherry Agent 的 CyberColleague MCP tools
+
+| Tool | 用途 |
+|---|---|
+| `start_task` | 开始任务并生成第一层信息清单 |
+| `ingest_info` | 将用户说明/材料填入清单 |
+| `get_checklist` | 查看已知/缺失信息 |
+| `ask_missing` | 生成仍需询问的关键问题 |
+| `study_material` | 阶段二深读材料 |
+| `brain_phase` | 切换共享大脑阶段 |
+| `brain_memory` | 写入 working/context/research/execution/long_term 记忆 |
+| `brain_handoff` | 给 Cherry/Hermes 执行器读取共享大脑 handoff |
+
+这意味着阶段三执行不再需要消费阶段一/二拼出来的一次性 prompt；Cherry
+agent 可以在执行前读 `brain_handoff`，执行后继续用 `brain_memory` 或后续
+tool result 入口写回同一个 brain session。
 
 ## 4. 待确认 / 风险
 - Kimi Coding 端点能否驱动 Cherry 的 Agent System（它要求 Anthropic 端点；Kimi 是 Anthropic Messages 兼容，需实测）。

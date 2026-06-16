@@ -42,6 +42,7 @@ CyberColleague BrainSession
   -> phase 2 deep research, material study, risk discovery, deeper questions
   -> phase 3 execution handoff, tool results, verification, delivery
   -> one shared work state, context store, event log, and memory model
+  -> exposed to Cherry agents through the stage3-app cybercolleague MCP server
 
 Hermes Memory
   -> durable user, project, decision, and lesson memory

@@ -618,6 +618,9 @@ class ClaudeCodeService implements AgentServiceInterface {
     autoAllowTools.add('mcp__cybercolleague__get_checklist')
     autoAllowTools.add('mcp__cybercolleague__ask_missing')
     autoAllowTools.add('mcp__cybercolleague__study_material')
+    autoAllowTools.add('mcp__cybercolleague__brain_handoff')
+    autoAllowTools.add('mcp__cybercolleague__brain_phase')
+    autoAllowTools.add('mcp__cybercolleague__brain_memory')
     if (Array.isArray(options.allowedTools) && options.allowedTools.length > 0) {
       if (!options.allowedTools.includes('mcp__cybercolleague__*')) {
         options.allowedTools = [...options.allowedTools, 'mcp__cybercolleague__*']

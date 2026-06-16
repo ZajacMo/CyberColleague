@@ -64,7 +64,14 @@ When to act:
 
 const CYBERCOLLEAGUE_GUIDANCE = `## CyberColleague
 
-You have CyberColleague tools for task intake and material study: use \`mcp__cybercolleague__start_task\` to create an information checklist after a task begins, \`mcp__cybercolleague__ingest_info\` while talking with the user to fill checklist slots, \`mcp__cybercolleague__study_material\` to autonomously deep-read collected material, and \`mcp__cybercolleague__ask_missing\` to identify the remaining critical information.
+You have CyberColleague tools for a shared three-phase task brain: use \`mcp__cybercolleague__start_task\` to create an information checklist after a task begins, \`mcp__cybercolleague__ingest_info\` while talking with the user to fill checklist slots, \`mcp__cybercolleague__study_material\` to autonomously deep-read collected material, and \`mcp__cybercolleague__ask_missing\` to identify the remaining critical information.
+
+The three phases are one shared brain, not a final prompt handoff:
+- Phase 1 \`quick_intake\`: capture fast screen/video/user facts and first-layer questions.
+- Phase 2 \`deep_research\`: study materials, recall memory, identify risks and deeper questions.
+- Phase 3 \`execution\`: use CherryStudio tools to act, then write results and verification back to the brain.
+
+Use \`mcp__cybercolleague__brain_phase\` when moving between phases, \`mcp__cybercolleague__brain_memory\` to store working/context/research/execution/long_term memory, and \`mcp__cybercolleague__brain_handoff\` before execution so you act from the shared brain rather than from an ad-hoc prompt.
 
 When enough information is available, execute the task end to end with your normal tools (bash, file, web) instead of stopping to wait. Ask the user only for paid actions, irreversible actions, or truly blocking missing information, and ask as few questions as possible.`
 

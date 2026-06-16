@@ -63,7 +63,86 @@ const STUDY_MATERIAL_TOOL: Tool = {
   }
 }
 
-const TOOLS: Tool[] = [START_TASK_TOOL, INGEST_INFO_TOOL, GET_CHECKLIST_TOOL, ASK_MISSING_TOOL, STUDY_MATERIAL_TOOL]
+const BRAIN_HANDOFF_TOOL: Tool = {
+  name: 'brain_handoff',
+  description: '读取同一个共享任务大脑的 handoff，供 Cherry/Hermes 执行器继续工作',
+  inputSchema: {
+    type: 'object',
+    properties: {}
+  }
+}
+
+const BRAIN_PHASE_TOOL: Tool = {
+  name: 'brain_phase',
+  description: '切换共享任务大脑的阶段：quick_intake、deep_research、execution',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      phase: {
+        type: 'string',
+        enum: ['quick_intake', 'deep_research', 'execution'],
+        description: 'Brain phase to switch to'
+      }
+    },
+    required: ['phase']
+  }
+}
+
+const BRAIN_MEMORY_TOOL: Tool = {
+  name: 'brain_memory',
+  description: '把阶段信息写入共享任务大脑，而不是生成一次性最终 prompt',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      text: {
+        type: 'string',
+        description: 'Memory content to store in the shared brain'
+      },
+      layer: {
+        type: 'string',
+        enum: ['working', 'context', 'research', 'execution', 'long_term'],
+        description: 'Shared brain memory layer'
+      },
+      phase: {
+        type: 'string',
+        enum: ['quick_intake', 'deep_research', 'execution'],
+        description: 'Optional phase for this memory; defaults to current phase'
+      },
+      title: {
+        type: 'string',
+        description: 'Optional memory title'
+      },
+      role: {
+        type: 'string',
+        description: 'Optional context role'
+      },
+      source: {
+        type: 'string',
+        description: 'Optional memory source'
+      },
+      importance: {
+        type: 'string',
+        description: 'Optional importance level'
+      },
+      pinned: {
+        type: 'boolean',
+        description: 'Whether this memory should stay pinned in task context'
+      }
+    },
+    required: ['text', 'layer']
+  }
+}
+
+const TOOLS: Tool[] = [
+  START_TASK_TOOL,
+  INGEST_INFO_TOOL,
+  GET_CHECKLIST_TOOL,
+  ASK_MISSING_TOOL,
+  STUDY_MATERIAL_TOOL,
+  BRAIN_HANDOFF_TOOL,
+  BRAIN_PHASE_TOOL,
+  BRAIN_MEMORY_TOOL
+]
 
 type JsonRecord = Record<string, unknown>
 
@@ -122,6 +201,21 @@ class CyberColleagueServer {
         return await cyberColleagueService.request('ask_missing', {})
       case 'study_material':
         return await cyberColleagueService.request('study_materials', {})
+      case 'brain_handoff':
+        return await cyberColleagueService.request('brain_handoff', {})
+      case 'brain_phase':
+        return await cyberColleagueService.request('brain_phase', { phase: requiredString(args, 'phase') })
+      case 'brain_memory':
+        return await cyberColleagueService.request('brain_memory', {
+          text: requiredString(args, 'text'),
+          layer: requiredString(args, 'layer'),
+          phase: optionalString(args, 'phase'),
+          title: optionalString(args, 'title'),
+          role: optionalString(args, 'role'),
+          source: optionalString(args, 'source'),
+          importance: optionalString(args, 'importance'),
+          pinned: optionalBoolean(args, 'pinned', true)
+        })
       default:
         throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${toolName}`)
     }
@@ -136,9 +230,27 @@ function requiredString(args: JsonRecord, key: string): string {
   return value
 }
 
+function optionalString(args: JsonRecord, key: string): string {
+  const value = args[key]
+  return typeof value === 'string' ? value : ''
+}
+
+function optionalBoolean(args: JsonRecord, key: string, fallback: boolean): boolean {
+  const value = args[key]
+  return typeof value === 'boolean' ? value : fallback
+}
+
 function formatResult(result: unknown): string {
   const parts: string[] = []
   const record = isRecord(result) ? result : undefined
+
+  if (typeof record?.current_phase === 'string') {
+    parts.push(`Brain phase: ${record.current_phase}`)
+  }
+
+  if (record?.memory_by_layer && isRecord(record.memory_by_layer)) {
+    parts.push(formatBrainMemory(record.memory_by_layer))
+  }
 
   if (record?.progress && isRecord(record.progress)) {
     const filled = numberValue(record.progress.filled)
@@ -198,13 +310,23 @@ function formatStudyResults(results: unknown[]): string {
     const title = typeof result.title === 'string' && result.title ? result.title : `Material ${index + 1}`
     const readOk = typeof result.read_ok === 'boolean' ? result.read_ok : undefined
     const summary = typeof result.summary === 'string' && result.summary ? `\n   Summary: ${result.summary}` : ''
-    const questions = Array.isArray(result.questions) && result.questions.length > 0
-      ? `\n   Questions: ${result.questions.map((question) => String(question)).join('; ')}`
-      : ''
+    const questions =
+      Array.isArray(result.questions) && result.questions.length > 0
+        ? `\n   Questions: ${result.questions.map((question) => String(question)).join('; ')}`
+        : ''
     return `${index + 1}. ${title}${readOk === undefined ? '' : ` (${readOk ? 'read_ok' : 'read_failed'})`}${summary}${questions}`
   })
 
   return `Study results:\n${lines.join('\n')}`
+}
+
+function formatBrainMemory(memoryByLayer: JsonRecord): string {
+  const lines: string[] = []
+  for (const [layer, value] of Object.entries(memoryByLayer)) {
+    if (!Array.isArray(value) || value.length === 0) continue
+    lines.push(`- ${layer}: ${value.length}`)
+  }
+  return lines.length > 0 ? `Shared brain memory:\n${lines.join('\n')}` : 'Shared brain memory: none'
 }
 
 function isRecord(value: unknown): value is JsonRecord {
