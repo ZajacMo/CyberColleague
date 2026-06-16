@@ -132,6 +132,7 @@ POST /api/workflows/{session_id}/brain/memory
 JSON-RPC bridge methods for Cherry Studio:
 
 ```text
+brain_start
 brain_handoff
 brain_phase
 brain_memory

@@ -64,7 +64,7 @@ When to act:
 
 const CYBERCOLLEAGUE_GUIDANCE = `## CyberColleague
 
-You have CyberColleague tools for a shared three-phase task brain: use \`mcp__cybercolleague__start_task\` to create an information checklist after a task begins, \`mcp__cybercolleague__ingest_info\` while talking with the user to fill checklist slots, \`mcp__cybercolleague__study_material\` to autonomously deep-read collected material, and \`mcp__cybercolleague__ask_missing\` to identify the remaining critical information.
+You have CyberColleague tools for a shared three-phase task brain: use \`mcp__cybercolleague__brain_start\` when a task begins so the shared brain and first-phase checklist are initialized together, \`mcp__cybercolleague__ingest_info\` while talking with the user to fill checklist slots, \`mcp__cybercolleague__study_material\` to autonomously deep-read collected material, and \`mcp__cybercolleague__ask_missing\` to identify the remaining critical information. Use \`mcp__cybercolleague__start_task\` only when you intentionally need to rebuild the phase-1 checklist without starting a new shared brain.
 
 The three phases are one shared brain, not a final prompt handoff:
 - Phase 1 \`quick_intake\`: capture fast screen/video/user facts and first-layer questions.

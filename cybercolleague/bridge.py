@@ -95,6 +95,15 @@ def _dispatch(
     if method == "start_task":
         checklist = live.start_task(_param_text(params, "goal"))
         return _checklist_result(checklist)
+    if method == "brain_start":
+        from cybercolleague.workflow import BrainPhase
+
+        brain = _brain_session(live)
+        brain.set_phase(BrainPhase.QUICK_INTAKE)
+        checklist = live.start_task(_param_text(params, "goal") or brain.work.goal)
+        payload = brain.build_brain_handoff()
+        payload.update(_checklist_result(checklist))
+        return payload
     if method == "ingest":
         checklist = live.ingest(text=_param_text(params, "text"))
         return _checklist_result(checklist)

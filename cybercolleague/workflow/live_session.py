@@ -78,10 +78,13 @@ class LiveSession:
 
     def start_task(self, goal: str) -> InformationChecklist:
         """Start optional rolling checklist intake for a task goal."""
+        normalized_goal = goal.strip()
+        if normalized_goal and self.session.work.goal != normalized_goal:
+            self.session.add_user_goal(normalized_goal)
         engine = self._checklist_engine()
         if self.intake_queue is not None:
             self.intake_queue.shutdown()
-        self.checklist = engine.build_checklist(goal)
+        self.checklist = engine.build_checklist(normalized_goal or self.session.work.goal)
         self.intake_queue = IntakeQueue(engine=engine, checklist=self.checklist)
         return self.checklist
 

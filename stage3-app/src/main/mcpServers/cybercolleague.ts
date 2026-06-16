@@ -23,6 +23,21 @@ const START_TASK_TOOL: Tool = {
   }
 }
 
+const BRAIN_START_TOOL: Tool = {
+  name: 'brain_start',
+  description: '初始化同一个三阶段共享任务大脑，并建立第一阶段信息清单',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      goal: {
+        type: 'string',
+        description: 'Task goal for the shared brain'
+      }
+    },
+    required: ['goal']
+  }
+}
+
 const INGEST_INFO_TOOL: Tool = {
   name: 'ingest_info',
   description: '把用户讲的一段信息/材料填进清单空槽',
@@ -160,6 +175,7 @@ const BRAIN_RECALL_LONG_TERM_TOOL: Tool = {
 
 const TOOLS: Tool[] = [
   START_TASK_TOOL,
+  BRAIN_START_TOOL,
   INGEST_INFO_TOOL,
   GET_CHECKLIST_TOOL,
   ASK_MISSING_TOOL,
@@ -221,6 +237,8 @@ class CyberColleagueServer {
     switch (toolName) {
       case 'start_task':
         return await cyberColleagueService.request('start_task', { goal: requiredString(args, 'goal') })
+      case 'brain_start':
+        return await cyberColleagueService.request('brain_start', { goal: requiredString(args, 'goal') })
       case 'ingest_info':
         return await cyberColleagueService.request('ingest', { text: requiredString(args, 'text') })
       case 'get_checklist':

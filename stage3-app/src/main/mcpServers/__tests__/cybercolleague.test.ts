@@ -67,10 +67,34 @@ describe('CyberColleagueServer', () => {
     const result = await listTools(server)
     const names = result.tools.map((tool: { name: string }) => tool.name)
 
+    expect(names).toContain('brain_start')
     expect(names).toContain('brain_handoff')
     expect(names).toContain('brain_phase')
     expect(names).toContain('brain_memory')
     expect(names).toContain('brain_recall_long_term')
+  })
+
+  it('starts the shared brain through the Python bridge', async () => {
+    const server = createServer()
+    mockRequest.mockResolvedValue({
+      goal: 'Build the shared brain MVP',
+      current_phase: 'quick_intake',
+      progress: { filled: 0, total: 2 },
+      memory_by_layer: {
+        working: [],
+        context: []
+      }
+    })
+
+    const result = await callTool(server, 'brain_start', {
+      goal: 'Build the shared brain MVP'
+    })
+
+    expect(mockRequest).toHaveBeenCalledWith('brain_start', {
+      goal: 'Build the shared brain MVP'
+    })
+    expect(result.content[0].text).toContain('Brain phase: quick_intake')
+    expect(result.content[0].text).toContain('Checklist progress: known 0 / missing 2 / total 2')
   })
 
   it('dispatches brain memory to the Python bridge', async () => {

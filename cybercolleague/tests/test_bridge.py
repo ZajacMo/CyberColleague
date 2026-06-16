@@ -61,9 +61,31 @@ def test_start_task_then_get_checklist_returns_checklist():
 
     assert started["ok"] is True
     assert started["result"]["checklist"]["goal"] == "测试任务"
+    assert bridge.live.session.work.goal == "测试任务"
     assert started["result"]["progress"] == {"filled": 0, "total": 2}
     assert fetched["result"]["checklist"] is not None
     assert fetched["result"]["checklist"]["slots"][0]["key"] == "goal"
+
+
+def test_brain_start_initializes_goal_phase_and_checklist():
+    """Test explicit shared brain start returns one coherent phase-1 state."""
+    bridge = _bridge()
+
+    response = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "brain_start",
+            "params": {"goal": "Build the shared brain MVP"},
+        },
+    )
+
+    assert response["ok"] is True
+    result = response["result"]
+    assert result["goal"] == "Build the shared brain MVP"
+    assert result["current_phase"] == "quick_intake"
+    assert result["checklist"]["goal"] == "Build the shared brain MVP"
+    assert result["progress"] == {"filled": 0, "total": 2}
 
 
 def test_ingest_returns_updated_checklist_with_progress():
