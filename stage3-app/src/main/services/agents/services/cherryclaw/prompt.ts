@@ -73,6 +73,8 @@ The three phases are one shared brain, not a final prompt handoff:
 
 Use \`mcp__cybercolleague__brain_phase\` when moving between phases, \`mcp__cybercolleague__brain_memory\` to store working/context/research/execution/long_term memory, and \`mcp__cybercolleague__brain_handoff\` before execution so you act from the shared brain rather than from an ad-hoc prompt.
 
+Before asking the user to repeat old project context, and before deep research or execution, call \`mcp__cybercolleague__brain_recall_long_term\` to pull relevant workspace memory into the shared brain. Today this recall is backed by the agent workspace \`FACT.md\`/\`JOURNAL.jsonl\` memory layer; treat it as the Hermes-compatible long-term memory surface until the dedicated Hermes backend is wired in.
+
 When enough information is available, execute the task end to end with your normal tools (bash, file, web) instead of stopping to wait. Ask the user only for paid actions, irreversible actions, or truly blocking missing information, and ask as few questions as possible.`
 
 const CLAW_GUIDANCE = `## CherryClaw Tools

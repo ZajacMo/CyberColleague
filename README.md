@@ -7,8 +7,9 @@ AI Meeting Assistant that joins your meetings, listens, understands, and acts.
 CyberColleague is evolving into a shared task brain on top of Cherry Studio:
 Cherry Studio supplies the desktop UI, model/provider stack, MCP, permissions,
 and agent execution; CyberColleague supplies phased context understanding,
-workflow state, execution boundaries, and handoff; Hermes memory supplies
-long-term user and project recall.
+workflow state, execution boundaries, and handoff; the current Cherry
+`agent-memory` layer supplies Hermes-compatible long-term recall until the
+dedicated Hermes backend is wired in.
 
 ## What Works Now
 
@@ -44,8 +45,9 @@ CyberColleague BrainSession
   -> one shared work state, context store, event log, and memory model
   -> exposed to Cherry agents through the stage3-app cybercolleague MCP server
 
-Hermes Memory
+Hermes-Compatible Memory
   -> durable user, project, decision, and lesson memory
+  -> currently backed by Cherry agent workspace memory/FACT.md and memory/JOURNAL.jsonl
 ```
 
 See [Shared Brain Session Architecture](docs/BRAIN_SESSION_ARCHITECTURE.md) and

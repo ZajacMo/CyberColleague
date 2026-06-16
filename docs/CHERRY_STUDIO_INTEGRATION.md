@@ -74,11 +74,17 @@
 | `study_material` | 阶段二深读材料 |
 | `brain_phase` | 切换共享大脑阶段 |
 | `brain_memory` | 写入 working/context/research/execution/long_term 记忆 |
+| `brain_recall_long_term` | 从当前 agent workspace 的 `memory/FACT.md` / `memory/JOURNAL.jsonl` 召回长期记忆并写入 long_term |
 | `brain_handoff` | 给 Cherry/Hermes 执行器读取共享大脑 handoff |
 
 这意味着阶段三执行不再需要消费阶段一/二拼出来的一次性 prompt；Cherry
 agent 可以在执行前读 `brain_handoff`，执行后继续用 `brain_memory` 或后续
 tool result 入口写回同一个 brain session。
+
+当前长期记忆召回先复用 Cherry 已接入的 `agent-memory` 工作区文件，作为
+Hermes-compatible provider。真正的 Hermes GitHub 代码还没有接入；后续应把
+`brain_recall_long_term` 底层 provider 替换/扩展到 Hermes，同时保持对共享大脑
+`long_term` 层的写入契约不变。
 
 ## 4. 待确认 / 风险
 - Kimi Coding 端点能否驱动 Cherry 的 Agent System（它要求 Anthropic 端点；Kimi 是 Anthropic Messages 兼容，需实测）。

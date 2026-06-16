@@ -1,6 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const mockGetAgent = vi.fn()
 const mockRequest = vi.fn()
+const mockReadFile = vi.fn()
+const mockReaddir = vi.fn()
+const mockStat = vi.fn()
+
+vi.mock('node:fs/promises', () => ({
+  readFile: (...args: unknown[]) => mockReadFile(...args),
+  readdir: (...args: unknown[]) => mockReaddir(...args),
+  stat: (...args: unknown[]) => mockStat(...args)
+}))
+
+vi.mock('@data/services/AgentService', () => ({
+  agentService: {
+    getAgent: mockGetAgent
+  }
+}))
 
 vi.mock('@main/services/CyberColleagueService', () => ({
   cyberColleagueService: {
@@ -11,8 +27,8 @@ vi.mock('@main/services/CyberColleagueService', () => ({
 const { default: CyberColleagueServer } = await import('../cybercolleague')
 type CyberColleagueServerInstance = InstanceType<typeof CyberColleagueServer>
 
-function createServer() {
-  return new CyberColleagueServer()
+function createServer(agentId?: string) {
+  return new CyberColleagueServer(agentId)
 }
 
 async function callTool(server: CyberColleagueServerInstance, name: string, args: Record<string, unknown> = {}) {
@@ -34,9 +50,15 @@ async function listTools(server: CyberColleagueServerInstance) {
 }
 
 describe('CyberColleagueServer', () => {
+  const agentWithWorkspace = { accessiblePaths: ['/workspace/test'] }
+
   beforeEach(() => {
     vi.clearAllMocks()
+    mockGetAgent.mockResolvedValue(agentWithWorkspace)
     mockRequest.mockResolvedValue({ ok: true })
+    mockReadFile.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
+    mockReaddir.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
+    mockStat.mockResolvedValue({ mtimeMs: 1000 })
   })
 
   it('exposes shared brain tools', async () => {
@@ -48,6 +70,7 @@ describe('CyberColleagueServer', () => {
     expect(names).toContain('brain_handoff')
     expect(names).toContain('brain_phase')
     expect(names).toContain('brain_memory')
+    expect(names).toContain('brain_recall_long_term')
   })
 
   it('dispatches brain memory to the Python bridge', async () => {
@@ -102,5 +125,57 @@ describe('CyberColleagueServer', () => {
     expect(result.content[0].text).toContain('Brain phase: execution')
     expect(result.content[0].text).toContain('- working: 1')
     expect(result.content[0].text).toContain('- research: 2')
+  })
+
+  it('recalls workspace long-term memory into the shared brain', async () => {
+    const journal = [
+      '{"ts":"2026-06-01T00:00:00Z","tags":["project"],"text":"Use Cherry agent-memory as the shared brain long-term layer."}',
+      '{"ts":"2026-06-02T00:00:00Z","tags":["other"],"text":"Unrelated note."}'
+    ].join('\n')
+    mockReadFile.mockImplementation((filePath: string) => {
+      if (filePath.endsWith('/memory/FACT.md')) {
+        return Promise.resolve('CyberColleague should use one shared brain.')
+      }
+      if (filePath.endsWith('/memory/JOURNAL.jsonl')) {
+        return Promise.resolve(journal)
+      }
+      return Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
+    })
+    mockRequest.mockResolvedValue({
+      item: {
+        id: 'ctx1',
+        memory_layer: 'long_term'
+      }
+    })
+
+    const server = createServer('agent_1')
+    const result = await callTool(server, 'brain_recall_long_term', {
+      query: 'shared brain',
+      limit: 1
+    })
+
+    expect(mockGetAgent).toHaveBeenCalledWith('agent_1')
+    expect(mockRequest).toHaveBeenCalledWith('brain_memory', {
+      text: expect.stringContaining('FACT.md:'),
+      layer: 'long_term',
+      phase: 'deep_research',
+      title: 'Workspace long-term memory recall',
+      role: 'background',
+      source: 'workspace-memory',
+      importance: 'high',
+      pinned: true
+    })
+    const payload = mockRequest.mock.calls[0][1]
+    expect(payload.text).toContain('CyberColleague should use one shared brain.')
+    expect(payload.text).toContain('Use Cherry agent-memory as the shared brain long-term layer.')
+    expect(result.content[0].text).toContain('Long-term recall: matched')
+  })
+
+  it('requires an agent id for long-term recall', async () => {
+    const server = createServer()
+    const result = await callTool(server, 'brain_recall_long_term')
+
+    expect(result.isError).toBe(true)
+    expect(result.content[0].text).toContain('requires an agent id')
   })
 })

@@ -607,7 +607,7 @@ class ClaudeCodeService implements AgentServiceInterface {
       }
     }
 
-    const cyberColleagueServer = new CyberColleagueServer()
+    const cyberColleagueServer = new CyberColleagueServer(session.agentId)
     options.mcpServers.cybercolleague = {
       type: 'sdk',
       name: 'cybercolleague',
@@ -621,6 +621,7 @@ class ClaudeCodeService implements AgentServiceInterface {
     autoAllowTools.add('mcp__cybercolleague__brain_handoff')
     autoAllowTools.add('mcp__cybercolleague__brain_phase')
     autoAllowTools.add('mcp__cybercolleague__brain_memory')
+    autoAllowTools.add('mcp__cybercolleague__brain_recall_long_term')
     if (Array.isArray(options.allowedTools) && options.allowedTools.length > 0) {
       if (!options.allowedTools.includes('mcp__cybercolleague__*')) {
         options.allowedTools = [...options.allowedTools, 'mcp__cybercolleague__*']

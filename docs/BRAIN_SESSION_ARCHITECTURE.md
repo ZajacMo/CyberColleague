@@ -12,7 +12,9 @@ CyberColleague should act as the collaboration brain on top of Cherry Studio:
   agent execution.
 - CyberColleague provides task intake, context understanding, phased
   clarification, execution boundaries, workflow state, and handoff.
-- Hermes memory provides long-term user, project, decision, and lesson memory.
+- Hermes-compatible memory provides long-term user, project, decision, and
+  lesson memory. The current implementation uses Cherry agent workspace memory;
+  a dedicated Hermes backend is still a follow-up integration.
 
 ## Three Phases, One Brain
 
@@ -64,7 +66,7 @@ Cherry Studio agents and Hermes-backed agents should treat that handoff as a
 view into the live task brain. Tool results, verification, user review, and
 delivery must be written back to the same session.
 
-## Hermes Role
+## Hermes-Compatible Memory Role
 
 Hermes memory should be attached as the long-term memory provider, not as a
 replacement for the workflow state:
@@ -74,6 +76,13 @@ replacement for the workflow state:
 - Store one-off progress and lessons in an episodic journal.
 - Feed relevant long-term facts back into `BrainSession` as `long_term` memory
   items with provider metadata.
+
+Current status: the stage3 Cherry MCP server exposes `brain_recall_long_term`,
+which reads the current agent workspace `memory/FACT.md` and
+`memory/JOURNAL.jsonl`, then writes matched recall into the shared
+`BrainSession` as pinned `long_term` memory. This gives the three-phase brain a
+usable long-term recall path now, while keeping the provider boundary clean for
+the later Hermes GitHub integration.
 
 ## Current Implementation Step
 
@@ -89,6 +98,7 @@ The current code step introduces:
 - `WorkflowService.set_brain_phase()`
 - `WorkflowService.remember_brain_memory()`
 - `WorkflowService.get_brain_handoff()`
+- Stage3 Cherry MCP `brain_recall_long_term`
 
 The existing `WorkflowSession` remains intact. Persisted workflow snapshots can
 be lifted into a `BrainSession` view with `as_brain_session()`, so old sessions
@@ -125,6 +135,7 @@ JSON-RPC bridge methods for Cherry Studio:
 brain_handoff
 brain_phase
 brain_memory
+brain_recall_long_term
 ```
 
 These entry points are intentionally thin. The next product milestone is to
