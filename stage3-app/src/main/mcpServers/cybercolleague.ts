@@ -1,12 +1,10 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
-import path from 'node:path'
-
-import { agentService } from '@data/services/AgentService'
 import { loggerService } from '@logger'
 import { cyberColleagueService } from '@main/services/CyberColleagueService'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
+
+import { recallWorkspaceLongTermMemory } from './cybercolleagueLongTermMemory'
 
 const logger = loggerService.withContext('MCPServer:CyberColleague')
 
@@ -174,12 +172,6 @@ const TOOLS: Tool[] = [
 
 type JsonRecord = Record<string, unknown>
 
-type JournalEntry = {
-  ts: string
-  tags?: string[]
-  text: string
-}
-
 class CyberColleagueServer {
   public mcpServer: McpServer
   private agentId?: string
@@ -260,30 +252,18 @@ class CyberColleagueServer {
   }
 
   private async recallLongTermMemory(args: JsonRecord): Promise<unknown> {
-    const workspace = await this.getWorkspacePath()
-    const memoryDir = path.join(workspace, 'memory')
-    const factPath = await resolveFileCI(memoryDir, 'FACT.md')
-    const journalPath = await resolveFileCI(memoryDir, 'JOURNAL.jsonl')
-    const query = optionalString(args, 'query')
-    const tag = optionalString(args, 'tag')
-    const limit = Math.max(1, numberArg(args, 'limit', 5))
+    const recall = await recallWorkspaceLongTermMemory(this.agentId, {
+      query: optionalString(args, 'query'),
+      tag: optionalString(args, 'tag'),
+      limit: numberArg(args, 'limit', 5)
+    })
 
-    const fact = await readOptionalFile(factPath)
-    const journalEntries = await readJournalEntries(journalPath, { query, tag, limit })
-    const recalledText = buildLongTermRecallText({ fact, journalEntries, query, tag })
-
-    if (!recalledText) {
-      return {
-        recalled: false,
-        workspace,
-        fact_found: Boolean(fact),
-        journal_count: 0,
-        message: 'No long-term memory matched.'
-      }
+    if (!recall.text) {
+      return recall
     }
 
     const brainMemory = await cyberColleagueService.request('brain_memory', {
-      text: recalledText,
+      text: recall.text,
       layer: 'long_term',
       phase: 'deep_research',
       title: 'Workspace long-term memory recall',
@@ -294,26 +274,10 @@ class CyberColleagueServer {
     })
 
     return {
-      recalled: true,
-      workspace,
-      fact_found: Boolean(fact),
-      journal_count: journalEntries.length,
-      query,
-      tag,
+      ...recall,
       brain_memory: brainMemory,
-      text: recalledText
+      text: recall.text
     }
-  }
-
-  private async getWorkspacePath(): Promise<string> {
-    if (!this.agentId) {
-      throw new McpError(ErrorCode.InternalError, 'CyberColleague long-term recall requires an agent id')
-    }
-    const agent = await agentService.getAgent(this.agentId)
-    if (!agent) throw new McpError(ErrorCode.InternalError, `Agent not found: ${this.agentId}`)
-    const workspace = agent.accessiblePaths?.[0]
-    if (!workspace) throw new McpError(ErrorCode.InternalError, 'Agent has no workspace path configured')
-    return workspace
   }
 }
 
@@ -431,83 +395,6 @@ function formatBrainMemory(memoryByLayer: JsonRecord): string {
     lines.push(`- ${layer}: ${value.length}`)
   }
   return lines.length > 0 ? `Shared brain memory:\n${lines.join('\n')}` : 'Shared brain memory: none'
-}
-
-async function resolveFileCI(dir: string, name: string): Promise<string> {
-  const exact = path.join(dir, name)
-  try {
-    await stat(exact)
-    return exact
-  } catch {
-    // exact match not found, try case-insensitive
-  }
-
-  try {
-    const entries = await readdir(dir)
-    const target = name.toLowerCase()
-    const match = entries.find((entry) => entry.toLowerCase() === target)
-    return match ? path.join(dir, match) : exact
-  } catch {
-    return exact
-  }
-}
-
-async function readOptionalFile(filePath: string): Promise<string> {
-  try {
-    return (await readFile(filePath, 'utf-8')).trim()
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
-    throw error
-  }
-}
-
-async function readJournalEntries(
-  journalPath: string,
-  opts: { query: string; tag: string; limit: number }
-): Promise<JournalEntry[]> {
-  const content = await readOptionalFile(journalPath)
-  if (!content) return []
-
-  const query = opts.query.toLowerCase()
-  const tag = opts.tag.toLowerCase()
-  const matches: JournalEntry[] = []
-  for (const line of content.split('\n')) {
-    if (!line.trim()) continue
-    try {
-      const entry = JSON.parse(line) as JournalEntry
-      if (tag && !entry.tags?.some((entryTag) => entryTag.toLowerCase() === tag)) continue
-      if (query && !entry.text.toLowerCase().includes(query)) continue
-      matches.push(entry)
-    } catch {
-      logger.warn('Skipping corrupted journal line during CyberColleague recall', {
-        journalPath,
-        line: line.slice(0, 100)
-      })
-    }
-  }
-  return matches.slice(-opts.limit).reverse()
-}
-
-function buildLongTermRecallText(opts: {
-  fact: string
-  journalEntries: JournalEntry[]
-  query: string
-  tag: string
-}): string {
-  const parts: string[] = []
-  if (opts.fact) {
-    parts.push(`FACT.md:\n${opts.fact}`)
-  }
-  if (opts.journalEntries.length > 0) {
-    const entries = opts.journalEntries.map((entry) => {
-      const tags = entry.tags?.length ? ` [${entry.tags.join(', ')}]` : ''
-      return `- ${entry.ts}${tags}: ${entry.text}`
-    })
-    parts.push(
-      `JOURNAL matches${opts.query ? ` for "${opts.query}"` : ''}${opts.tag ? ` tagged "${opts.tag}"` : ''}:\n${entries.join('\n')}`
-    )
-  }
-  return parts.join('\n\n')
 }
 
 function isRecord(value: unknown): value is JsonRecord {

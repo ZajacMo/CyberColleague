@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Split CyberColleague long-term workspace recall into a dedicated provider module so the future Hermes backend can replace it cleanly.
 - Updated README status, testing counts, and workflow recovery commands to match the current implementation.
 - Kept the workflow API smoke wrapper quiet so its stdout remains parseable JSON.
 
