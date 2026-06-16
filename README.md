@@ -4,6 +4,12 @@ AI Meeting Assistant that joins your meetings, listens, understands, and acts.
 
 > **Status**: Active Development — workflow engine and product API are working; meeting-provider integration is still pending.
 
+CyberColleague is evolving into a shared task brain on top of Cherry Studio:
+Cherry Studio supplies the desktop UI, model/provider stack, MCP, permissions,
+and agent execution; CyberColleague supplies phased context understanding,
+workflow state, execution boundaries, and handoff; Hermes memory supplies
+long-term user and project recall.
+
 ## What Works Now
 
 | Feature | Status | Notes |
@@ -17,6 +23,7 @@ AI Meeting Assistant that joins your meetings, listens, understands, and acts.
 | **Meeting State** | ✅ Working | State machine with 8 states |
 | **Transcript** | ✅ Working | Sliding window management |
 | **Action Extraction** | ✅ Working | Rule-based decision extraction |
+| **Shared Brain Session** | ✅ Working | Three phases share one task memory instead of passing a final prompt |
 | **Workflow Engine** | ✅ Working | Intake, clarification, planning, execution boundary, verification, delivery, review |
 | **Workflow Persistence** | ✅ Working | Snapshots, list/status/next/handoff/resume |
 | **Web UI / API** | ✅ Working | FastAPI + WebSocket + workflow REST API |
@@ -24,37 +31,24 @@ AI Meeting Assistant that joins your meetings, listens, understands, and acts.
 | **Voice Input / Reply** | ⚠️ Code ready | Optional local audio dependencies required |
 | **Meeting Join** | ❌ Blocked | Needs MeetingBaas API key |
 
-## Architecture
+## Architecture Direction
 
+```text
+Cherry Studio
+  -> UI, providers, MCP, permissions, knowledge, agent execution
+
+CyberColleague BrainSession
+  -> phase 1 quick video/screen intake and first-layer questions
+  -> phase 2 deep research, material study, risk discovery, deeper questions
+  -> phase 3 execution handoff, tool results, verification, delivery
+  -> one shared work state, context store, event log, and memory model
+
+Hermes Memory
+  -> durable user, project, decision, and lesson memory
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    CyberColleague                            │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
-│  │   Web UI    │  │    CLI      │  │   Meeting Plugins   │  │
-│  │  (FastAPI)  │  │  (argparse) │  │  (Zoom/Teams/Meet)  │  │
-│  └──────┬──────┘  └──────┬──────┘  └─────────────────────┘  │
-│         │                │                                   │
-│  ┌──────┴────────────────┴─────────────────────────────┐    │
-│  │              MeetingAgent (LLM + Tools)              │    │
-│  │  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌───────────┐  │    │
-│  │  │read_file│ │shell_   │ │http_    │ │send_slack │  │    │
-│  │  │write_   │ │exec     │ │request  │ │_message   │  │    │
-│  │  │file     │ │         │ │         │ │           │  │    │
-│  │  └─────────┘ └─────────┘ └─────────┘ └───────────┘  │    │
-│  └──────────────────────────────────────────────────────┘    │
-│         │                                                    │
-│  ┌──────┴──────────────────────────────────────────────┐     │
-│  │              Meeting State Machine                   │     │
-│  │  IDLE → CONNECTING → JOINED → LISTENING → ...      │     │
-│  └──────────────────────────────────────────────────────┘     │
-└─────────────────────────────────────────────────────────────┘
-                              │
-                    ┌─────────┴─────────┐
-                    │  External APIs    │
-                    │  Xiaomi LLM       │
-                    │  (mimo-v2.5-pro)  │
-                    └───────────────────┘
-```
+
+See [Shared Brain Session Architecture](docs/BRAIN_SESSION_ARCHITECTURE.md) and
+[Cherry Studio Integration](docs/CHERRY_STUDIO_INTEGRATION.md).
 
 ## Quick Start
 
@@ -165,7 +159,7 @@ cybercolleague/
 │   ├── __init__.py
 │   └── main.py              # FastAPI web app
 └── tests/                   # Unit tests
-    └── 332 workflow, context, meeting, voice, API, and CLI tests
+    └── 335 workflow, context, meeting, voice, API, and CLI tests
 ```
 
 ## Development Status
@@ -178,10 +172,11 @@ cybercolleague/
 4. **Transcript** — Sliding window with callbacks
 5. **Action Extraction** — Rule-based Chinese/English extraction
 6. **Context Intake** — screen/resource observation, source inference, pinned context, event log
-7. **Workflow Engine** — goal intake, deferred clarification, planning, readiness, execution boundary, review loop
-8. **Workflow Service/API/CLI** — persisted snapshots plus status, next action, handoff, and resume
-9. **Live Session** — stage-1 watch-and-chat loop with checklist-driven follow-up
-10. **Tests** — 328 passing, 4 skipped
+7. **Shared Brain Session** — quick intake, deep research, and execution share one task memory
+8. **Workflow Engine** — goal intake, deferred clarification, planning, readiness, execution boundary, review loop
+9. **Workflow Service/API/CLI** — persisted snapshots plus status, next action, handoff, and resume
+10. **Live Session** — stage-1 watch-and-chat loop with checklist-driven follow-up
+11. **Tests** — 331 passing, 4 skipped
 
 ### In Progress 🚧
 

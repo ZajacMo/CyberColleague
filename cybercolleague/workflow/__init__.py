@@ -1,20 +1,21 @@
 """Workflow primitives for ongoing desktop collaboration tasks."""
 
+from .brain import BrainMemoryLayer, BrainPhase, BrainSession
 from .clarification import ClarificationQuestion, generate_clarifying_questions
-from .digestion import (
-    ClarificationStyle,
-    DigestionQueue,
-    generate_digestion_questions,
-    should_flush_queue,
-    should_surface_now,
-)
-from .deep_reading import DeepReader, DeepReadResult
 from .clarification_policy import (
     generate_session_questions,
     get_active_session_questions,
     get_pending_session_questions,
     get_required_session_questions,
     record_session_question_asked,
+)
+from .deep_reading import DeepReader, DeepReadResult
+from .digestion import (
+    ClarificationStyle,
+    DigestionQueue,
+    generate_digestion_questions,
+    should_flush_queue,
+    should_surface_now,
 )
 from .engine import WorkflowEngine, WorkflowTurn, WorkflowTurnKind
 from .execution_boundary import (
@@ -36,8 +37,8 @@ from .live_session import LiveSession
 from .observation import ObservationIngestor
 from .observation_scheduler import ObservationScheduler
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
-from .session import WorkflowSession
 from .service import WorkflowService, WorkflowServiceResult
+from .session import WorkflowSession
 from .smoke import run_workflow_smoke
 from .snapshot import WorkflowSnapshot, build_workflow_snapshot, restore_workflow_session
 from .state import TaskStatus, WorkSession
@@ -45,6 +46,9 @@ from .status import build_workflow_status
 
 __all__ = [
     "ALLOWED_DIMENSIONS",
+    "BrainMemoryLayer",
+    "BrainPhase",
+    "BrainSession",
     "ChecklistEngine",
     "ClarificationQuestion",
     "ClarificationStyle",

@@ -4,6 +4,9 @@
 
 ### Added
 
+- `BrainSession`, `BrainPhase`, and `BrainMemoryLayer` for a shared three-phase task brain.
+- `BrainSession.build_brain_handoff()` so Cherry/Hermes execution agents can consume shared memory instead of a one-off final prompt.
+- Shared brain architecture documentation covering Cherry Studio, CyberColleague, and Hermes responsibilities.
 - `cybercolleague workflow resume` resumes the latest persisted workflow by default and prints the compact handoff package.
 - `WorkflowService.resume_workflow()` and `WorkflowService.get_latest_workflow()` for product surfaces that need a "continue where I left off" entry point.
 
