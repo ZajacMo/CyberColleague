@@ -1,6 +1,6 @@
 """Workflow primitives for ongoing desktop collaboration tasks."""
 
-from .brain import BrainMemoryLayer, BrainPhase, BrainSession
+from .brain import BrainMemoryLayer, BrainPhase, BrainSession, as_brain_session
 from .clarification import ClarificationQuestion, generate_clarifying_questions
 from .clarification_policy import (
     generate_session_questions,
@@ -77,6 +77,7 @@ __all__ = [
     "WorkflowSnapshot",
     "WorkflowTurn",
     "WorkflowTurnKind",
+    "as_brain_session",
     "build_initial_plan",
     "build_workflow_snapshot",
     "build_workflow_status",

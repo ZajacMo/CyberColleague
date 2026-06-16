@@ -77,7 +77,7 @@ replacement for the workflow state:
 
 ## Current Implementation Step
 
-The first code step introduces:
+The current code step introduces:
 
 - `BrainPhase`
 - `BrainMemoryLayer`
@@ -85,6 +85,48 @@ The first code step introduces:
 - `BrainSession.remember()`
 - `BrainSession.recall_memory()`
 - `BrainSession.build_brain_handoff()`
+- `WorkflowService.start_brain()`
+- `WorkflowService.set_brain_phase()`
+- `WorkflowService.remember_brain_memory()`
+- `WorkflowService.get_brain_handoff()`
 
-The existing `WorkflowSession` remains intact. This lets us migrate product
-entry points gradually and keep the current test suite stable.
+The existing `WorkflowSession` remains intact. Persisted workflow snapshots can
+be lifted into a `BrainSession` view with `as_brain_session()`, so old sessions
+and new brain sessions share the same storage model.
+
+## Product Entry Points
+
+CLI:
+
+```bash
+uv run cybercolleague workflow brain-start --goal "Build the Cherry integration"
+uv run cybercolleague workflow brain-phase --id <session_id> --phase deep_research
+uv run cybercolleague workflow brain-memory \
+  --id <session_id> \
+  --layer research \
+  --phase deep_research \
+  --text "Hermes should recall durable project decisions before asking."
+uv run cybercolleague workflow brain-handoff --id <session_id>
+```
+
+HTTP API:
+
+```text
+POST /api/workflows/brain
+GET  /api/workflows/brain/latest
+GET  /api/workflows/{session_id}/brain
+POST /api/workflows/{session_id}/brain/phase
+POST /api/workflows/{session_id}/brain/memory
+```
+
+JSON-RPC bridge methods for Cherry Studio:
+
+```text
+brain_handoff
+brain_phase
+brain_memory
+```
+
+These entry points are intentionally thin. The next product milestone is to
+wire them into Cherry Studio's agent/MCP surface so execution agents consume
+`brain_handoff` and write results back into the same brain.

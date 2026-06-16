@@ -100,6 +100,11 @@ uv run pytest cybercolleague/tests -q
 uv run cybercolleague workflow list
 uv run cybercolleague workflow resume
 
+# Start and inspect a shared brain session
+uv run cybercolleague workflow brain-start --goal "Build the Cherry integration"
+uv run cybercolleague workflow brain-memory --id <session_id> --layer research --text "Key finding"
+uv run cybercolleague workflow brain-handoff --id <session_id>
+
 # Run workflow smoke tests
 uv run python scripts/workflow_smoke.py
 uv run python scripts/workflow_api_smoke.py
@@ -159,7 +164,7 @@ cybercolleague/
 │   ├── __init__.py
 │   └── main.py              # FastAPI web app
 └── tests/                   # Unit tests
-    └── 335 workflow, context, meeting, voice, API, and CLI tests
+    └── 339 workflow, context, meeting, voice, API, and CLI tests
 ```
 
 ## Development Status
@@ -176,7 +181,7 @@ cybercolleague/
 8. **Workflow Engine** — goal intake, deferred clarification, planning, readiness, execution boundary, review loop
 9. **Workflow Service/API/CLI** — persisted snapshots plus status, next action, handoff, and resume
 10. **Live Session** — stage-1 watch-and-chat loop with checklist-driven follow-up
-11. **Tests** — 331 passing, 4 skipped
+11. **Tests** — 335 passing, 4 skipped
 
 ### In Progress 🚧
 
@@ -215,6 +220,9 @@ uv run cybercolleague workflow resume --id <session_id>
 
 # Inspect the next assistant-facing action for a specific session
 uv run cybercolleague workflow next --id <session_id>
+
+# Inspect the shared brain handoff for Cherry/Hermes execution
+uv run cybercolleague workflow brain-handoff --id <session_id>
 ```
 
 ## Testing

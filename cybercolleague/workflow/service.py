@@ -13,6 +13,7 @@ from cybercolleague.context import (
     ContextSource,
 )
 
+from .brain import BrainMemoryLayer, BrainPhase, BrainSession, as_brain_session
 from .engine import WorkflowEngine, WorkflowTurn
 from .guidance import build_next_action_summary, build_workflow_guidance
 from .handoff import build_workflow_handoff
@@ -20,8 +21,8 @@ from .loop import build_loop_progress
 from .persistence import (
     delete_workflow_snapshot,
     list_workflow_snapshots,
-    load_workflow_snapshot_data,
     load_workflow_session,
+    load_workflow_snapshot_data,
     save_workflow_snapshot,
 )
 from .session import WorkflowSession
@@ -68,9 +69,21 @@ class WorkflowService:
             session.add_user_goal(goal)
         return self._advance_and_save(session)
 
+    def start_brain(self, goal: str = "") -> WorkflowServiceResult:
+        """Create, advance, and persist a shared brain session."""
+        session = BrainSession()
+        session.set_phase(BrainPhase.QUICK_INTAKE)
+        if goal:
+            session.add_user_goal(goal)
+        return self._advance_and_save(session)
+
     def load_workflow(self, session_id: str) -> WorkflowSession:
         """Load a persisted workflow session."""
         return load_workflow_session(session_id, base_dir=self.base_dir)
+
+    def load_brain(self, session_id: str) -> BrainSession:
+        """Load a persisted workflow session as a shared brain session."""
+        return as_brain_session(self.load_workflow(session_id))
 
     def advance_workflow(self, session_id: str) -> WorkflowServiceResult:
         """Load, advance, and persist an existing workflow."""
@@ -329,6 +342,45 @@ class WorkflowService:
         session.record_review(summary, decision=decision, next_step=next_step)
         return self._advance_and_save(session)
 
+    def set_brain_phase(
+        self,
+        session_id: str,
+        phase: BrainPhase,
+    ) -> WorkflowServiceResult:
+        """Switch the active phase for a shared brain session."""
+        session = self.load_brain(session_id)
+        session.set_phase(phase)
+        return self._advance_and_save(session)
+
+    def remember_brain_memory(
+        self,
+        session_id: str,
+        content: str,
+        *,
+        layer: BrainMemoryLayer,
+        phase: BrainPhase | None = None,
+        title: str = "",
+        role: ContextRole = ContextRole.IMPORTANT_NOTE,
+        source: ContextSource = ContextSource.USER_TEXT,
+        importance: ContextImportance = ContextImportance.MEDIUM,
+        pinned: bool = True,
+        metadata: dict[str, Any] | None = None,
+    ) -> WorkflowServiceResult:
+        """Write memory into the shared brain and persist it."""
+        session = self.load_brain(session_id)
+        session.remember(
+            content,
+            layer=layer,
+            phase=phase,
+            title=title,
+            role=role,
+            source=source,
+            importance=importance,
+            pinned=pinned,
+            metadata=metadata,
+        )
+        return self._advance_and_save(session)
+
     def list_workflows(self) -> list[dict[str, Any]]:
         """List persisted workflows."""
         workflows = list_workflow_snapshots(base_dir=self.base_dir)
@@ -499,6 +551,11 @@ class WorkflowService:
             activity_limit=activity_limit,
             context_limit=context_limit,
         )
+
+    def get_brain_handoff(self, session_id: str = "") -> dict[str, Any]:
+        """Return the shared brain handoff for the requested or latest workflow."""
+        resolved_session_id = session_id or self.get_latest_workflow()["session_id"]
+        return self.load_brain(resolved_session_id).build_brain_handoff()
 
     def _enrich_workflow_listing(self, workflow: dict[str, Any]) -> dict[str, Any]:
         session_id = workflow.get("session_id", "")

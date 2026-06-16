@@ -7,7 +7,6 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-
 ChunkWriter = Callable[[dict[str, Any]], None]
 
 
@@ -20,11 +19,11 @@ class BridgeSession:
     @staticmethod
     def _build_live_session() -> Any:
         from cybercolleague.agent import default_chat_model
-        from cybercolleague.workflow import ChecklistEngine, LiveSession, WorkflowSession
+        from cybercolleague.workflow import BrainSession, ChecklistEngine, LiveSession
 
         chat_model = default_chat_model()
         return LiveSession(
-            session=WorkflowSession(),
+            session=BrainSession(),
             chat_model=chat_model,
             checklist_engine=ChecklistEngine(chat_model=chat_model),
             scheduler=None,
@@ -120,7 +119,48 @@ def _dispatch(
         return payload
     if method == "deep_questions":
         return {"questions": list(live.deep_questions())}
+    if method == "brain_handoff":
+        return _brain_session(live).build_brain_handoff()
+    if method == "brain_phase":
+        from cybercolleague.workflow import BrainPhase
+
+        brain = _brain_session(live)
+        phase = brain.set_phase(BrainPhase(_param_text(params, "phase")))
+        return {"phase": phase.value, "session_id": brain.work.id}
+    if method == "brain_memory":
+        from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+        from cybercolleague.workflow import BrainMemoryLayer, BrainPhase
+
+        phase_text = _param_text(params, "phase")
+        item = _brain_session(live).remember(
+            _param_text(params, "text"),
+            layer=BrainMemoryLayer(_param_text(params, "layer")),
+            phase=BrainPhase(phase_text) if phase_text else None,
+            title=_param_text(params, "title"),
+            role=ContextRole(_param_text(params, "role") or ContextRole.IMPORTANT_NOTE.value),
+            source=ContextSource(_param_text(params, "source") or ContextSource.USER_TEXT.value),
+            importance=ContextImportance(
+                _param_text(params, "importance") or ContextImportance.MEDIUM.value
+            ),
+            pinned=bool(params.get("pinned", True)),
+        )
+        return {
+            "item": {
+                "id": item.id,
+                "title": item.title,
+                "content": item.content,
+                "memory_layer": item.metadata.get("memory_layer", ""),
+                "brain_phase": item.metadata.get("brain_phase", ""),
+            }
+        }
     raise ValueError(f"unknown method: {method}")
+
+
+def _brain_session(live: Any) -> Any:
+    from cybercolleague.workflow import as_brain_session
+
+    live.session = as_brain_session(live.session)
+    return live.session
 
 
 def _param_text(params: dict[str, Any], name: str) -> str:

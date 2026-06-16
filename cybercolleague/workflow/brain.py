@@ -156,6 +156,18 @@ class BrainSession(WorkflowSession):
         }
 
 
+def as_brain_session(session: WorkflowSession) -> BrainSession:
+    """Return a BrainSession view over an existing workflow session."""
+    if isinstance(session, BrainSession):
+        return session
+    return BrainSession(
+        work=session.work,
+        context=session.context,
+        events=session.events,
+        digestion=session.digestion,
+    )
+
+
 def _resolve_phase(phase: BrainPhase | str) -> BrainPhase:
     if isinstance(phase, BrainPhase):
         return phase

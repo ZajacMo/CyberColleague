@@ -3,9 +3,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from cybercolleague.ui.main import app
 from cybercolleague.workflow.api import get_workflow_service
 from cybercolleague.workflow.service import WorkflowService
-from cybercolleague.ui.main import app
 
 
 class TestWorkflowAPI:
@@ -192,6 +192,40 @@ class TestWorkflowAPI:
         assert "Workflow guidance:" in data["handoff_prompt"]
         assert "Next action summary:" in data["handoff_prompt"]
         assert "Workflow health:" in data["handoff_prompt"]
+
+    def test_brain_api_records_memory_and_returns_handoff(self, client):
+        """Test shared brain endpoints expose phase memory."""
+        created = client.post(
+            "/api/workflows/brain",
+            json={"goal": "Build shared brain integration"},
+        )
+        session_id = created.json()["session_id"]
+
+        phase = client.post(
+            f"/api/workflows/{session_id}/brain/phase",
+            json={"phase": "deep_research"},
+        )
+        memory = client.post(
+            f"/api/workflows/{session_id}/brain/memory",
+            json={
+                "text": "Hermes should provide long-term recall before asking.",
+                "layer": "long_term",
+                "phase": "deep_research",
+                "title": "Hermes recall",
+                "importance": "high",
+            },
+        )
+        handoff = client.get(f"/api/workflows/{session_id}/brain")
+        latest = client.get("/api/workflows/brain/latest")
+
+        assert created.status_code == 200
+        assert phase.status_code == 200
+        assert memory.status_code == 200
+        assert handoff.status_code == 200
+        assert handoff.json()["current_phase"] == "deep_research"
+        assert handoff.json()["memory_by_layer"]["long_term"][0]["title"] == "Hermes recall"
+        assert latest.status_code == 200
+        assert latest.json()["session_id"] == session_id
 
     def test_context_answers_and_status_flow(self, client):
         """Test adding context, answering questions, and checking status."""

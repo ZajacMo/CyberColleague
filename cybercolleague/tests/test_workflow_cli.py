@@ -112,3 +112,61 @@ def test_resume_command_uses_latest_workflow(tmp_path, capsys):
     assert output["session_id"] == older.session.work.id
     assert output["goal"] == "Older workflow"
     assert "Older checkpoint" in output["handoff_prompt"]
+
+
+def test_brain_commands_write_memory_and_show_handoff(tmp_path, capsys):
+    """Test CLI brain commands create and expose shared memory."""
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest="command")
+    add_workflow_parser(subparsers)
+
+    start_args = parser.parse_args(
+        [
+            "workflow",
+            "brain-start",
+            "--base-dir",
+            str(tmp_path),
+            "--goal",
+            "Build a usable shared brain",
+        ]
+    )
+    handle_workflow_command(start_args)
+    started = json.loads(capsys.readouterr().out)
+    session_id = started["session_id"]
+
+    memory_args = parser.parse_args(
+        [
+            "workflow",
+            "brain-memory",
+            "--base-dir",
+            str(tmp_path),
+            "--id",
+            session_id,
+            "--text",
+            "Cherry should execute with shared task memory.",
+            "--layer",
+            "execution",
+            "--phase",
+            "execution",
+            "--title",
+            "Execution contract",
+        ]
+    )
+    handle_workflow_command(memory_args)
+    capsys.readouterr()
+
+    handoff_args = parser.parse_args(
+        [
+            "workflow",
+            "brain-handoff",
+            "--base-dir",
+            str(tmp_path),
+            "--id",
+            session_id,
+        ]
+    )
+    handle_workflow_command(handoff_args)
+
+    handoff = json.loads(capsys.readouterr().out)
+    assert handoff["session_id"] == session_id
+    assert handoff["memory_by_layer"]["execution"][0]["title"] == "Execution contract"

@@ -7,13 +7,17 @@ from pydantic import BaseModel
 
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 
+from .brain import BrainMemoryLayer, BrainPhase
 from .service import WorkflowService
-
 
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 
 
 class StartWorkflowRequest(BaseModel):
+    goal: str = ""
+
+
+class StartBrainRequest(BaseModel):
     goal: str = ""
 
 
@@ -108,6 +112,22 @@ class ReviewRecord(BaseModel):
     next_step: str = ""
 
 
+class BrainPhaseRequest(BaseModel):
+    phase: str
+
+
+class BrainMemoryRequest(BaseModel):
+    text: str
+    layer: str
+    phase: str | None = None
+    title: str = ""
+    role: str = ContextRole.IMPORTANT_NOTE.value
+    source: str = ContextSource.USER_TEXT.value
+    importance: str = ContextImportance.MEDIUM.value
+    pinned: bool = True
+    metadata: dict[str, object] | None = None
+
+
 def get_workflow_service() -> WorkflowService:
     """Return the workflow service used by API endpoints."""
     return WorkflowService()
@@ -128,6 +148,12 @@ def _parse_context_source(value: str) -> ContextSource:
     if not value:
         return ContextSource.UNKNOWN
     return _parse_enum(ContextSource, value, "source")
+
+
+def _parse_brain_phase(value: str | None) -> BrainPhase | None:
+    if value is None:
+        return None
+    return _parse_enum(BrainPhase, value, "phase")
 
 
 def _run_service_call(action):
@@ -155,10 +181,27 @@ async def start_workflow(
     )
 
 
+@router.post("/brain")
+async def start_brain(
+    request: StartBrainRequest,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Start a shared brain session."""
+    return _run_service_call(lambda: service.start_brain(goal=request.goal).to_dict())
+
+
 @router.get("")
 async def list_workflows(service: WorkflowService = Depends(get_workflow_service)):
     """List workflows."""
     return _run_service_call(lambda: {"workflows": service.list_workflows()})
+
+
+@router.get("/brain/latest")
+async def get_latest_brain_handoff(
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Get the latest shared brain handoff."""
+    return _run_service_call(lambda: service.get_brain_handoff())
 
 
 @router.get("/{session_id}/status")
@@ -204,6 +247,15 @@ async def get_workflow_handoff(
             context_limit=context_limit,
         )
     )
+
+
+@router.get("/{session_id}/brain")
+async def get_brain_handoff(
+    session_id: str,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Get the shared brain handoff for a workflow."""
+    return _run_service_call(lambda: service.get_brain_handoff(session_id))
 
 
 @router.get("/{session_id}")
@@ -355,6 +407,44 @@ async def open_resource(
             importance=_parse_enum(ContextImportance, request.importance, "importance"),
             pinned=request.pinned,
             mime_type=request.mime_type,
+        ).to_dict()
+    )
+
+
+@router.post("/{session_id}/brain/phase")
+async def set_brain_phase(
+    session_id: str,
+    request: BrainPhaseRequest,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Switch the active shared brain phase."""
+    return _run_service_call(
+        lambda: service.set_brain_phase(
+            session_id,
+            _parse_enum(BrainPhase, request.phase, "phase"),
+        ).to_dict()
+    )
+
+
+@router.post("/{session_id}/brain/memory")
+async def remember_brain_memory(
+    session_id: str,
+    request: BrainMemoryRequest,
+    service: WorkflowService = Depends(get_workflow_service),
+):
+    """Write shared brain memory."""
+    return _run_service_call(
+        lambda: service.remember_brain_memory(
+            session_id,
+            request.text,
+            layer=_parse_enum(BrainMemoryLayer, request.layer, "layer"),
+            phase=_parse_brain_phase(request.phase),
+            title=request.title,
+            role=_parse_enum(ContextRole, request.role, "role"),
+            source=_parse_context_source(request.source),
+            importance=_parse_enum(ContextImportance, request.importance, "importance"),
+            pinned=request.pinned,
+            metadata=request.metadata,
         ).to_dict()
     )
 

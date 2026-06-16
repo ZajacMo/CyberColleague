@@ -9,6 +9,7 @@ from typing import Any
 
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 
+from .brain import BrainMemoryLayer, BrainPhase
 from .service import WorkflowService, WorkflowServiceResult
 
 
@@ -21,6 +22,10 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     start = workflow_subparsers.add_parser("start", help="Start a workflow")
     _add_common_options(start)
     start.add_argument("--goal", default="", help="Initial workflow goal")
+
+    brain_start = workflow_subparsers.add_parser("brain-start", help="Start a shared brain session")
+    _add_common_options(brain_start)
+    brain_start.add_argument("--goal", default="", help="Initial brain goal")
 
     list_parser = workflow_subparsers.add_parser("list", help="List workflows")
     _add_common_options(list_parser)
@@ -62,6 +67,53 @@ def add_workflow_parser(subparsers: argparse._SubParsersAction) -> None:
     resume.add_argument("--id", default="", help="Workflow session id; defaults to latest")
     resume.add_argument("--activity-limit", type=int, default=10, help="Recent events to include")
     resume.add_argument("--context-limit", type=int, default=8, help="Context items to include")
+
+    brain_handoff = workflow_subparsers.add_parser("brain-handoff", help="Show shared brain handoff")
+    _add_common_options(brain_handoff)
+    brain_handoff.add_argument("--id", default="", help="Workflow session id; defaults to latest")
+
+    brain_phase = workflow_subparsers.add_parser("brain-phase", help="Switch shared brain phase")
+    _add_common_options(brain_phase)
+    brain_phase.add_argument("--id", required=True, help="Workflow session id")
+    brain_phase.add_argument(
+        "--phase",
+        required=True,
+        choices=[phase.value for phase in BrainPhase],
+        help="Brain phase",
+    )
+
+    brain_memory = workflow_subparsers.add_parser("brain-memory", help="Write shared brain memory")
+    _add_common_options(brain_memory)
+    brain_memory.add_argument("--id", required=True, help="Workflow session id")
+    brain_memory.add_argument("--text", required=True, help="Memory content")
+    brain_memory.add_argument(
+        "--layer",
+        required=True,
+        choices=[layer.value for layer in BrainMemoryLayer],
+        help="Brain memory layer",
+    )
+    brain_memory.add_argument(
+        "--phase",
+        choices=[phase.value for phase in BrainPhase],
+        help="Brain phase; defaults to current phase",
+    )
+    brain_memory.add_argument("--title", default="", help="Memory title")
+    brain_memory.add_argument(
+        "--role",
+        default=ContextRole.IMPORTANT_NOTE.value,
+        choices=[role.value for role in ContextRole],
+    )
+    brain_memory.add_argument(
+        "--source",
+        default=ContextSource.USER_TEXT.value,
+        choices=[source.value for source in ContextSource],
+    )
+    brain_memory.add_argument(
+        "--importance",
+        default=ContextImportance.MEDIUM.value,
+        choices=[importance.value for importance in ContextImportance],
+    )
+    brain_memory.add_argument("--unpinned", action="store_true", help="Do not pin this memory")
 
     show = workflow_subparsers.add_parser("show", help="Show full workflow snapshot")
     _add_common_options(show)
@@ -247,6 +299,8 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
 
     if action == "start":
         _print_result(service.start_workflow(goal=args.goal), args.json)
+    elif action == "brain-start":
+        _print_result(service.start_brain(goal=args.goal), args.json)
     elif action == "list":
         _print_json({"workflows": service.list_workflows()})
     elif action == "delete":
@@ -277,6 +331,28 @@ def handle_workflow_command(args: argparse.Namespace) -> None:
                 activity_limit=args.activity_limit,
                 context_limit=args.context_limit,
             )
+        )
+    elif action == "brain-handoff":
+        _print_json(service.get_brain_handoff(args.id))
+    elif action == "brain-phase":
+        _print_result(
+            service.set_brain_phase(args.id, BrainPhase(args.phase)),
+            args.json,
+        )
+    elif action == "brain-memory":
+        _print_result(
+            service.remember_brain_memory(
+                args.id,
+                args.text,
+                layer=BrainMemoryLayer(args.layer),
+                phase=BrainPhase(args.phase) if args.phase else None,
+                title=args.title,
+                role=ContextRole(args.role),
+                source=ContextSource(args.source),
+                importance=ContextImportance(args.importance),
+                pinned=not args.unpinned,
+            ),
+            args.json,
         )
     elif action == "show":
         _print_json(service.get_snapshot(args.id))

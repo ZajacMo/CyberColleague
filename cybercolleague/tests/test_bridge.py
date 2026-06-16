@@ -100,3 +100,37 @@ def test_stream_chat_emits_chunks_and_final_reply():
 
     assert chunks == [{"id": "s1", "chunk": "fixed "}, {"id": "s1", "chunk": "stream"}]
     assert response == {"id": "s1", "ok": True, "result": {"reply": "fixed stream"}}
+
+
+def test_bridge_exposes_shared_brain_memory():
+    """Test JSON-RPC bridge can write and read shared brain memory."""
+    bridge = _bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "start_task", "params": {"goal": "Cherry integration"}},
+    )
+    phase = handle_request(
+        bridge,
+        {"id": 2, "method": "brain_phase", "params": {"phase": "execution"}},
+    )
+    memory = handle_request(
+        bridge,
+        {
+            "id": 3,
+            "method": "brain_memory",
+            "params": {
+                "text": "Use shared brain handoff for Cherry execution.",
+                "layer": "execution",
+                "phase": "execution",
+                "title": "Bridge contract",
+            },
+        },
+    )
+    handoff = handle_request(bridge, {"id": 4, "method": "brain_handoff", "params": {}})
+
+    assert phase["result"]["phase"] == "execution"
+    assert memory["result"]["item"]["title"] == "Bridge contract"
+    assert handoff["result"]["current_phase"] == "execution"
+    assert handoff["result"]["memory_by_layer"]["execution"][0]["content"] == (
+        "Use shared brain handoff for Cherry execution."
+    )
