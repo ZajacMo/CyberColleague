@@ -21,7 +21,9 @@ vi.mock('@data/services/AgentService', () => ({
 vi.mock('@main/services/CyberColleagueService', () => ({
   cyberColleagueService: {
     request: mockRequest
-  }
+  },
+  resolveBridgeCwd: () => '/repo/CyberColleague',
+  resolvePythonPath: () => '/repo/CyberColleague/.venv/bin/python'
 }))
 
 const { default: CyberColleagueServer } = await import('../cybercolleague')
@@ -67,11 +69,24 @@ describe('CyberColleagueServer', () => {
     const result = await listTools(server)
     const names = result.tools.map((tool: { name: string }) => tool.name)
 
+    expect(names).toContain('health_check')
     expect(names).toContain('brain_start')
+    expect(names).toContain('observe_context')
     expect(names).toContain('brain_handoff')
     expect(names).toContain('brain_phase')
     expect(names).toContain('brain_memory')
     expect(names).toContain('brain_recall_long_term')
+  })
+
+  it('checks Python bridge health with diagnostics', async () => {
+    const server = createServer()
+    mockRequest.mockResolvedValue({ pong: true })
+
+    const result = await callTool(server, 'health_check')
+
+    expect(mockRequest).toHaveBeenCalledWith('ping', {})
+    expect(result.content[0].text).toContain('"ok": true')
+    expect(result.content[0].text).toContain('/repo/CyberColleague/.venv/bin/python')
   })
 
   it('starts the shared brain through the Python bridge', async () => {
@@ -129,6 +144,40 @@ describe('CyberColleagueServer', () => {
     })
     expect(result.content[0].text).toContain('Raw JSON')
     expect(result.content[0].text).toContain('Execution contract')
+  })
+
+  it('records observed work context with provenance', async () => {
+    const server = createServer()
+    mockRequest.mockResolvedValue({
+      item: {
+        id: 'ctx-pdf',
+        source: 'pdf',
+        title: 'Experiment results',
+        uri_or_path: '/workspace/results.pdf'
+      }
+    })
+
+    const result = await callTool(server, 'observe_context', {
+      title: 'Experiment results',
+      uri_or_path: '/workspace/results.pdf',
+      content: 'The user opened the current research results.',
+      mime_type: 'application/pdf',
+      importance: 'high',
+      pinned: true
+    })
+
+    expect(mockRequest).toHaveBeenCalledWith('observe_context', {
+      content: 'The user opened the current research results.',
+      title: 'Experiment results',
+      uri_or_path: '/workspace/results.pdf',
+      source: '',
+      mime_type: 'application/pdf',
+      role: '',
+      importance: 'high',
+      pinned: true
+    })
+    expect(result.content[0].text).toContain('Experiment results')
+    expect(result.content[0].text).toContain('/workspace/results.pdf')
   })
 
   it('formats brain handoff summaries', async () => {

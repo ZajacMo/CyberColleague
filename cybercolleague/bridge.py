@@ -162,6 +162,26 @@ def _dispatch(
                 "brain_phase": item.metadata.get("brain_phase", ""),
             }
         }
+    if method == "observe_context":
+        from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+
+        source_text = _param_text(params, "source")
+        item = _brain_session(live).record_opened_resource(
+            source=ContextSource(source_text) if source_text else ContextSource.UNKNOWN,
+            title=_param_text(params, "title"),
+            uri_or_path=_param_text(params, "uri_or_path"),
+            description=_param_text(params, "content"),
+            role=ContextRole(_param_text(params, "role") or ContextRole.REFERENCE.value),
+            importance=ContextImportance(
+                _param_text(params, "importance") or ContextImportance.MEDIUM.value
+            ),
+            pinned=bool(params.get("pinned", False)),
+            mime_type=_param_text(params, "mime_type"),
+        )
+        checklist = live.ingest_context_item(item)
+        result = {"item": item.to_dict()}
+        result.update(_checklist_result(checklist))
+        return result
     raise ValueError(f"unknown method: {method}")
 
 

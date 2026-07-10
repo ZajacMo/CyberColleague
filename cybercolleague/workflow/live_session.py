@@ -6,12 +6,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from cybercolleague.agent import ChatMessage, ChatModel, default_chat_model
-from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+from cybercolleague.context import ContextImportance, ContextItem, ContextRole, ContextSource
 from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 
 from .deep_reading import DeepReader, DeepReadResult
 from .digestion import ClarificationStyle
-from .information_checklist import ChecklistEngine, InformationChecklist
+from .information_checklist import ChecklistEngine, InformationChecklist, IntakeDelta
 from .intake_queue import IntakeQueue
 from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
@@ -103,6 +103,20 @@ class LiveSession:
             image_bytes_list=image_bytes_list,
         )
         return self.checklist
+
+    def ingest_context_item(self, item: ContextItem) -> InformationChecklist:
+        """Ingest structured context and deterministically fill its matching role slot."""
+        value = item.to_prompt_line().strip()
+        checklist = self.ingest(text=value)
+        if value:
+            self._checklist_engine().apply_delta(
+                checklist,
+                IntakeDelta(
+                    filled=[{"key": item.role.value, "value": value}],
+                    summary="",
+                ),
+            )
+        return checklist
 
     def ingest_async(
         self,

@@ -1,5 +1,5 @@
 import { loggerService } from '@logger'
-import { cyberColleagueService } from '@main/services/CyberColleagueService'
+import { cyberColleagueService, resolveBridgeCwd, resolvePythonPath } from '@main/services/CyberColleagueService'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
@@ -20,6 +20,15 @@ const START_TASK_TOOL: Tool = {
       }
     },
     required: ['goal']
+  }
+}
+
+const HEALTH_CHECK_TOOL: Tool = {
+  name: 'health_check',
+  description: '检查 CyberColleague Python bridge 是否可用，并返回 cwd/python 诊断信息',
+  inputSchema: {
+    type: 'object',
+    properties: {}
   }
 }
 
@@ -50,6 +59,73 @@ const INGEST_INFO_TOOL: Tool = {
       }
     },
     required: ['text']
+  }
+}
+
+const OBSERVE_CONTEXT_TOOL: Tool = {
+  name: 'observe_context',
+  description: '把用户当前展示、打开或附加的工作材料连同来源信息写入共享大脑，供后续精读和执行引用',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      content: {
+        type: 'string',
+        description: '当前可见内容、用户说明或材料的简短描述'
+      },
+      title: {
+        type: 'string',
+        description: '窗口、文件或网页标题'
+      },
+      uri_or_path: {
+        type: 'string',
+        description: '本地文件路径或网页 URL；没有时可省略'
+      },
+      source: {
+        type: 'string',
+        enum: [
+          'screen',
+          'file',
+          'pdf',
+          'document',
+          'image',
+          'spreadsheet',
+          'presentation',
+          'webpage',
+          'code',
+          'terminal',
+          'dataset',
+          'unknown'
+        ],
+        description: '材料来源；省略时根据路径和 MIME 类型推断'
+      },
+      mime_type: {
+        type: 'string',
+        description: '可选 MIME 类型，例如 application/pdf'
+      },
+      role: {
+        type: 'string',
+        enum: [
+          'background',
+          'goal',
+          'constraint',
+          'important_note',
+          'reference',
+          'current_state',
+          'problem',
+          'decision'
+        ],
+        description: '该材料在任务中的作用，默认 reference'
+      },
+      importance: {
+        type: 'string',
+        enum: ['low', 'medium', 'high', 'critical'],
+        description: '重要程度，默认 medium'
+      },
+      pinned: {
+        type: 'boolean',
+        description: '是否固定保留在任务上下文中'
+      }
+    }
   }
 }
 
@@ -174,9 +250,11 @@ const BRAIN_RECALL_LONG_TERM_TOOL: Tool = {
 }
 
 const TOOLS: Tool[] = [
+  HEALTH_CHECK_TOOL,
   START_TASK_TOOL,
   BRAIN_START_TOOL,
   INGEST_INFO_TOOL,
+  OBSERVE_CONTEXT_TOOL,
   GET_CHECKLIST_TOOL,
   ASK_MISSING_TOOL,
   STUDY_MATERIAL_TOOL,
@@ -235,12 +313,26 @@ class CyberColleagueServer {
 
   private async callBridge(toolName: string, args: JsonRecord): Promise<unknown> {
     switch (toolName) {
+      case 'health_check':
+        return await this.healthCheck()
       case 'start_task':
         return await cyberColleagueService.request('start_task', { goal: requiredString(args, 'goal') })
       case 'brain_start':
         return await cyberColleagueService.request('brain_start', { goal: requiredString(args, 'goal') })
       case 'ingest_info':
         return await cyberColleagueService.request('ingest', { text: requiredString(args, 'text') })
+      case 'observe_context':
+        assertContextProvided(args)
+        return await cyberColleagueService.request('observe_context', {
+          content: optionalString(args, 'content'),
+          title: optionalString(args, 'title'),
+          uri_or_path: optionalString(args, 'uri_or_path'),
+          source: optionalString(args, 'source'),
+          mime_type: optionalString(args, 'mime_type'),
+          role: optionalString(args, 'role'),
+          importance: optionalString(args, 'importance'),
+          pinned: optionalBoolean(args, 'pinned', false)
+        })
       case 'get_checklist':
         return await cyberColleagueService.request('get_checklist', {})
       case 'ask_missing':
@@ -266,6 +358,27 @@ class CyberColleagueServer {
         return await this.recallLongTermMemory(args)
       default:
         throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${toolName}`)
+    }
+  }
+
+  private async healthCheck(): Promise<unknown> {
+    const cwd = resolveBridgeCwd()
+    const python_path = resolvePythonPath(cwd)
+    try {
+      const ping = await cyberColleagueService.request('ping', {})
+      return {
+        ok: true,
+        cwd,
+        python_path,
+        ping
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        cwd,
+        python_path,
+        error: error instanceof Error ? error.message : String(error)
+      }
     }
   }
 
@@ -305,6 +418,13 @@ function requiredString(args: JsonRecord, key: string): string {
     throw new McpError(ErrorCode.InvalidParams, `'${key}' is required`)
   }
   return value
+}
+
+function assertContextProvided(args: JsonRecord): void {
+  const hasContext = ['content', 'title', 'uri_or_path'].some((key) => optionalString(args, key).trim())
+  if (!hasContext) {
+    throw new McpError(ErrorCode.InvalidParams, "one of 'content', 'title', or 'uri_or_path' is required")
+  }
 }
 
 function optionalString(args: JsonRecord, key: string): string {

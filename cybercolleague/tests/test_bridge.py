@@ -30,8 +30,30 @@ class FakeChat(ChatModel):
         yield "stream"
 
 
+class OfflineChat(ChatModel):
+    """Simulate an unavailable model so deterministic fallbacks are exercised."""
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        return ""
+
+    def reply_stream(self, messages: list[ChatMessage], *, system: str = ""):
+        return iter(())
+
+
 def _bridge() -> BridgeSession:
     chat = FakeChat()
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+        scheduler=None,
+        attach_screen=False,
+    )
+    return BridgeSession(live=live)
+
+
+def _offline_bridge() -> BridgeSession:
+    chat = OfflineChat()
     live = LiveSession(
         session=WorkflowSession(),
         chat_model=chat,
@@ -156,3 +178,57 @@ def test_bridge_exposes_shared_brain_memory():
     assert handoff["result"]["memory_by_layer"]["execution"][0]["content"] == (
         "Use shared brain handoff for Cherry execution."
     )
+
+
+def test_bridge_accepts_workspace_long_term_memory_source():
+    """Test Cherry workspace recall can cross the JSON bridge without enum drift."""
+    response = handle_request(
+        _bridge(),
+        {
+            "id": 1,
+            "method": "brain_memory",
+            "params": {
+                "text": "Remember the established project architecture.",
+                "layer": "long_term",
+                "phase": "deep_research",
+                "source": "workspace-memory",
+                "role": "background",
+                "importance": "high",
+            },
+        },
+    )
+
+    assert response["ok"] is True
+    assert response["result"]["item"]["memory_layer"] == "long_term"
+    assert response["result"]["item"]["brain_phase"] == "deep_research"
+
+
+def test_bridge_records_observed_pdf_with_provenance():
+    """Test a shown work artifact becomes traceable shared-brain context."""
+    response = handle_request(
+        _offline_bridge(),
+        {
+            "id": 1,
+            "method": "observe_context",
+            "params": {
+                "title": "Experiment results",
+                "uri_or_path": "/workspace/results.pdf",
+                "content": "The user opened the current research results.",
+                "mime_type": "application/pdf",
+                "importance": "high",
+                "pinned": True,
+            },
+        },
+    )
+
+    assert response["ok"] is True
+    item = response["result"]["item"]
+    assert item["source"] == "pdf"
+    assert item["uri_or_path"] == "/workspace/results.pdf"
+    assert item["depth"] == "glanced"
+    assert item["pinned"] is True
+    reference_slot = next(
+        slot for slot in response["result"]["checklist"]["slots"] if slot["key"] == "reference"
+    )
+    assert reference_slot["status"] == "filled"
+    assert "/workspace/results.pdf" in reference_slot["value"]

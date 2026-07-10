@@ -28,6 +28,7 @@ class ContextSource(Enum):
     CODE = "code"
     TERMINAL = "terminal"
     DATASET = "dataset"
+    WORKSPACE_MEMORY = "workspace-memory"
     UNKNOWN = "unknown"
 
 
@@ -291,7 +292,7 @@ class ContextItem:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ContextItem":
+    def from_dict(cls, data: dict[str, Any]) -> ContextItem:
         """Restore a context item from a serialized dict."""
         return cls(
             id=data["id"],
@@ -439,7 +440,7 @@ class WorkspaceContext:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "WorkspaceContext":
+    def from_dict(cls, data: dict[str, Any]) -> WorkspaceContext:
         """Restore workspace context from a serialized dict."""
         return cls(
             session_id=data["session_id"],
