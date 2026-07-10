@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,34 @@ class BridgeSession:
     """Hold the reusable LiveSession behind the JSON-RPC bridge."""
 
     def __init__(self, live: Any | None = None) -> None:
-        self.live = live if live is not None else self._build_live_session()
+        self._sessions: OrderedDict[str, Any] = OrderedDict()
+        self._sessions["default"] = live if live is not None else self._build_live_session()
+
+    @property
+    def live(self) -> Any:
+        return self._sessions["default"]
+
+    @live.setter
+    def live(self, value: Any) -> None:
+        self._sessions["default"] = value
+
+    def get_live(self, session_key: str = "") -> Any:
+        key = session_key.strip()[:200] or "default"
+        live = self._sessions.get(key)
+        if live is None:
+            live = self._build_live_session()
+            self._sessions[key] = live
+            while len(self._sessions) > 32:
+                oldest_key, oldest_live = self._sessions.popitem(last=False)
+                if oldest_key == "default":
+                    self._sessions[oldest_key] = oldest_live
+                    continue
+                stop = getattr(oldest_live, "stop", None)
+                if callable(stop):
+                    stop()
+        else:
+            self._sessions.move_to_end(key)
+        return live
 
     @staticmethod
     def _build_live_session() -> Any:
@@ -47,7 +75,12 @@ def handle_request(
     if not isinstance(params, dict):
         return _error(request_id, "params must be an object")
 
-    live = getattr(session, "live", session)
+    session_key = str(req.get("session_key", ""))
+    live = (
+        session.get_live(session_key)
+        if isinstance(session, BridgeSession)
+        else getattr(session, "live", session)
+    )
     try:
         result = _dispatch(live, method, params, request_id=request_id, emit_chunk=emit_chunk)
     except Exception as exc:  # noqa: BLE001 - one bad request must not stop the bridge.
@@ -99,9 +132,13 @@ def _dispatch(
     if method == "brain_start":
         from cybercolleague.workflow import BrainPhase
 
+        requested_goal = _param_text(params, "goal").strip()
+        current_goal = str(getattr(live.session.work, "goal", "")).strip()
+        if current_goal and requested_goal and current_goal != requested_goal:
+            live.reset_task()
         brain = _brain_session(live)
         brain.set_phase(BrainPhase.QUICK_INTAKE)
-        checklist = live.start_task(_param_text(params, "goal") or brain.work.goal)
+        checklist = live.start_task(requested_goal or brain.work.goal)
         payload = brain.build_brain_handoff()
         payload.update(_checklist_result(checklist))
         return payload

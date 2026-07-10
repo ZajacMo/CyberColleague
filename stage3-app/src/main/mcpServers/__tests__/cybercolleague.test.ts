@@ -275,16 +275,20 @@ describe('CyberColleagueServer', () => {
     })
 
     expect(mockGetAgent).toHaveBeenCalledWith('agent_1')
-    expect(mockRequest).toHaveBeenCalledWith('brain_memory', {
-      text: expect.stringContaining('FACT.md:'),
-      layer: 'long_term',
-      phase: 'deep_research',
-      title: 'Workspace long-term memory recall',
-      role: 'background',
-      source: 'workspace-memory',
-      importance: 'high',
-      pinned: true
-    })
+    expect(mockRequest).toHaveBeenCalledWith(
+      'brain_memory',
+      {
+        text: expect.stringContaining('FACT.md:'),
+        layer: 'long_term',
+        phase: 'deep_research',
+        title: 'Workspace long-term memory recall',
+        role: 'background',
+        source: 'workspace-memory',
+        importance: 'high',
+        pinned: true
+      },
+      'agent_1'
+    )
     const payload = mockRequest.mock.calls[0][1]
     expect(payload.text).toContain('CyberColleague should use one shared brain.')
     expect(payload.text).toContain('Use Cherry agent-memory as the shared brain long-term layer.')

@@ -607,7 +607,7 @@ class ClaudeCodeService implements AgentServiceInterface {
       }
     }
 
-    const cyberColleagueServer = new CyberColleagueServer(session.agentId)
+    const cyberColleagueServer = new CyberColleagueServer(session.agentId, session.id)
     options.mcpServers.cybercolleague = {
       type: 'sdk',
       name: 'cybercolleague',

@@ -323,9 +323,11 @@ type JsonRecord = Record<string, unknown>
 class CyberColleagueServer {
   public mcpServer: McpServer
   private agentId?: string
+  private sessionKey?: string
 
-  constructor(agentId?: string) {
+  constructor(agentId?: string, sessionId?: string) {
     this.agentId = agentId
+    this.sessionKey = sessionId ? `${agentId || 'agent'}:${sessionId}` : agentId
     this.mcpServer = new McpServer(
       {
         name: 'cybercolleague',
@@ -370,14 +372,14 @@ class CyberColleagueServer {
       case 'health_check':
         return await this.healthCheck()
       case 'start_task':
-        return await cyberColleagueService.request('start_task', { goal: requiredString(args, 'goal') })
+        return await this.requestBridge('start_task', { goal: requiredString(args, 'goal') })
       case 'brain_start':
-        return await cyberColleagueService.request('brain_start', { goal: requiredString(args, 'goal') })
+        return await this.requestBridge('brain_start', { goal: requiredString(args, 'goal') })
       case 'ingest_info':
-        return await cyberColleagueService.request('ingest', { text: requiredString(args, 'text') })
+        return await this.requestBridge('ingest', { text: requiredString(args, 'text') })
       case 'observe_context':
         assertContextProvided(args)
-        return await cyberColleagueService.request('observe_context', {
+        return await this.requestBridge('observe_context', {
           content: optionalString(args, 'content'),
           title: optionalString(args, 'title'),
           uri_or_path: optionalString(args, 'uri_or_path'),
@@ -388,9 +390,9 @@ class CyberColleagueServer {
           pinned: optionalBoolean(args, 'pinned', false)
         })
       case 'capture_screen':
-        return await cyberColleagueService.request('capture_screen', {})
+        return await this.requestBridge('capture_screen', {})
       case 'execution_update':
-        return await cyberColleagueService.request('execution_update', {
+        return await this.requestBridge('execution_update', {
           kind: requiredString(args, 'kind'),
           summary: requiredString(args, 'summary'),
           tool_name: optionalString(args, 'tool_name'),
@@ -399,17 +401,17 @@ class CyberColleagueServer {
           correlation_id: optionalString(args, 'correlation_id')
         })
       case 'get_checklist':
-        return await cyberColleagueService.request('get_checklist', {})
+        return await this.requestBridge('get_checklist', {})
       case 'ask_missing':
-        return await cyberColleagueService.request('ask_missing', {})
+        return await this.requestBridge('ask_missing', {})
       case 'study_material':
-        return await cyberColleagueService.request('study_materials', {})
+        return await this.requestBridge('study_materials', {})
       case 'brain_handoff':
-        return await cyberColleagueService.request('brain_handoff', {})
+        return await this.requestBridge('brain_handoff', {})
       case 'brain_phase':
-        return await cyberColleagueService.request('brain_phase', { phase: requiredString(args, 'phase') })
+        return await this.requestBridge('brain_phase', { phase: requiredString(args, 'phase') })
       case 'brain_memory':
-        return await cyberColleagueService.request('brain_memory', {
+        return await this.requestBridge('brain_memory', {
           text: requiredString(args, 'text'),
           layer: requiredString(args, 'layer'),
           phase: optionalString(args, 'phase'),
@@ -430,7 +432,7 @@ class CyberColleagueServer {
     const cwd = resolveBridgeCwd()
     const python_path = resolvePythonPath(cwd)
     try {
-      const ping = await cyberColleagueService.request('ping', {})
+      const ping = await this.requestBridge('ping', {})
       return {
         ok: true,
         cwd,
@@ -458,7 +460,7 @@ class CyberColleagueServer {
       return recall
     }
 
-    const brainMemory = await cyberColleagueService.request('brain_memory', {
+    const brainMemory = await this.requestBridge('brain_memory', {
       text: recall.text,
       layer: 'long_term',
       phase: 'deep_research',
@@ -474,6 +476,12 @@ class CyberColleagueServer {
       brain_memory: brainMemory,
       text: recall.text
     }
+  }
+
+  private requestBridge(method: string, params: JsonRecord): Promise<unknown> {
+    return this.sessionKey
+      ? cyberColleagueService.request(method, params, this.sessionKey)
+      : cyberColleagueService.request(method, params)
   }
 }
 

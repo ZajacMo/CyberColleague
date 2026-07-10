@@ -383,3 +383,78 @@ def test_bridge_records_failed_tool_for_recovery():
     memory = handoff["result"]["memory_by_layer"]["execution"][-1]
     assert memory["content"] == "Research data fetch failed"
     assert memory["importance"] == "high"
+
+
+def test_bridge_isolates_shared_brains_by_session_key():
+    """Test concurrent Cherry sessions do not leak memory into each other."""
+    bridge = BridgeSession()
+    for request_id, session_key, text in (
+        (1, "agent-a:session-1", "Alpha-only context"),
+        (2, "agent-b:session-2", "Beta-only context"),
+    ):
+        response = handle_request(
+            bridge,
+            {
+                "id": request_id,
+                "session_key": session_key,
+                "method": "brain_memory",
+                "params": {
+                    "text": text,
+                    "layer": "context",
+                    "source": "user_text",
+                },
+            },
+        )
+        assert response["ok"] is True
+
+    alpha = handle_request(
+        bridge,
+        {
+            "id": 3,
+            "session_key": "agent-a:session-1",
+            "method": "brain_handoff",
+            "params": {},
+        },
+    )
+    beta = handle_request(
+        bridge,
+        {
+            "id": 4,
+            "session_key": "agent-b:session-2",
+            "method": "brain_handoff",
+            "params": {},
+        },
+    )
+
+    alpha_context = alpha["result"]["memory_by_layer"]["context"]
+    beta_context = beta["result"]["memory_by_layer"]["context"]
+    assert [item["content"] for item in alpha_context] == ["Alpha-only context"]
+    assert [item["content"] for item in beta_context] == ["Beta-only context"]
+
+
+def test_brain_start_clears_previous_task_when_goal_changes():
+    """Test a new goal in one Cherry session does not inherit the prior task brain."""
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "First task"}},
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "brain_memory",
+            "params": {"text": "First-task secret", "layer": "context"},
+        },
+    )
+
+    restarted = handle_request(
+        bridge,
+        {"id": 3, "method": "brain_start", "params": {"goal": "Second task"}},
+    )
+    handoff = handle_request(bridge, {"id": 4, "method": "brain_handoff", "params": {}})
+
+    assert restarted["ok"] is True
+    assert restarted["result"]["goal"] == "Second task"
+    assert handoff["result"]["memory_by_layer"]["context"] == []
+    assert "First-task secret" not in handoff["result"]["agent_context"]

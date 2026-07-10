@@ -47,6 +47,20 @@ class LiveSession:
             self.intake_queue.shutdown()
             self.intake_queue = None
 
+    def reset_task(self) -> None:
+        """Clear task-specific state while preserving configured runtime adapters."""
+        if self.intake_queue is not None:
+            self.intake_queue.shutdown()
+        self.session = type(self.session)()
+        self.history.clear()
+        self.checklist = None
+        self.intake_queue = None
+        self.deep_reader = None
+        self._last_attached_capture_id = None
+        self._deep_questions.clear()
+        if self.scheduler is not None:
+            self.scheduler.ingestor.session = self.session
+
     def on_user_message(self, text: str) -> str:
         """Process one typed or transcribed user message."""
         messages = self._chat_messages_for_user(text)

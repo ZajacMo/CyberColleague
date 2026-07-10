@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import path from 'node:path'
 
 import { loggerService } from '@logger'
@@ -9,6 +9,7 @@ type PendingRequest = {
   resolve: (value: unknown) => void
   reject: (error: Error) => void
   onChunk?: (chunk: string) => void
+  timer: NodeJS.Timeout
 }
 
 type BridgeMessage = {
@@ -30,11 +31,16 @@ export function resolvePythonPath(cwd: string = resolveBridgeCwd()): string {
   )
 }
 
-class CyberColleagueService {
+const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
+const LONG_REQUEST_TIMEOUT_MS = 300_000
+
+export class CyberColleagueService {
   private process: ChildProcessWithoutNullStreams | null = null
   private nextId = 1
   private stdoutBuffer = ''
   private pending = new Map<number, PendingRequest>()
+
+  constructor(private readonly requestTimeoutMs: number = resolveRequestTimeoutMs()) {}
 
   start(): void {
     if (this.process) {
@@ -45,61 +51,73 @@ class CyberColleagueService {
     const pythonPath = resolvePythonPath(cwd)
 
     try {
-      this.process = spawn(pythonPath, ['-m', 'cybercolleague.bridge'], {
+      const bridgeProcess = spawn(pythonPath, ['-m', 'cybercolleague.bridge'], {
         cwd,
         env: {
           ...process.env,
           PYTHONUNBUFFERED: '1'
         }
       })
+      this.process = bridgeProcess
     } catch (error) {
       logger.error('Failed to spawn CyberColleague bridge', error as Error)
       throw toError(error)
     }
 
-    this.process.stdout.on('data', (data: Buffer) => {
+    const bridgeProcess = this.process
+    bridgeProcess.stdout.on('data', (data: Buffer) => {
       this.handleStdout(data.toString('utf8'))
     })
 
-    this.process.stderr.on('data', (data: Buffer) => {
+    bridgeProcess.stderr.on('data', (data: Buffer) => {
       logger.warn(data.toString('utf8').trim())
     })
 
-    this.process.on('error', (error) => {
+    bridgeProcess.on('error', (error) => {
       logger.error('CyberColleague bridge process error', error)
+      if (this.process !== bridgeProcess) return
       this.process = null
       this.rejectAll(error)
     })
 
-    this.process.on('exit', (code, signal) => {
+    bridgeProcess.on('exit', (code, signal) => {
       logger.warn(`CyberColleague bridge exited with code ${code ?? 'null'} and signal ${signal ?? 'null'}`)
+      if (this.process !== bridgeProcess) return
       this.process = null
       this.stdoutBuffer = ''
-      this.rejectAll(new Error(`CyberColleague bridge exited with code ${code ?? 'null'} and signal ${signal ?? 'null'}`))
+      this.rejectAll(
+        new Error(`CyberColleague bridge exited with code ${code ?? 'null'} and signal ${signal ?? 'null'}`)
+      )
     })
   }
 
-  request(method: string, params?: unknown): Promise<unknown> {
-    return this.send(method, params)
+  request(method: string, params?: unknown, sessionKey?: string): Promise<unknown> {
+    return this.send(method, params, undefined, sessionKey)
   }
 
-  requestStream(method: string, params: unknown, onChunk: (chunk: string) => void): Promise<unknown> {
-    return this.send(method, params, onChunk)
+  requestStream(
+    method: string,
+    params: unknown,
+    onChunk: (chunk: string) => void,
+    sessionKey?: string
+  ): Promise<unknown> {
+    return this.send(method, params, onChunk, sessionKey)
   }
 
   stop(): void {
-    if (!this.process) {
-      return
-    }
-
     const bridgeProcess = this.process
     this.process = null
     this.stdoutBuffer = ''
     this.rejectAll(new Error('CyberColleague bridge stopped'))
-    bridgeProcess.kill()
+    bridgeProcess?.kill()
   }
 
-  private send(method: string, params?: unknown, onChunk?: (chunk: string) => void): Promise<unknown> {
+  private send(
+    method: string,
+    params?: unknown,
+    onChunk?: (chunk: string) => void,
+    sessionKey?: string
+  ): Promise<unknown> {
     try {
       this.start()
     } catch (error) {
@@ -112,17 +130,26 @@ class CyberColleagueService {
     }
 
     const id = this.nextId++
-    const payload = JSON.stringify({ id, method, params }) + '\n'
+    const payload = JSON.stringify({ id, method, params, ...(sessionKey ? { session_key: sessionKey } : {}) }) + '\n'
+    const timeoutMs = this.timeoutFor(method)
 
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, onChunk })
+      const timer = setTimeout(() => {
+        const pending = this.takePending(id)
+        if (!pending) return
+        const error = new Error(`CyberColleague request '${method}' timed out after ${timeoutMs}ms`)
+        pending.reject(error)
+        this.restartAfterTimeout(error, bridgeProcess)
+      }, timeoutMs)
+      timer.unref?.()
+      this.pending.set(id, { resolve, reject, onChunk, timer })
 
       bridgeProcess.stdin.write(payload, (error) => {
         if (!error) {
           return
         }
 
-        this.pending.delete(id)
+        this.takePending(id)
         logger.error('Failed to write CyberColleague request', error)
         reject(error)
       })
@@ -167,6 +194,7 @@ class CyberColleagueService {
     }
 
     if (message.chunk !== undefined) {
+      pending.timer.refresh?.()
       try {
         pending.onChunk?.(message.chunk)
       } catch (error) {
@@ -176,27 +204,52 @@ class CyberColleagueService {
     }
 
     if (message.ok === true) {
-      this.pending.delete(message.id)
-      pending.resolve(message.result)
+      this.takePending(message.id)?.resolve(message.result)
       return
     }
 
     if (message.ok === false) {
-      this.pending.delete(message.id)
-      pending.reject(toError(message.error))
+      this.takePending(message.id)?.reject(toError(message.error))
       return
     }
 
-    this.pending.delete(message.id)
-    pending.reject(new Error(`Invalid CyberColleague bridge response for id: ${message.id}`))
+    this.takePending(message.id)?.reject(new Error(`Invalid CyberColleague bridge response for id: ${message.id}`))
   }
 
   private rejectAll(error: Error): void {
     for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer)
       pending.reject(error)
     }
     this.pending.clear()
   }
+
+  private takePending(id: number): PendingRequest | undefined {
+    const pending = this.pending.get(id)
+    if (!pending) return undefined
+    this.pending.delete(id)
+    clearTimeout(pending.timer)
+    return pending
+  }
+
+  private timeoutFor(method: string): number {
+    return method === 'study_materials'
+      ? Math.max(this.requestTimeoutMs, LONG_REQUEST_TIMEOUT_MS)
+      : this.requestTimeoutMs
+  }
+
+  private restartAfterTimeout(error: Error, bridgeProcess: ChildProcessWithoutNullStreams): void {
+    if (this.process !== bridgeProcess) return
+    this.process = null
+    this.stdoutBuffer = ''
+    this.rejectAll(new Error(`CyberColleague bridge restarted after timeout: ${error.message}`))
+    bridgeProcess.kill()
+  }
+}
+
+function resolveRequestTimeoutMs(): number {
+  const configured = Number(process.env.CYBERCOLLEAGUE_REQUEST_TIMEOUT_MS)
+  return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_REQUEST_TIMEOUT_MS
 }
 
 function toError(error: unknown): Error {
