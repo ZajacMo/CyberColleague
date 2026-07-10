@@ -70,6 +70,10 @@ def test_brain_handoff_exposes_shared_memory_to_execution_agents():
 
     assert handoff["session_id"] == brain.work.id
     assert handoff["current_phase"] == "execution"
+    assert handoff["task_status"] == "NEW"
+    assert handoff["pending_steps"] == []
+    assert handoff["completed_steps"] == []
+    assert handoff["interrupts_remaining"] == brain.work.interrupt_budget
     assert handoff["memory_by_layer"]["working"][0]["content"] == (
         "Phase one captures first-layer task facts."
     )

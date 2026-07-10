@@ -75,7 +75,9 @@ Use \`mcp__cybercolleague__brain_phase\` when moving between phases, \`mcp__cybe
 
 Before asking the user to repeat old project context, and before deep research or execution, call \`mcp__cybercolleague__brain_recall_long_term\` to pull relevant workspace memory into the shared brain. Today this recall is backed by the agent workspace \`FACT.md\`/\`JOURNAL.jsonl\` memory layer; treat it as the Hermes-compatible long-term memory surface until the dedicated Hermes backend is wired in.
 
-When enough information is available, execute the task end to end with your normal tools (bash, file, web) instead of stopping to wait. Ask the user only for paid actions, irreversible actions, or truly blocking missing information, and ask as few questions as possible.`
+When enough information is available, execute the task end to end with your normal tools (bash, file, web) instead of stopping to wait. Ask the user only for paid actions, irreversible actions, or truly blocking missing information, and ask as few questions as possible.
+
+Before each meaningful tool action, call \`mcp__cybercolleague__execution_update\` with \`tool_started\`; record its outcome as \`tool_succeeded\` or \`tool_failed\`. After a failure, inspect the error, revise the approach, and retry when safe instead of immediately handing the problem back to the user. Record concrete checks as \`verification_passed\` or \`verification_failed\`. Only record \`delivered\` after a successful verification; the shared brain enforces this gate.`
 
 const CLAW_GUIDANCE = `## CherryClaw Tools
 

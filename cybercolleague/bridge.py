@@ -201,6 +201,82 @@ def _dispatch(
             "items": [item.to_dict() for item in items],
             **_checklist_result(getattr(live, "checklist", None)),
         }
+    if method == "execution_update":
+        from cybercolleague.context import (
+            ContextEventType,
+            ContextImportance,
+            ContextRole,
+            ContextSource,
+        )
+        from cybercolleague.workflow import BrainMemoryLayer, BrainPhase
+
+        brain = _brain_session(live)
+        if brain.current_phase() != BrainPhase.EXECUTION:
+            brain.set_phase(BrainPhase.EXECUTION)
+        kind = _required_param_text(params, "kind")
+        summary = _required_param_text(params, "summary")
+        tool_name = _param_text(params, "tool_name")
+        details = _param_text(params, "details")
+        evidence = _param_text(params, "evidence")
+        correlation_id = _param_text(params, "correlation_id")
+
+        tool_kinds = {"tool_started", "tool_succeeded", "tool_failed"}
+        if kind in tool_kinds and not tool_name:
+            raise ValueError("tool_name is required for tool execution updates")
+        if kind == "tool_started":
+            event = brain.record_tool_request(
+                tool_name,
+                summary=summary,
+                reason=details,
+                input_preview=details,
+                correlation_id=correlation_id,
+            )
+        elif kind in {"tool_succeeded", "tool_failed"}:
+            event = brain.record_tool_result(
+                tool_name,
+                summary=summary,
+                success=kind == "tool_succeeded",
+                output_preview=details,
+                correlation_id=correlation_id,
+            )
+        elif kind in {"verification_passed", "verification_failed"}:
+            event = brain.record_verification(
+                summary,
+                success=kind == "verification_passed",
+                evidence=evidence or details,
+            )
+        elif kind == "delivered":
+            if not _has_successful_verification(brain, ContextEventType):
+                raise ValueError("delivery requires a successful verification after the latest tool action")
+            event = brain.record_delivery(summary, result_preview=details)
+        else:
+            raise ValueError(f"unknown execution update kind: {kind}")
+
+        important = kind in {"tool_failed", "verification_failed", "delivered"}
+        memory = brain.remember(
+            summary,
+            layer=BrainMemoryLayer.EXECUTION,
+            phase=BrainPhase.EXECUTION,
+            title=f"Execution: {kind}",
+            role=ContextRole.CURRENT_STATE,
+            source=ContextSource.TERMINAL,
+            importance=ContextImportance.HIGH if important else ContextImportance.MEDIUM,
+            pinned=kind != "tool_started",
+            metadata={
+                "execution_kind": kind,
+                "execution_event_id": event.id,
+                "tool_name": tool_name,
+                "correlation_id": correlation_id,
+                "evidence": evidence,
+            },
+        )
+        return {
+            "event": event.to_dict(),
+            "memory_item_id": memory.id,
+            "task_status": brain.work.status.name,
+            "pending_steps": list(brain.work.pending_steps),
+            "completed_steps": list(brain.work.completed_steps),
+        }
     raise ValueError(f"unknown method: {method}")
 
 
@@ -216,6 +292,27 @@ def _param_text(params: dict[str, Any], name: str) -> str:
     if value is None:
         return ""
     return str(value)
+
+
+def _required_param_text(params: dict[str, Any], name: str) -> str:
+    value = _param_text(params, name).strip()
+    if not value:
+        raise ValueError(f"{name} is required")
+    return value
+
+
+def _has_successful_verification(brain: Any, event_types: Any) -> bool:
+    invalidating = {
+        event_types.TOOL_REQUESTED,
+        event_types.TOOL_RESULT_RECORDED,
+        event_types.DELIVERY_RECORDED,
+    }
+    for event in reversed(brain.events.events):
+        if event.event_type == event_types.VERIFICATION_RECORDED:
+            return bool(event.payload.get("success"))
+        if event.event_type in invalidating:
+            return False
+    return False
 
 
 def _checklist_result(checklist: Any | None) -> dict[str, Any]:

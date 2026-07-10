@@ -266,3 +266,120 @@ def test_bridge_captures_screen_into_shared_context(monkeypatch):
     assert item["source"] == "screen"
     assert item["uri_or_path"] == "/workspace/captures/current.png"
     assert item["content"] == "Editor shows the current experiment code."
+
+
+def test_bridge_enforces_execute_verify_deliver_lifecycle():
+    """Test execution cannot be delivered until the latest action is verified."""
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Ship a verified result"}},
+    )
+
+    started = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_started",
+                "summary": "Run the test suite",
+                "tool_name": "pytest",
+                "correlation_id": "test-1",
+            },
+        },
+    )
+    succeeded = handle_request(
+        bridge,
+        {
+            "id": 3,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_succeeded",
+                "summary": "The test suite passed",
+                "tool_name": "pytest",
+                "details": "344 passed",
+                "correlation_id": "test-1",
+            },
+        },
+    )
+    premature = handle_request(
+        bridge,
+        {
+            "id": 4,
+            "method": "execution_update",
+            "params": {"kind": "delivered", "summary": "Delivered before verification"},
+        },
+    )
+    verified = handle_request(
+        bridge,
+        {
+            "id": 5,
+            "method": "execution_update",
+            "params": {
+                "kind": "verification_passed",
+                "summary": "Verified the implementation",
+                "evidence": "pytest: 344 passed",
+            },
+        },
+    )
+    delivered = handle_request(
+        bridge,
+        {
+            "id": 6,
+            "method": "execution_update",
+            "params": {
+                "kind": "delivered",
+                "summary": "Delivered the verified implementation",
+                "details": "Commit abc123",
+            },
+        },
+    )
+    handoff = handle_request(bridge, {"id": 7, "method": "brain_handoff", "params": {}})
+
+    assert started["result"]["task_status"] == "ACTING"
+    assert succeeded["result"]["task_status"] == "VERIFYING"
+    assert premature["ok"] is False
+    assert "requires a successful verification" in premature["error"]
+    assert verified["result"]["task_status"] == "READY_TO_ACT"
+    assert delivered["result"]["task_status"] == "DELIVERED"
+    assert handoff["result"]["task_status"] == "DELIVERED"
+    assert "Run the test suite" in handoff["result"]["completed_steps"]
+    execution_memory = handoff["result"]["memory_by_layer"]["execution"]
+    assert [item["title"] for item in execution_memory][-1] == "Execution: delivered"
+
+
+def test_bridge_records_failed_tool_for_recovery():
+    """Test failed actions remain visible as high-priority execution memory."""
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_started",
+                "summary": "Fetch research data",
+                "tool_name": "web",
+            },
+        },
+    )
+    failed = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_failed",
+                "summary": "Research data fetch failed",
+                "tool_name": "web",
+                "details": "Network timeout",
+            },
+        },
+    )
+    handoff = handle_request(bridge, {"id": 3, "method": "brain_handoff", "params": {}})
+
+    assert failed["result"]["task_status"] == "NEEDS_REVIEW"
+    memory = handoff["result"]["memory_by_layer"]["execution"][-1]
+    assert memory["content"] == "Research data fetch failed"
+    assert memory["importance"] == "high"

@@ -149,8 +149,13 @@ class BrainSession(WorkflowSession):
             "session_id": self.work.id,
             "goal": self.work.goal,
             "current_phase": self.current_phase().value,
+            "task_status": self.work.status.name,
             "known_facts": self.work.known_facts,
             "open_questions": self.work.open_questions,
+            "pending_steps": list(self.work.pending_steps),
+            "completed_steps": list(self.work.completed_steps),
+            "assumptions": list(self.work.assumptions),
+            "interrupts_remaining": self.work.interrupts_remaining(),
             "memory_by_layer": memory_by_layer,
             "agent_context": self.build_agent_context(),
         }

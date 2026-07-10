@@ -138,6 +138,49 @@ const CAPTURE_SCREEN_TOOL: Tool = {
   }
 }
 
+const EXECUTION_UPDATE_TOOL: Tool = {
+  name: 'execution_update',
+  description: '结构化记录工具执行、失败、验证和最终交付；交付前必须先记录成功验证',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      kind: {
+        type: 'string',
+        enum: [
+          'tool_started',
+          'tool_succeeded',
+          'tool_failed',
+          'verification_passed',
+          'verification_failed',
+          'delivered'
+        ],
+        description: '执行生命周期事件类型'
+      },
+      summary: {
+        type: 'string',
+        description: '简洁说明正在做什么、结果或交付内容'
+      },
+      tool_name: {
+        type: 'string',
+        description: '工具事件对应的工具名'
+      },
+      details: {
+        type: 'string',
+        description: '输入、输出、错误或交付位置的简短详情'
+      },
+      evidence: {
+        type: 'string',
+        description: '验证证据，例如测试命令和结果'
+      },
+      correlation_id: {
+        type: 'string',
+        description: '关联同一次工具调用的可选 ID'
+      }
+    },
+    required: ['kind', 'summary']
+  }
+}
+
 const GET_CHECKLIST_TOOL: Tool = {
   name: 'get_checklist',
   description: '查看当前已知/缺失的信息清单',
@@ -265,6 +308,7 @@ const TOOLS: Tool[] = [
   INGEST_INFO_TOOL,
   OBSERVE_CONTEXT_TOOL,
   CAPTURE_SCREEN_TOOL,
+  EXECUTION_UPDATE_TOOL,
   GET_CHECKLIST_TOOL,
   ASK_MISSING_TOOL,
   STUDY_MATERIAL_TOOL,
@@ -345,6 +389,15 @@ class CyberColleagueServer {
         })
       case 'capture_screen':
         return await cyberColleagueService.request('capture_screen', {})
+      case 'execution_update':
+        return await cyberColleagueService.request('execution_update', {
+          kind: requiredString(args, 'kind'),
+          summary: requiredString(args, 'summary'),
+          tool_name: optionalString(args, 'tool_name'),
+          details: optionalString(args, 'details'),
+          evidence: optionalString(args, 'evidence'),
+          correlation_id: optionalString(args, 'correlation_id')
+        })
       case 'get_checklist':
         return await cyberColleagueService.request('get_checklist', {})
       case 'ask_missing':
@@ -464,6 +517,10 @@ function formatResult(result: unknown): string {
 
   if (typeof record?.current_phase === 'string') {
     parts.push(`Brain phase: ${record.current_phase}`)
+  }
+
+  if (typeof record?.task_status === 'string') {
+    parts.push(`Task status: ${record.task_status}`)
   }
 
   if (record?.memory_by_layer && isRecord(record.memory_by_layer)) {

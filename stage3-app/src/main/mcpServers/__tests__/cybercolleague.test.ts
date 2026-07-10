@@ -73,6 +73,7 @@ describe('CyberColleagueServer', () => {
     expect(names).toContain('brain_start')
     expect(names).toContain('observe_context')
     expect(names).toContain('capture_screen')
+    expect(names).toContain('execution_update')
     expect(names).toContain('brain_handoff')
     expect(names).toContain('brain_phase')
     expect(names).toContain('brain_memory')
@@ -197,6 +198,33 @@ describe('CyberColleagueServer', () => {
 
     expect(mockRequest).toHaveBeenCalledWith('capture_screen', {})
     expect(result.content[0].text).toContain('/workspace/captures/current.png')
+  })
+
+  it('records structured execution lifecycle updates', async () => {
+    const server = createServer()
+    mockRequest.mockResolvedValue({
+      task_status: 'VERIFYING',
+      event: { event_type: 'tool_result_recorded' }
+    })
+
+    const result = await callTool(server, 'execution_update', {
+      kind: 'tool_succeeded',
+      summary: 'Tests passed',
+      tool_name: 'pytest',
+      details: '344 passed',
+      evidence: 'test output',
+      correlation_id: 'test-1'
+    })
+
+    expect(mockRequest).toHaveBeenCalledWith('execution_update', {
+      kind: 'tool_succeeded',
+      summary: 'Tests passed',
+      tool_name: 'pytest',
+      details: '344 passed',
+      evidence: 'test output',
+      correlation_id: 'test-1'
+    })
+    expect(result.content[0].text).toContain('Task status: VERIFYING')
   })
 
   it('formats brain handoff summaries', async () => {
