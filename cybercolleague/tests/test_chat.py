@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+from urllib.error import URLError
 
 from cybercolleague.agent.chat import (
     ChatMessage,
@@ -54,6 +55,28 @@ def test_default_chat_model_uses_kimi_with_key(monkeypatch):
 
     assert isinstance(model, KimiChatModel)
     assert model.api_key == "test-key"
+    assert model.timeout == 5.0
+
+
+def test_kimi_chat_failure_opens_short_circuit(monkeypatch):
+    """Test one network failure avoids repeated blocking calls during fallback."""
+    calls = 0
+
+    def failing_urlopen(_request, timeout):
+        nonlocal calls
+        calls += 1
+        raise URLError("offline")
+
+    monkeypatch.setattr("cybercolleague.agent.chat.urlopen", failing_urlopen)
+    model = KimiChatModel(
+        api_key="test-key",
+        timeout=0.1,
+        failure_cooldown_seconds=30.0,
+    )
+
+    assert model.reply([ChatMessage(role="user", content="first")]) == ""
+    assert model.reply([ChatMessage(role="user", content="second")]) == ""
+    assert calls == 1
 
 
 def test_kimi_chat_payload_is_text_messages(monkeypatch):

@@ -22,6 +22,7 @@ from .intake import (
 from .material_reader import (
     ImageReader,
     MaterialReader,
+    OfficeArchiveReader,
     PdfReader,
     ReadResult,
     TextFileReader,
@@ -57,6 +58,7 @@ __all__ = [
     "ImageReader",
     "IntakeDepth",
     "MaterialReader",
+    "OfficeArchiveReader",
     "NullExtractor",
     "NullVisionModel",
     "ObservedSignal",

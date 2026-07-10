@@ -129,6 +129,15 @@ const OBSERVE_CONTEXT_TOOL: Tool = {
   }
 }
 
+const CAPTURE_SCREEN_TOOL: Tool = {
+  name: 'capture_screen',
+  description: '截取当前桌面画面并将截图路径、OCR 摘要和来源写入共享大脑；用户要求查看屏幕时使用',
+  inputSchema: {
+    type: 'object',
+    properties: {}
+  }
+}
+
 const GET_CHECKLIST_TOOL: Tool = {
   name: 'get_checklist',
   description: '查看当前已知/缺失的信息清单',
@@ -255,6 +264,7 @@ const TOOLS: Tool[] = [
   BRAIN_START_TOOL,
   INGEST_INFO_TOOL,
   OBSERVE_CONTEXT_TOOL,
+  CAPTURE_SCREEN_TOOL,
   GET_CHECKLIST_TOOL,
   ASK_MISSING_TOOL,
   STUDY_MATERIAL_TOOL,
@@ -333,6 +343,8 @@ class CyberColleagueServer {
           importance: optionalString(args, 'importance'),
           pinned: optionalBoolean(args, 'pinned', false)
         })
+      case 'capture_screen':
+        return await cyberColleagueService.request('capture_screen', {})
       case 'get_checklist':
         return await cyberColleagueService.request('get_checklist', {})
       case 'ask_missing':

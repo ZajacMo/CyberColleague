@@ -78,14 +78,18 @@ class ScreenObserver(Observer):
         )
         snippet = _truncate(vision_summary or ocr_text or "（屏幕画面，未提取到文字）")
         metadata: dict[str, Any] = {}
+        image_path = ""
         if record is not None:
             metadata["capture_id"] = record.id
-            metadata["image_path"] = record.image_path
+            if self.capture_store is not None and record.image_path:
+                image_path = str((self.capture_store.root / record.image_path).resolve())
+                metadata["image_path"] = image_path
 
         return [
             ObservedSignal(
                 source=ContextSource.SCREEN,
                 title="Screen",
+                uri_or_path=image_path,
                 snippet=snippet,
                 mime_type="image/png",
                 metadata=metadata,

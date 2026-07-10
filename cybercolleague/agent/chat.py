@@ -6,6 +6,7 @@ import base64
 import json
 import logging
 import os
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -50,7 +51,8 @@ class KimiChatModel(ChatModel):
         api_key: str | None = None,
         base_url: str | None = None,
         model: str | None = None,
-        timeout: float = 20.0,
+        timeout: float = 5.0,
+        failure_cooldown_seconds: float = 30.0,
     ) -> None:
         self.api_key = api_key or os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY", "")
         self.base_url = (
@@ -61,11 +63,15 @@ class KimiChatModel(ChatModel):
         ).rstrip("/")
         self.model = model or os.getenv("LLM_MODEL") or os.getenv("ANTHROPIC_MODEL", "kimi-for-coding")
         self.timeout = timeout
+        self.failure_cooldown_seconds = max(0.0, failure_cooldown_seconds)
+        self._unavailable_until = 0.0
 
     def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
         """Return a model reply, or an empty string when unavailable."""
         if not self.api_key:
             self._warn_once("Kimi chat API key is unavailable")
+            return ""
+        if self._circuit_open():
             return ""
 
         request = Request(
@@ -82,14 +88,18 @@ class KimiChatModel(ChatModel):
             with urlopen(request, timeout=self.timeout) as response:
                 raw = json.loads(response.read().decode("utf-8"))
         except (OSError, URLError, json.JSONDecodeError) as exc:
+            self._trip_circuit()
             self._warn_once(f"Kimi chat request failed: {exc}")
             return ""
+        self._unavailable_until = 0.0
         return _extract_response_text(raw)
 
     def reply_stream(self, messages: list[ChatMessage], *, system: str = "") -> Iterator[str]:
         """Yield text chunks from an Anthropic SSE stream when available."""
         if not self.api_key:
             self._warn_once("Kimi chat API key is unavailable")
+            return
+        if self._circuit_open():
             return
 
         payload = self._payload(messages, system)
@@ -111,8 +121,15 @@ class KimiChatModel(ChatModel):
                     if chunk:
                         yield chunk
         except (OSError, URLError) as exc:
+            self._trip_circuit()
             self._warn_once(f"Kimi chat stream failed: {exc}")
             return
+
+    def _circuit_open(self) -> bool:
+        return time.monotonic() < self._unavailable_until
+
+    def _trip_circuit(self) -> None:
+        self._unavailable_until = time.monotonic() + self.failure_cooldown_seconds
 
     def _messages_url(self) -> str:
         base_url = self.base_url

@@ -650,10 +650,12 @@ dependencies = [
     { name = "faster-whisper" },
     { name = "httpx" },
     { name = "jinja2" },
+    { name = "mss" },
     { name = "pipecat-ai", version = "0.0.108", source = { registry = "https://pypi.org/simple" }, extra = ["whisper"], marker = "python_full_version < '3.11'" },
     { name = "pipecat-ai", version = "1.2.1", source = { registry = "https://pypi.org/simple" }, extra = ["whisper"], marker = "python_full_version >= '3.11'" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "pypdf" },
     { name = "python-dotenv" },
     { name = "structlog" },
     { name = "uvicorn", extra = ["standard"] },
@@ -669,11 +671,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
-reader = [
-    { name = "pypdf" },
-]
 screen = [
-    { name = "mss" },
     { name = "pytesseract" },
 ]
 voice = [
@@ -688,7 +686,7 @@ requires-dist = [
     { name = "faster-whisper", specifier = ">=1.0.0" },
     { name = "httpx", specifier = ">=0.26.0" },
     { name = "jinja2", specifier = ">=3.1.0" },
-    { name = "mss", marker = "extra == 'screen'", specifier = ">=9.0.1" },
+    { name = "mss", specifier = ">=9.0.1" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.8.0" },
     { name = "pipecat-ai", specifier = ">=0.0.45" },
     { name = "pipecat-ai", extras = ["silero"] },
@@ -696,7 +694,7 @@ requires-dist = [
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=3.6.0" },
     { name = "pydantic", specifier = ">=2.5.0" },
     { name = "pydantic-settings", specifier = ">=2.1.0" },
-    { name = "pypdf", marker = "extra == 'reader'", specifier = ">=4.0" },
+    { name = "pypdf", specifier = ">=4.0" },
     { name = "pytesseract", marker = "extra == 'screen'", specifier = ">=0.3.10" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
@@ -708,7 +706,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27.0" },
     { name = "websockets", specifier = ">=12.0" },
 ]
-provides-extras = ["dev", "screen", "reader", "voice"]
+provides-extras = ["dev", "screen", "voice"]
 
 [[package]]
 name = "distlib"

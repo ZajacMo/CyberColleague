@@ -30,6 +30,8 @@ class DeepReadResult:
     summary: str
     questions: list[str]
     read_ok: bool
+    source: str = ""
+    uri_or_path: str = ""
 
 
 @dataclass
@@ -85,6 +87,8 @@ class DeepReader:
             summary=summary,
             questions=questions,
             read_ok=read_result.ok,
+            source=item.source.value,
+            uri_or_path=item.uri_or_path,
         )
 
     def study_session(self, session: WorkflowSession) -> list[DeepReadResult]:

@@ -232,3 +232,37 @@ def test_bridge_records_observed_pdf_with_provenance():
     )
     assert reference_slot["status"] == "filled"
     assert "/workspace/results.pdf" in reference_slot["value"]
+
+
+def test_bridge_captures_screen_into_shared_context(monkeypatch):
+    """Test on-demand screen capture enters the same checklist and brain context."""
+    from cybercolleague.context import ContextSource, ObservedSignal
+
+    class FakeScreenObserver:
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
+        def poll(self):
+            return [
+                ObservedSignal(
+                    source=ContextSource.SCREEN,
+                    title="Screen",
+                    uri_or_path="/workspace/captures/current.png",
+                    snippet="Editor shows the current experiment code.",
+                    mime_type="image/png",
+                )
+            ]
+
+    monkeypatch.setattr("cybercolleague.context.ScreenObserver", FakeScreenObserver)
+
+    response = handle_request(
+        _offline_bridge(),
+        {"id": 1, "method": "capture_screen", "params": {}},
+    )
+
+    assert response["ok"] is True
+    assert response["result"]["captured"] is True
+    item = response["result"]["items"][0]
+    assert item["source"] == "screen"
+    assert item["uri_or_path"] == "/workspace/captures/current.png"
+    assert item["content"] == "Editor shows the current experiment code."

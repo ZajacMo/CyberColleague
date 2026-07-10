@@ -39,6 +39,7 @@ env/
 
 # Data
 data/
+.cybercolleague/
 *.db
 *.sqlite
 

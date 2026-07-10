@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 ChunkWriter = Callable[[dict[str, Any]], None]
@@ -182,6 +183,24 @@ def _dispatch(
         result = {"item": item.to_dict()}
         result.update(_checklist_result(checklist))
         return result
+    if method == "capture_screen":
+        from cybercolleague.context import CaptureStore, ScreenObserver
+        from cybercolleague.workflow import ObservationIngestor
+
+        brain = _brain_session(live)
+        capture_root = Path.cwd() / ".cybercolleague" / "captures" / brain.work.id
+        observer = ScreenObserver(
+            capture_store=CaptureStore(capture_root),
+            use_vision=False,
+        )
+        items = ObservationIngestor(session=brain, observer=observer).ingest_once()
+        for item in items:
+            live.ingest_context_item(item)
+        return {
+            "captured": bool(items),
+            "items": [item.to_dict() for item in items],
+            **_checklist_result(getattr(live, "checklist", None)),
+        }
     raise ValueError(f"unknown method: {method}")
 
 
@@ -226,6 +245,8 @@ def _deep_read_result(result: Any) -> dict[str, Any]:
         "summary": str(getattr(result, "summary", "")),
         "questions": list(getattr(result, "questions", [])),
         "read_ok": bool(getattr(result, "read_ok", False)),
+        "source": str(getattr(result, "source", "")),
+        "uri_or_path": str(getattr(result, "uri_or_path", "")),
     }
 
 

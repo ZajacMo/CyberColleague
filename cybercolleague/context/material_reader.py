@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import re
+import zipfile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
+from xml.etree import ElementTree
 
 from .intake import ContextItem, ContextSource
 
-
 MAX_MATERIAL_CHARS = 20_000
+MAX_OFFICE_ARCHIVE_BYTES = 100 * 1024 * 1024
 
 
 @dataclass
@@ -62,6 +64,39 @@ class TextFileReader(MaterialReader):
             return ReadResult(text="", ok=False, note=text)
         text = _truncate(text)
         return ReadResult(text=text, ok=bool(text.strip()))
+
+
+class OfficeArchiveReader(MaterialReader):
+    """Extract useful text from modern Word, Excel, and PowerPoint files."""
+
+    supported_suffixes = {".docx", ".xlsx", ".pptx"}
+
+    def can_read(self, item: ContextItem) -> bool:
+        suffix = Path(item.uri_or_path).suffix.lower()
+        return bool(item.uri_or_path) and suffix in self.supported_suffixes
+
+    def read(self, item: ContextItem) -> ReadResult:
+        path = Path(item.uri_or_path)
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if sum(entry.file_size for entry in archive.infolist()) > MAX_OFFICE_ARCHIVE_BYTES:
+                    return ReadResult(text="", ok=False, note="Office 文件解压后过大，已停止读取")
+                suffix = path.suffix.lower()
+                if suffix == ".docx":
+                    text = _read_docx_archive(archive)
+                elif suffix == ".xlsx":
+                    text = _read_xlsx_archive(archive)
+                else:
+                    text = _read_pptx_archive(archive)
+        except (OSError, zipfile.BadZipFile, ElementTree.ParseError, KeyError) as exc:
+            return ReadResult(text="", ok=False, note=f"Office 文件读取失败: {exc}")
+
+        text = _truncate(text)
+        return ReadResult(
+            text=text,
+            ok=bool(text),
+            note="" if text else "Office 文件中没有提取到可读文字",
+        )
 
 
 class PdfReader(MaterialReader):
@@ -126,7 +161,9 @@ class ImageReader(MaterialReader):
 
     def can_read(self, item: ContextItem) -> bool:
         """Return whether this item is a local image path."""
-        return item.source == ContextSource.IMAGE and bool(item.uri_or_path)
+        return item.source in {ContextSource.IMAGE, ContextSource.SCREEN} and bool(
+            item.uri_or_path
+        )
 
     def read(self, item: ContextItem) -> ReadResult:
         """Describe a local image, gracefully handling missing vision capability."""
@@ -178,6 +215,7 @@ def read_material(
 def default_readers(vision_model=None) -> list[MaterialReader]:
     """Return the built-in reader chain in dispatch order."""
     return [
+        OfficeArchiveReader(),
         TextFileReader(),
         PdfReader(),
         WebpageReader(),
@@ -203,9 +241,99 @@ def _html_to_text(html: str) -> str:
     return text.strip()
 
 
+def _read_docx_archive(archive: zipfile.ZipFile) -> str:
+    names = [
+        name
+        for name in archive.namelist()
+        if name == "word/document.xml"
+        or re.fullmatch(r"word/(?:header|footer)\d+\.xml", name)
+    ]
+    parts = [_xml_text(archive.read(name), paragraph_breaks=True) for name in sorted(names)]
+    return "\n".join(part for part in parts if part)
+
+
+def _read_xlsx_archive(archive: zipfile.ZipFile) -> str:
+    shared_strings: list[str] = []
+    if "xl/sharedStrings.xml" in archive.namelist():
+        root = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+        shared_strings = ["".join(node.itertext()).strip() for node in _elements(root, "si")]
+
+    sheets: list[str] = []
+    names = sorted(
+        (name for name in archive.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)),
+        key=_natural_key,
+    )
+    for name in names:
+        root = ElementTree.fromstring(archive.read(name))
+        rows: list[str] = []
+        for row in _elements(root, "row"):
+            values = [_xlsx_cell_text(cell, shared_strings) for cell in _children(row, "c")]
+            if any(values):
+                rows.append("\t".join(values))
+        if rows:
+            sheets.append(f"[{Path(name).stem}]\n" + "\n".join(rows))
+    return "\n\n".join(sheets)
+
+
+def _read_pptx_archive(archive: zipfile.ZipFile) -> str:
+    names = sorted(
+        (name for name in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)),
+        key=_natural_key,
+    )
+    slides: list[str] = []
+    for index, name in enumerate(names, start=1):
+        text = _xml_text(archive.read(name))
+        if text:
+            slides.append(f"[Slide {index}]\n{text}")
+    return "\n\n".join(slides)
+
+
+def _xlsx_cell_text(cell: ElementTree.Element, shared_strings: list[str]) -> str:
+    cell_type = cell.attrib.get("t", "")
+    if cell_type == "inlineStr":
+        return "".join(node.text or "" for node in cell.iter() if _local_name(node.tag) == "t")
+    value_node = next(iter(_children(cell, "v")), None)
+    value = (value_node.text or "").strip() if value_node is not None else ""
+    if cell_type == "s" and value.isdigit():
+        index = int(value)
+        return shared_strings[index] if index < len(shared_strings) else value
+    return value
+
+
+def _xml_text(xml_bytes: bytes, *, paragraph_breaks: bool = False) -> str:
+    root = ElementTree.fromstring(xml_bytes)
+    if not paragraph_breaks:
+        values = [node.text or "" for node in root.iter() if _local_name(node.tag) == "t"]
+        return "\n".join(value.strip() for value in values if value.strip())
+
+    paragraphs: list[str] = []
+    for paragraph in _elements(root, "p"):
+        value = "".join(node.text or "" for node in paragraph.iter() if _local_name(node.tag) == "t")
+        if value.strip():
+            paragraphs.append(value.strip())
+    return "\n".join(paragraphs)
+
+
+def _elements(root: ElementTree.Element, local_name: str):
+    return (node for node in root.iter() if _local_name(node.tag) == local_name)
+
+
+def _children(root: ElementTree.Element, local_name: str):
+    return (node for node in root if _local_name(node.tag) == local_name)
+
+
+def _local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _natural_key(value: str) -> tuple[object, ...]:
+    return tuple(int(part) if part.isdigit() else part for part in re.split(r"(\d+)", value))
+
+
 __all__ = [
     "ImageReader",
     "MaterialReader",
+    "OfficeArchiveReader",
     "PdfReader",
     "ReadResult",
     "TextFileReader",

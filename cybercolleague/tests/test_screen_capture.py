@@ -204,6 +204,8 @@ class TestScreenObserver:
         assert first[0].source == ContextSource.SCREEN
         assert first[0].snippet == "Dashboard total: 42"
         assert first[0].metadata["capture_id"] == store.all()[0].id
+        assert first[0].uri_or_path == str((tmp_path / store.all()[0].image_path).resolve())
+        assert first[0].metadata["image_path"] == first[0].uri_or_path
         assert store.all()[0].ocr_text == "Dashboard total: 42"
         assert (tmp_path / store.all()[0].image_path).exists()
 

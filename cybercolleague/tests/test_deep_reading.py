@@ -46,6 +46,8 @@ def test_study_item_returns_summary_and_questions(monkeypatch):
     result = reader.study_item(item, goal="理解模块")
 
     assert result.read_ok is True
+    assert result.source == "code"
+    assert result.uri_or_path == "/tmp/module.py"
     assert result.summary == "深度总结"
     assert result.questions == ["为什么这样？", "风险是什么？"]
 

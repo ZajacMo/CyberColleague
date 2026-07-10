@@ -38,6 +38,8 @@ dependencies = [
     # HTTP client
     "httpx>=0.26.0",
     "aiohttp>=3.9.0",
+    "pypdf>=4.0",
+    "mss>=9.0.1",
 ]
 
 [project.optional-dependencies]
@@ -50,11 +52,7 @@ dev = [
     "pytest-cov>=4.1.0",
 ]
 screen = [
-    "mss>=9.0.1",
     "pytesseract>=0.3.10",
-]
-reader = [
-    "pypdf>=4.0",
 ]
 voice = [
     "sounddevice>=0.4",

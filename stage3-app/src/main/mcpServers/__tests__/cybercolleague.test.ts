@@ -72,6 +72,7 @@ describe('CyberColleagueServer', () => {
     expect(names).toContain('health_check')
     expect(names).toContain('brain_start')
     expect(names).toContain('observe_context')
+    expect(names).toContain('capture_screen')
     expect(names).toContain('brain_handoff')
     expect(names).toContain('brain_phase')
     expect(names).toContain('brain_memory')
@@ -178,6 +179,24 @@ describe('CyberColleagueServer', () => {
     })
     expect(result.content[0].text).toContain('Experiment results')
     expect(result.content[0].text).toContain('/workspace/results.pdf')
+  })
+
+  it('captures the current desktop through the Python bridge', async () => {
+    const server = createServer()
+    mockRequest.mockResolvedValue({
+      captured: true,
+      items: [
+        {
+          source: 'screen',
+          uri_or_path: '/workspace/captures/current.png'
+        }
+      ]
+    })
+
+    const result = await callTool(server, 'capture_screen')
+
+    expect(mockRequest).toHaveBeenCalledWith('capture_screen', {})
+    expect(result.content[0].text).toContain('/workspace/captures/current.png')
   })
 
   it('formats brain handoff summaries', async () => {
