@@ -6,6 +6,7 @@ const mockReadFile = vi.fn()
 const mockReaddir = vi.fn()
 const mockStat = vi.fn()
 const mockRealpath = vi.fn()
+const mockCapturePrimaryDesktop = vi.fn()
 
 vi.mock('node:fs/promises', () => ({
   readFile: (...args: unknown[]) => mockReadFile(...args),
@@ -25,7 +26,12 @@ vi.mock('@main/services/CyberColleagueService', () => ({
     request: mockRequest
   },
   resolveBridgeCwd: () => '/repo/CyberColleague',
+  resolveBridgeStateDir: () => '/user-data/CyberColleague/sessions',
   resolvePythonPath: () => '/repo/CyberColleague/.venv/bin/python'
+}))
+
+vi.mock('../cybercolleagueScreenCapture', () => ({
+  capturePrimaryDesktop: (...args: unknown[]) => mockCapturePrimaryDesktop(...args)
 }))
 
 const { default: CyberColleagueServer } = await import('../cybercolleague')
@@ -64,6 +70,12 @@ describe('CyberColleagueServer', () => {
     mockReaddir.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
     mockStat.mockResolvedValue({ mtimeMs: 1000 })
     mockRealpath.mockImplementation((value: string) => Promise.resolve(value))
+    mockCapturePrimaryDesktop.mockResolvedValue({
+      path: '/workspace/test/.cybercolleague/captures/desktop/current.png',
+      display_id: '1',
+      width: 1920,
+      height: 1080
+    })
   })
 
   it('exposes shared brain tools', async () => {
@@ -94,6 +106,8 @@ describe('CyberColleagueServer', () => {
     expect(mockRequest).toHaveBeenCalledWith('ping', {})
     expect(result.content[0].text).toContain('"ok": true')
     expect(result.content[0].text).toContain('/repo/CyberColleague/.venv/bin/python')
+    expect(result.content[0].text).toContain('electron_desktopCapturer')
+    expect(result.content[0].text).toContain('/user-data/CyberColleague/sessions')
   })
 
   it('starts the shared brain through the Python bridge', async () => {
@@ -234,26 +248,33 @@ describe('CyberColleagueServer', () => {
     )
   })
 
-  it('captures the current desktop through the Python bridge', async () => {
+  it('captures the current desktop through Electron and records it in the bridge', async () => {
     const server = createServer('agent_1')
     mockRequest.mockResolvedValue({
-      captured: true,
-      items: [
-        {
-          source: 'screen',
-          uri_or_path: '/workspace/captures/current.png'
-        }
-      ]
+      item: {
+        source: 'screen',
+        uri_or_path: '/workspace/test/.cybercolleague/captures/desktop/current.png'
+      }
     })
 
     const result = await callTool(server, 'capture_screen')
 
+    expect(mockCapturePrimaryDesktop).toHaveBeenCalledWith('/workspace/test')
     expect(mockRequest).toHaveBeenCalledWith(
-      'capture_screen',
-      { capture_dir: '/workspace/test/.cybercolleague/captures' },
+      'observe_context',
+      {
+        content: 'Cherry Studio captured the primary desktop (1920x1080).',
+        title: 'Current desktop',
+        uri_or_path: '/workspace/test/.cybercolleague/captures/desktop/current.png',
+        source: 'screen',
+        mime_type: 'image/png',
+        role: 'current_state',
+        importance: 'high',
+        pinned: false
+      },
       'agent_1'
     )
-    expect(result.content[0].text).toContain('/workspace/captures/current.png')
+    expect(result.content[0].text).toContain('/workspace/test/.cybercolleague/captures/desktop/current.png')
   })
 
   it('records structured execution lifecycle updates', async () => {

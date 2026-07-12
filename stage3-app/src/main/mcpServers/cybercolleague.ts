@@ -1,12 +1,16 @@
-import path from 'node:path'
-
 import { loggerService } from '@logger'
-import { cyberColleagueService, resolveBridgeCwd, resolvePythonPath } from '@main/services/CyberColleagueService'
+import {
+  cyberColleagueService,
+  resolveBridgeCwd,
+  resolveBridgeStateDir,
+  resolvePythonPath
+} from '@main/services/CyberColleagueService'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
 
 import { recallWorkspaceLongTermMemory } from './cybercolleagueLongTermMemory'
+import { capturePrimaryDesktop } from './cybercolleagueScreenCapture'
 import { authorizeContextLocation, getPrimaryAgentWorkspace } from './cybercolleagueWorkspace'
 
 const logger = loggerService.withContext('MCPServer:CyberColleague')
@@ -134,7 +138,7 @@ const OBSERVE_CONTEXT_TOOL: Tool = {
 
 const CAPTURE_SCREEN_TOOL: Tool = {
   name: 'capture_screen',
-  description: '截取当前桌面画面并将截图路径、OCR 摘要和来源写入共享大脑；用户要求查看屏幕时使用',
+  description: '截取当前主屏幕并将可读取的图片路径和来源写入共享大脑；用户要求查看屏幕时使用',
   inputSchema: {
     type: 'object',
     properties: {}
@@ -444,10 +448,25 @@ class CyberColleagueServer {
             pinned: optionalBoolean(args, 'pinned', false)
           })
         }
-      case 'capture_screen':
-        return await this.requestBridge('capture_screen', {
-          capture_dir: path.join(await getPrimaryAgentWorkspace(this.agentId), '.cybercolleague', 'captures')
+      case 'capture_screen': {
+        const workspace = await getPrimaryAgentWorkspace(this.agentId)
+        const capture = await capturePrimaryDesktop(workspace)
+        const observed = await this.requestBridge('observe_context', {
+          content: `Cherry Studio captured the primary desktop (${capture.width}x${capture.height}).`,
+          title: 'Current desktop',
+          uri_or_path: capture.path,
+          source: 'screen',
+          mime_type: 'image/png',
+          role: 'current_state',
+          importance: 'high',
+          pinned: false
         })
+        return {
+          captured: true,
+          capture,
+          items: isRecord(observed) && observed.item ? [observed.item] : []
+        }
+      }
       case 'plan_update':
         return await this.requestBridge('plan_update', {
           steps: requiredStringArray(args, 'steps')
@@ -505,6 +524,8 @@ class CyberColleagueServer {
         ok: true,
         cwd,
         python_path,
+        state_dir: resolveBridgeStateDir(),
+        screen_capture_backend: 'electron_desktopCapturer',
         ping
       }
     } catch (error) {
@@ -512,6 +533,8 @@ class CyberColleagueServer {
         ok: false,
         cwd,
         python_path,
+        state_dir: resolveBridgeStateDir(),
+        screen_capture_backend: 'electron_desktopCapturer',
         error: error instanceof Error ? error.message : String(error)
       }
     }
