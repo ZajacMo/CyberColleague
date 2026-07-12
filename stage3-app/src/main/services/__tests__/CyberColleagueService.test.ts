@@ -8,7 +8,9 @@ vi.mock('node:child_process', () => ({
   spawn: (...args: unknown[]) => mockSpawn(...args)
 }))
 
-const { CyberColleagueService } = await import('../CyberColleagueService')
+const { CyberColleagueService, resolveBridgeCwd, resolvePythonPath } = await import('../CyberColleagueService')
+const originalBridgeDir = process.env.CYBERCOLLEAGUE_DIR
+const originalPythonPath = process.env.CYBERCOLLEAGUE_PYTHON
 
 function fakeBridgeProcess() {
   const process = new EventEmitter() as EventEmitter & {
@@ -35,6 +37,8 @@ describe('CyberColleagueService', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    restoreEnv('CYBERCOLLEAGUE_DIR', originalBridgeDir)
+    restoreEnv('CYBERCOLLEAGUE_PYTHON', originalPythonPath)
   })
 
   it('times out a stuck request and starts a fresh bridge', async () => {
@@ -91,4 +95,17 @@ describe('CyberColleagueService', () => {
     expect(payload.state_dir).toBe('/mock/userData/Data/CyberColleague/sessions')
     service.stop()
   })
+
+  it('honors explicit bridge source and Python runtime overrides', () => {
+    process.env.CYBERCOLLEAGUE_DIR = '/custom/cybercolleague'
+    process.env.CYBERCOLLEAGUE_PYTHON = '/custom/python'
+
+    expect(resolveBridgeCwd()).toBe('/custom/cybercolleague')
+    expect(resolvePythonPath()).toBe('/custom/python')
+  })
 })
+
+function restoreEnv(key: string, value: string | undefined) {
+  if (value === undefined) delete process.env[key]
+  else process.env[key] = value
+}

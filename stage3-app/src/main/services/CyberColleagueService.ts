@@ -1,4 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 import { loggerService } from '@logger'
@@ -22,14 +23,25 @@ type BridgeMessage = {
 }
 
 export function resolveBridgeCwd(): string {
-  return process.env.CYBERCOLLEAGUE_DIR || path.resolve(process.cwd(), '..')
+  if (process.env.CYBERCOLLEAGUE_DIR) return process.env.CYBERCOLLEAGUE_DIR
+
+  const candidates = [
+    process.resourcesPath && path.join(process.resourcesPath, 'cybercolleague-runtime'),
+    process.cwd(),
+    path.resolve(process.cwd(), '..')
+  ].filter((candidate): candidate is string => Boolean(candidate))
+  return candidates.find(hasBridgeSource) || candidates[0]
 }
 
 export function resolvePythonPath(cwd: string = resolveBridgeCwd()): string {
-  return (
-    process.env.CYBERCOLLEAGUE_PYTHON ||
-    path.join(cwd, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
-  )
+  if (process.env.CYBERCOLLEAGUE_PYTHON) return process.env.CYBERCOLLEAGUE_PYTHON
+
+  const executable = process.platform === 'win32' ? 'python.exe' : 'python3'
+  const candidates = [
+    path.join(cwd, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'),
+    process.resourcesPath && path.join(process.resourcesPath, 'python', 'bin', executable)
+  ].filter((candidate): candidate is string => Boolean(candidate))
+  return candidates.find((candidate) => existsSync(candidate)) || (process.platform === 'win32' ? 'python' : 'python3')
 }
 
 export function resolveBridgeStateDir(): string {
@@ -56,6 +68,10 @@ export class CyberColleagueService {
 
     const cwd = resolveBridgeCwd()
     const pythonPath = resolvePythonPath(cwd)
+
+    if (!hasBridgeSource(cwd)) {
+      throw new Error(`CyberColleague Python source was not found under: ${cwd}`)
+    }
 
     try {
       const bridgeProcess = spawn(pythonPath, ['-m', 'cybercolleague.bridge'], {
@@ -253,6 +269,10 @@ export class CyberColleagueService {
     this.rejectAll(new Error(`CyberColleague bridge restarted after timeout: ${error.message}`))
     bridgeProcess.kill()
   }
+}
+
+function hasBridgeSource(cwd: string): boolean {
+  return existsSync(path.join(cwd, 'cybercolleague', 'bridge.py'))
 }
 
 function resolveRequestTimeoutMs(): number {

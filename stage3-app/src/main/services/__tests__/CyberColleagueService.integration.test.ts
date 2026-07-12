@@ -13,6 +13,11 @@ const pythonPath = path.join(
   process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'
 )
 const canRunBridge = existsSync(pythonPath)
+const originalEnvironment = {
+  directory: process.env.CYBERCOLLEAGUE_DIR,
+  python: process.env.CYBERCOLLEAGUE_PYTHON,
+  state: process.env.CYBERCOLLEAGUE_STATE_DIR
+}
 
 describe('CyberColleagueService real bridge', () => {
   let service: CyberColleagueService | undefined
@@ -23,9 +28,9 @@ describe('CyberColleagueService real bridge', () => {
     service = undefined
     if (stateDirectory) rmSync(stateDirectory, { recursive: true, force: true })
     stateDirectory = undefined
-    delete process.env.CYBERCOLLEAGUE_DIR
-    delete process.env.CYBERCOLLEAGUE_PYTHON
-    delete process.env.CYBERCOLLEAGUE_STATE_DIR
+    restoreEnv('CYBERCOLLEAGUE_DIR', originalEnvironment.directory)
+    restoreEnv('CYBERCOLLEAGUE_PYTHON', originalEnvironment.python)
+    restoreEnv('CYBERCOLLEAGUE_STATE_DIR', originalEnvironment.state)
   })
 
   it.skipIf(!canRunBridge)('starts Python and isolates two desktop sessions', async () => {
@@ -70,3 +75,8 @@ describe('CyberColleagueService real bridge', () => {
     expect(restored.agent_context).toContain('Resume this fact after restart.')
   })
 })
+
+function restoreEnv(key: string, value: string | undefined) {
+  if (value === undefined) delete process.env[key]
+  else process.env[key] = value
+}
