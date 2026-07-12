@@ -85,6 +85,16 @@ class WorkSession:
             self.pending_steps.append(step)
             self._touch()
 
+    def replace_pending_steps(self, steps: list[str]) -> None:
+        """Replace the remaining plan while preserving completed work."""
+        normalized: list[str] = []
+        for step in steps:
+            value = step.strip()
+            if value and value not in normalized and value not in self.completed_steps:
+                normalized.append(value)
+        self.pending_steps = normalized
+        self._touch()
+
     def complete_step(self, step: str) -> None:
         """Mark a planned step as completed."""
         if step in self.pending_steps:
@@ -129,7 +139,7 @@ class WorkSession:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "WorkSession":
+    def from_dict(cls, data: dict[str, Any]) -> WorkSession:
         """Restore a work session from a serialized dict."""
         return cls(
             id=data["id"],

@@ -361,6 +361,112 @@ def test_bridge_enforces_execute_verify_deliver_lifecycle():
     assert [item["title"] for item in execution_memory][-1] == "Execution: delivered"
 
 
+def test_bridge_tracks_concrete_plan_step_and_user_review():
+    """Test execution completes its correlated plan step and feedback reopens work."""
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Finish experiment"}},
+    )
+    planned = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "plan_update",
+            "params": {"steps": ["Run baseline", "Write report"]},
+        },
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 3,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_started",
+                "summary": "Run baseline",
+                "tool_name": "experiment_runner",
+                "correlation_id": "baseline-1",
+            },
+        },
+    )
+    completed = handle_request(
+        bridge,
+        {
+            "id": 4,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_succeeded",
+                "summary": "Baseline finished",
+                "tool_name": "experiment_runner",
+                "correlation_id": "baseline-1",
+            },
+        },
+    )
+    reviewed = handle_request(
+        bridge,
+        {
+            "id": 5,
+            "method": "review_update",
+            "params": {
+                "summary": "User wants an error analysis section.",
+                "decision": "changes_requested",
+                "next_step": "Add error analysis",
+            },
+        },
+    )
+
+    assert planned["result"]["pending_steps"] == ["Run baseline", "Write report"]
+    assert completed["result"]["completed_steps"] == ["Run baseline"]
+    assert completed["result"]["pending_steps"] == ["Write report"]
+    assert reviewed["result"]["task_status"] == "READY_TO_ACT"
+    assert reviewed["result"]["pending_steps"] == ["Write report", "Add error analysis"]
+
+    replanned = handle_request(
+        bridge,
+        {
+            "id": 6,
+            "method": "plan_update",
+            "params": {"steps": ["Add error analysis"]},
+        },
+    )
+    plan_items = [
+        item for item in bridge.live.session.context.items if item.metadata.get("plan_event_id")
+    ]
+
+    assert replanned["result"]["pending_steps"] == ["Add error analysis"]
+    assert sum(item.pinned for item in plan_items) == 1
+    assert plan_items[0].metadata["superseded"] is True
+
+
+def test_failed_verification_does_not_complete_plan_step():
+    """Test a failed check keeps its associated plan step pending."""
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "plan_update",
+            "params": {"steps": ["Verify report"]},
+        },
+    )
+    failed = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "execution_update",
+            "params": {
+                "kind": "verification_failed",
+                "summary": "Report check failed",
+                "completed_step": "Verify report",
+            },
+        },
+    )
+
+    assert failed["result"]["task_status"] == "NEEDS_REVIEW"
+    assert failed["result"]["pending_steps"] == ["Verify report"]
+    assert failed["result"]["completed_steps"] == []
+
+
 def test_bridge_records_failed_tool_for_recovery():
     """Test failed actions remain visible as high-priority execution memory."""
     bridge = _offline_bridge()

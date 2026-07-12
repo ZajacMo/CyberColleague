@@ -76,7 +76,9 @@ describe('CyberColleagueServer', () => {
     expect(names).toContain('brain_start')
     expect(names).toContain('observe_context')
     expect(names).toContain('capture_screen')
+    expect(names).toContain('plan_update')
     expect(names).toContain('execution_update')
+    expect(names).toContain('review_update')
     expect(names).toContain('brain_handoff')
     expect(names).toContain('brain_phase')
     expect(names).toContain('brain_memory')
@@ -276,9 +278,40 @@ describe('CyberColleagueServer', () => {
       tool_name: 'pytest',
       details: '344 passed',
       evidence: 'test output',
-      correlation_id: 'test-1'
+      correlation_id: 'test-1',
+      completed_step: ''
     })
     expect(result.content[0].text).toContain('Task status: VERIFYING')
+  })
+
+  it('records concrete plans and user review decisions', async () => {
+    const server = createServer('agent_1')
+
+    await callTool(server, 'plan_update', {
+      steps: ['Run baseline', 'Write report']
+    })
+    await callTool(server, 'review_update', {
+      summary: 'Add an error analysis section.',
+      decision: 'changes_requested',
+      next_step: 'Add error analysis'
+    })
+
+    expect(mockRequest).toHaveBeenNthCalledWith(
+      1,
+      'plan_update',
+      { steps: ['Run baseline', 'Write report'] },
+      'agent_1'
+    )
+    expect(mockRequest).toHaveBeenNthCalledWith(
+      2,
+      'review_update',
+      {
+        summary: 'Add an error analysis section.',
+        decision: 'changes_requested',
+        next_step: 'Add error analysis'
+      },
+      'agent_1'
+    )
   })
 
   it('formats brain handoff summaries', async () => {

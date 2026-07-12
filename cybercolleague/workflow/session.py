@@ -29,7 +29,6 @@ from .digestion import (
 )
 from .execution_boundary import (
     ALLOWED_DIMENSIONS,
-    DEFAULT_BOUNDARY,
     normalize_boundary,
 )
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
@@ -272,7 +271,11 @@ class WorkflowSession:
         """Record the result of a tool action."""
         label = summary or f"Tool result: {tool_name}"
         if success:
-            step_to_complete = self.work.pending_steps[-1] if self.work.pending_steps else label
+            step_to_complete = self._step_for_tool_result(
+                tool_name,
+                correlation_id=correlation_id,
+                fallback=label,
+            )
             self.work.complete_step(step_to_complete)
             self.work.transition(TaskStatus.VERIFYING)
         else:
@@ -292,6 +295,22 @@ class WorkflowSession:
             correlation_id=correlation_id or tool_name,
         )
 
+    def _step_for_tool_result(
+        self,
+        tool_name: str,
+        *,
+        correlation_id: str,
+        fallback: str,
+    ) -> str:
+        resolved_id = correlation_id or tool_name
+        for event in reversed(self.events.events):
+            if (
+                event.event_type == ContextEventType.TOOL_REQUESTED
+                and event.correlation_id == resolved_id
+            ):
+                return event.summary
+        return self.work.pending_steps[-1] if self.work.pending_steps else fallback
+
     def record_verification(
         self,
         summary: str,
@@ -301,7 +320,7 @@ class WorkflowSession:
         completed_step: str = "",
     ):
         """Record verification after an action or tool result."""
-        if completed_step:
+        if success and completed_step:
             self.work.complete_step(completed_step)
         self.work.transition(TaskStatus.READY_TO_ACT if success else TaskStatus.NEEDS_REVIEW)
         return self.events.record(
@@ -388,9 +407,7 @@ class WorkflowSession:
                 f"Allowed: {', '.join(ALLOWED_DIMENSIONS)}"
             )
         if mode not in {"auto", "ask"}:
-            raise ValueError(
-                f"Execution boundary mode must be 'auto' or 'ask', got {mode!r}"
-            )
+            raise ValueError(f"Execution boundary mode must be 'auto' or 'ask', got {mode!r}")
         current = normalize_boundary(self.work.known_facts.get("execution_boundary"))
         current[dimension] = mode
         self.work.add_fact("execution_boundary", current)

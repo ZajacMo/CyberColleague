@@ -237,6 +237,55 @@ def _dispatch(
                 "brain_phase": item.metadata.get("brain_phase", ""),
             }
         }
+    if method == "plan_update":
+        from cybercolleague.context import (
+            ContextEventActor,
+            ContextEventType,
+            ContextImportance,
+            ContextRole,
+            ContextSource,
+        )
+        from cybercolleague.workflow import BrainMemoryLayer, TaskStatus
+
+        brain = _brain_session(live)
+        steps = _required_string_list(params, "steps", max_items=20)
+        brain.work.replace_pending_steps(steps)
+        if brain.work.status in {
+            TaskStatus.NEW,
+            TaskStatus.UNDERSTANDING,
+            TaskStatus.NEEDS_CLARIFICATION,
+            TaskStatus.DELIVERED,
+            TaskStatus.DONE,
+        }:
+            brain.work.transition(TaskStatus.READY_TO_ACT)
+        event = brain.events.record(
+            ContextEventType.PLAN_BUILT,
+            f"Updated task plan with {len(steps)} steps.",
+            actor=ContextEventActor.ASSISTANT,
+            importance=ContextImportance.HIGH,
+            payload={"steps": steps},
+        )
+        for item in brain.context.items:
+            if item.metadata.get("plan_event_id"):
+                item.pinned = False
+                item.metadata["superseded"] = True
+        memory = brain.remember(
+            "\n".join(f"{index}. {step}" for index, step in enumerate(steps, start=1)),
+            layer=BrainMemoryLayer.WORKING,
+            title="Current task plan",
+            role=ContextRole.CURRENT_STATE,
+            source=ContextSource.UNKNOWN,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+            metadata={"plan_event_id": event.id},
+        )
+        return {
+            "event": event.to_dict(),
+            "memory_item_id": memory.id,
+            "task_status": brain.work.status.name,
+            "pending_steps": list(brain.work.pending_steps),
+            "completed_steps": list(brain.work.completed_steps),
+        }
     if method == "observe_context":
         from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 
@@ -299,6 +348,7 @@ def _dispatch(
         details = _param_text(params, "details")
         evidence = _param_text(params, "evidence")
         correlation_id = _param_text(params, "correlation_id")
+        completed_step = _param_text(params, "completed_step")
 
         tool_kinds = {"tool_started", "tool_succeeded", "tool_failed"}
         if kind in tool_kinds and not tool_name:
@@ -324,6 +374,7 @@ def _dispatch(
                 summary,
                 success=kind == "verification_passed",
                 evidence=evidence or details,
+                completed_step=completed_step,
             )
         elif kind == "delivered":
             if not _has_successful_verification(brain, ContextEventType):
@@ -350,6 +401,7 @@ def _dispatch(
                 "tool_name": tool_name,
                 "correlation_id": correlation_id,
                 "evidence": evidence,
+                "completed_step": completed_step,
             },
         )
         return {
@@ -358,6 +410,33 @@ def _dispatch(
             "task_status": brain.work.status.name,
             "pending_steps": list(brain.work.pending_steps),
             "completed_steps": list(brain.work.completed_steps),
+        }
+    if method == "review_update":
+        from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+        from cybercolleague.workflow import BrainMemoryLayer, BrainPhase
+
+        brain = _brain_session(live)
+        summary = _required_param_text(params, "summary")
+        decision = _required_param_text(params, "decision")
+        next_step = _param_text(params, "next_step")
+        event = brain.record_review(summary, decision=decision, next_step=next_step)
+        memory = brain.remember(
+            summary,
+            layer=BrainMemoryLayer.EXECUTION,
+            phase=BrainPhase.EXECUTION,
+            title=f"User review: {decision}",
+            role=ContextRole.DECISION,
+            source=ContextSource.USER_TEXT,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+            metadata={"review_event_id": event.id, "decision": decision},
+        )
+        return {
+            "event": event.to_dict(),
+            "memory_item_id": memory.id,
+            "task_status": brain.work.status.name,
+            "pending_steps": list(brain.work.pending_steps),
+            "open_questions": list(brain.work.open_questions),
         }
     raise ValueError(f"unknown method: {method}")
 
@@ -381,6 +460,27 @@ def _required_param_text(params: dict[str, Any], name: str) -> str:
     if not value:
         raise ValueError(f"{name} is required")
     return value
+
+
+def _required_string_list(
+    params: dict[str, Any],
+    name: str,
+    *,
+    max_items: int,
+) -> list[str]:
+    raw = params.get(name)
+    if not isinstance(raw, list):
+        raise ValueError(f"{name} must be an array of strings")
+    values: list[str] = []
+    for item in raw:
+        value = str(item).strip()
+        if value and value not in values:
+            values.append(value[:500])
+    if not values:
+        raise ValueError(f"{name} must contain at least one non-empty step")
+    if len(values) > max_items:
+        raise ValueError(f"{name} cannot contain more than {max_items} steps")
+    return values
 
 
 def _has_successful_verification(brain: Any, event_types: Any) -> bool:

@@ -50,10 +50,16 @@ def test_material_to_verified_delivery_end_to_end(tmp_path):
     )
     studied = _call(bridge, 3, "study_materials")
     questions = _call(bridge, 4, "ask_missing")
+    planned = _call(
+        bridge,
+        5,
+        "plan_update",
+        {"steps": ["Run the baseline experiment", "Verify and deliver the result"]},
+    )
 
     _call(
         bridge,
-        5,
+        6,
         "execution_update",
         {
             "kind": "tool_started",
@@ -64,7 +70,7 @@ def test_material_to_verified_delivery_end_to_end(tmp_path):
     )
     _call(
         bridge,
-        6,
+        7,
         "execution_update",
         {
             "kind": "tool_succeeded",
@@ -76,17 +82,18 @@ def test_material_to_verified_delivery_end_to_end(tmp_path):
     )
     verified = _call(
         bridge,
-        7,
+        8,
         "execution_update",
         {
             "kind": "verification_passed",
             "summary": "Result file and accuracy were checked",
             "evidence": "results.json contains accuracy=0.91",
+            "completed_step": "Verify and deliver the result",
         },
     )
     delivered = _call(
         bridge,
-        8,
+        9,
         "execution_update",
         {
             "kind": "delivered",
@@ -94,17 +101,25 @@ def test_material_to_verified_delivery_end_to_end(tmp_path):
             "details": "results.json",
         },
     )
-    handoff = _call(bridge, 9, "brain_handoff")
+    handoff = _call(bridge, 10, "brain_handoff")
 
     assert started["goal"] == "Continue the research experiment"
     assert observed["item"]["uri_or_path"] == str(document)
     assert studied["results"][0]["read_ok"] is True
     assert "reproduce the baseline" in studied["results"][0]["summary"]
     assert questions["questions"]
+    assert planned["pending_steps"] == [
+        "Run the baseline experiment",
+        "Verify and deliver the result",
+    ]
     assert verified["task_status"] == "READY_TO_ACT"
     assert delivered["task_status"] == "DELIVERED"
     assert handoff["task_status"] == "DELIVERED"
-    assert handoff["completed_steps"] == ["Run the baseline experiment"]
+    assert handoff["completed_steps"] == [
+        "Run the baseline experiment",
+        "Verify and deliver the result",
+    ]
+    assert handoff["pending_steps"] == []
     execution_memory = handoff["memory_by_layer"]["execution"]
     assert any(
         item["content"] == "Delivered the verified baseline result" for item in execution_memory

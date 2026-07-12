@@ -178,9 +178,55 @@ const EXECUTION_UPDATE_TOOL: Tool = {
       correlation_id: {
         type: 'string',
         description: '关联同一次工具调用的可选 ID'
+      },
+      completed_step: {
+        type: 'string',
+        description: '验证事件确认完成的计划步骤标题'
       }
     },
     required: ['kind', 'summary']
+  }
+}
+
+const PLAN_UPDATE_TOOL: Tool = {
+  name: 'plan_update',
+  description: '把当前任务的具体有序步骤写入共享大脑；执行前使用，后续工具结果会完成对应步骤',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      steps: {
+        type: 'array',
+        items: { type: 'string' },
+        minItems: 1,
+        maxItems: 20,
+        description: '按执行顺序排列的具体任务步骤'
+      }
+    },
+    required: ['steps']
+  }
+}
+
+const REVIEW_UPDATE_TOOL: Tool = {
+  name: 'review_update',
+  description: '把用户对验证或交付结果的反馈写回共享大脑，并决定继续修改、等待或复审',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      summary: {
+        type: 'string',
+        description: '用户反馈的准确摘要'
+      },
+      decision: {
+        type: 'string',
+        enum: ['approved', 'changes_requested', 'blocked', 'rejected'],
+        description: '用户对当前结果的决定'
+      },
+      next_step: {
+        type: 'string',
+        description: '要求修改或阻塞时的具体下一步'
+      }
+    },
+    required: ['summary', 'decision']
   }
 }
 
@@ -311,7 +357,9 @@ const TOOLS: Tool[] = [
   INGEST_INFO_TOOL,
   OBSERVE_CONTEXT_TOOL,
   CAPTURE_SCREEN_TOOL,
+  PLAN_UPDATE_TOOL,
   EXECUTION_UPDATE_TOOL,
+  REVIEW_UPDATE_TOOL,
   GET_CHECKLIST_TOOL,
   ASK_MISSING_TOOL,
   STUDY_MATERIAL_TOOL,
@@ -400,6 +448,10 @@ class CyberColleagueServer {
         return await this.requestBridge('capture_screen', {
           capture_dir: path.join(await getPrimaryAgentWorkspace(this.agentId), '.cybercolleague', 'captures')
         })
+      case 'plan_update':
+        return await this.requestBridge('plan_update', {
+          steps: requiredStringArray(args, 'steps')
+        })
       case 'execution_update':
         return await this.requestBridge('execution_update', {
           kind: requiredString(args, 'kind'),
@@ -407,7 +459,14 @@ class CyberColleagueServer {
           tool_name: optionalString(args, 'tool_name'),
           details: optionalString(args, 'details'),
           evidence: optionalString(args, 'evidence'),
-          correlation_id: optionalString(args, 'correlation_id')
+          correlation_id: optionalString(args, 'correlation_id'),
+          completed_step: optionalString(args, 'completed_step')
+        })
+      case 'review_update':
+        return await this.requestBridge('review_update', {
+          summary: requiredString(args, 'summary'),
+          decision: requiredString(args, 'decision'),
+          next_step: optionalString(args, 'next_step')
         })
       case 'get_checklist':
         return await this.requestBridge('get_checklist', {})
@@ -500,6 +559,18 @@ function requiredString(args: JsonRecord, key: string): string {
     throw new McpError(ErrorCode.InvalidParams, `'${key}' is required`)
   }
   return value
+}
+
+function requiredStringArray(args: JsonRecord, key: string): string[] {
+  const value = args[key]
+  if (!Array.isArray(value)) {
+    throw new McpError(ErrorCode.InvalidParams, `'${key}' must be an array`)
+  }
+  const items = value.map((item) => String(item).trim()).filter(Boolean)
+  if (!items.length) {
+    throw new McpError(ErrorCode.InvalidParams, `'${key}' must contain at least one step`)
+  }
+  return items
 }
 
 function assertContextProvided(args: JsonRecord): void {
