@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
@@ -15,17 +16,23 @@ const canRunBridge = existsSync(pythonPath)
 
 describe('CyberColleagueService real bridge', () => {
   let service: CyberColleagueService | undefined
+  let stateDirectory: string | undefined
 
   afterEach(() => {
     service?.stop()
     service = undefined
+    if (stateDirectory) rmSync(stateDirectory, { recursive: true, force: true })
+    stateDirectory = undefined
     delete process.env.CYBERCOLLEAGUE_DIR
     delete process.env.CYBERCOLLEAGUE_PYTHON
+    delete process.env.CYBERCOLLEAGUE_STATE_DIR
   })
 
   it.skipIf(!canRunBridge)('starts Python and isolates two desktop sessions', async () => {
     process.env.CYBERCOLLEAGUE_DIR = repositoryRoot
     process.env.CYBERCOLLEAGUE_PYTHON = pythonPath
+    stateDirectory = mkdtempSync(path.join(os.tmpdir(), 'cybercolleague-state-'))
+    process.env.CYBERCOLLEAGUE_STATE_DIR = stateDirectory
     service = new CyberColleagueService(5_000)
 
     await expect(service.request('ping', {}, 'agent:test-a')).resolves.toEqual({ pong: true })
@@ -40,5 +47,26 @@ describe('CyberColleagueService real bridge', () => {
 
     expect(sessionA.agent_context).toContain('Only session A knows this fact.')
     expect(sessionB.agent_context).not.toContain('Only session A knows this fact.')
+  })
+
+  it.skipIf(!canRunBridge)('restores a desktop session after the Python process restarts', async () => {
+    process.env.CYBERCOLLEAGUE_DIR = repositoryRoot
+    process.env.CYBERCOLLEAGUE_PYTHON = pythonPath
+    stateDirectory = mkdtempSync(path.join(os.tmpdir(), 'cybercolleague-state-'))
+    process.env.CYBERCOLLEAGUE_STATE_DIR = stateDirectory
+    service = new CyberColleagueService(5_000)
+
+    await service.request(
+      'brain_memory',
+      { text: 'Resume this fact after restart.', layer: 'working' },
+      'agent:resume-test'
+    )
+    service.stop()
+    service = new CyberColleagueService(5_000)
+
+    const restored = (await service.request('brain_handoff', {}, 'agent:resume-test')) as {
+      agent_context: string
+    }
+    expect(restored.agent_context).toContain('Resume this fact after restart.')
   })
 })

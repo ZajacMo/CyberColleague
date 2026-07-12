@@ -18,6 +18,8 @@ class BridgeSession:
     def __init__(self, live: Any | None = None) -> None:
         self._sessions: OrderedDict[str, Any] = OrderedDict()
         self._sessions["default"] = live if live is not None else self._build_live_session()
+        self._state_stores: dict[str, Any] = {}
+        self._loaded_states: set[tuple[str, str]] = set()
 
     @property
     def live(self) -> Any:
@@ -27,7 +29,7 @@ class BridgeSession:
     def live(self, value: Any) -> None:
         self._sessions["default"] = value
 
-    def get_live(self, session_key: str = "") -> Any:
+    def get_live(self, session_key: str = "", *, state_dir: str = "") -> Any:
         key = session_key.strip()[:200] or "default"
         live = self._sessions.get(key)
         if live is None:
@@ -43,7 +45,37 @@ class BridgeSession:
                     stop()
         else:
             self._sessions.move_to_end(key)
+        store = self._state_store(state_dir)
+        if store is not None:
+            marker = (str(store.root), key)
+            if marker not in self._loaded_states:
+                store.restore(key, live)
+                self._loaded_states.add(marker)
         return live
+
+    def persist_live(self, session_key: str, state_dir: str, live: Any) -> str:
+        """Persist bridge state without turning a completed action into a failure."""
+        store = self._state_store(state_dir)
+        if store is None:
+            return ""
+        key = session_key.strip()[:200] or "default"
+        try:
+            store.save(key, live)
+        except Exception as exc:  # noqa: BLE001 - persistence is best effort.
+            return f"CyberColleague state could not be saved: {exc}"
+        return ""
+
+    def _state_store(self, state_dir: str):
+        if not state_dir.strip():
+            return None
+        from cybercolleague.bridge_state import BridgeStateStore
+
+        root = str(Path(state_dir).expanduser().resolve())
+        store = self._state_stores.get(root)
+        if store is None:
+            store = BridgeStateStore(root)
+            self._state_stores[root] = store
+        return store
 
     @staticmethod
     def _build_live_session() -> Any:
@@ -76,8 +108,9 @@ def handle_request(
         return _error(request_id, "params must be an object")
 
     session_key = str(req.get("session_key", ""))
+    state_dir = str(req.get("state_dir", ""))
     live = (
-        session.get_live(session_key)
+        session.get_live(session_key, state_dir=state_dir)
         if isinstance(session, BridgeSession)
         else getattr(session, "live", session)
     )
@@ -85,6 +118,10 @@ def handle_request(
         result = _dispatch(live, method, params, request_id=request_id, emit_chunk=emit_chunk)
     except Exception as exc:  # noqa: BLE001 - one bad request must not stop the bridge.
         return _error(request_id, str(exc) or exc.__class__.__name__)
+    if isinstance(session, BridgeSession) and method != "ping":
+        warning = session.persist_live(session_key, state_dir, live)
+        if warning and isinstance(result, dict):
+            result["persistence_warning"] = warning
     return {"id": request_id, "ok": True, "result": result}
 
 

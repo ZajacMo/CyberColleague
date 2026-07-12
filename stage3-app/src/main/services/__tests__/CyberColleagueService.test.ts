@@ -88,6 +88,7 @@ describe('CyberColleagueService', () => {
 
     await expect(response).resolves.toEqual({ session_id: 'brain-2' })
     expect(payload.session_key).toBe('agent-1:session-2')
+    expect(payload.state_dir).toBe('/mock/userData/Data/CyberColleague/sessions')
     service.stop()
   })
 })

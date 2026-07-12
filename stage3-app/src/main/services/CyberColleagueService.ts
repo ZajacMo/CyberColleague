@@ -2,6 +2,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import path from 'node:path'
 
 import { loggerService } from '@logger'
+import { app } from 'electron'
 
 const logger = loggerService.withContext('CyberColleagueService')
 
@@ -28,6 +29,12 @@ export function resolvePythonPath(cwd: string = resolveBridgeCwd()): string {
   return (
     process.env.CYBERCOLLEAGUE_PYTHON ||
     path.join(cwd, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+  )
+}
+
+export function resolveBridgeStateDir(): string {
+  return (
+    process.env.CYBERCOLLEAGUE_STATE_DIR || path.join(app.getPath('userData'), 'Data', 'CyberColleague', 'sessions')
   )
 }
 
@@ -130,7 +137,8 @@ export class CyberColleagueService {
     }
 
     const id = this.nextId++
-    const payload = JSON.stringify({ id, method, params, ...(sessionKey ? { session_key: sessionKey } : {}) }) + '\n'
+    const sessionContext = sessionKey ? { session_key: sessionKey, state_dir: resolveBridgeStateDir() } : {}
+    const payload = JSON.stringify({ id, method, params, ...sessionContext }) + '\n'
     const timeoutMs = this.timeoutFor(method)
 
     return new Promise((resolve, reject) => {
