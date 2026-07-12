@@ -5,10 +5,12 @@ const mockRequest = vi.fn()
 const mockReadFile = vi.fn()
 const mockReaddir = vi.fn()
 const mockStat = vi.fn()
+const mockRealpath = vi.fn()
 
 vi.mock('node:fs/promises', () => ({
   readFile: (...args: unknown[]) => mockReadFile(...args),
   readdir: (...args: unknown[]) => mockReaddir(...args),
+  realpath: (...args: unknown[]) => mockRealpath(...args),
   stat: (...args: unknown[]) => mockStat(...args)
 }))
 
@@ -61,6 +63,7 @@ describe('CyberColleagueServer', () => {
     mockReadFile.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
     mockReaddir.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
     mockStat.mockResolvedValue({ mtimeMs: 1000 })
+    mockRealpath.mockImplementation((value: string) => Promise.resolve(value))
   })
 
   it('exposes shared brain tools', async () => {
@@ -149,41 +152,88 @@ describe('CyberColleagueServer', () => {
   })
 
   it('records observed work context with provenance', async () => {
-    const server = createServer()
+    const server = createServer('agent_1')
     mockRequest.mockResolvedValue({
       item: {
         id: 'ctx-pdf',
         source: 'pdf',
         title: 'Experiment results',
-        uri_or_path: '/workspace/results.pdf'
+        uri_or_path: '/workspace/test/results.pdf'
       }
     })
 
     const result = await callTool(server, 'observe_context', {
       title: 'Experiment results',
-      uri_or_path: '/workspace/results.pdf',
+      uri_or_path: '/workspace/test/results.pdf',
       content: 'The user opened the current research results.',
       mime_type: 'application/pdf',
       importance: 'high',
       pinned: true
     })
 
-    expect(mockRequest).toHaveBeenCalledWith('observe_context', {
-      content: 'The user opened the current research results.',
-      title: 'Experiment results',
-      uri_or_path: '/workspace/results.pdf',
-      source: '',
-      mime_type: 'application/pdf',
-      role: '',
-      importance: 'high',
-      pinned: true
-    })
+    expect(mockRequest).toHaveBeenCalledWith(
+      'observe_context',
+      {
+        content: 'The user opened the current research results.',
+        title: 'Experiment results',
+        uri_or_path: '/workspace/test/results.pdf',
+        source: '',
+        mime_type: 'application/pdf',
+        role: '',
+        importance: 'high',
+        pinned: true
+      },
+      'agent_1'
+    )
     expect(result.content[0].text).toContain('Experiment results')
-    expect(result.content[0].text).toContain('/workspace/results.pdf')
+    expect(result.content[0].text).toContain('/workspace/test/results.pdf')
+  })
+
+  it('rejects local context outside the agent workspace', async () => {
+    const server = createServer('agent_1')
+
+    const result = await callTool(server, 'observe_context', {
+      title: 'Private file',
+      uri_or_path: '/private/secret.txt'
+    })
+
+    expect(result.isError).toBe(true)
+    expect(result.content[0].text).toContain('outside the agent accessible workspaces')
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
+  it('resolves relative context paths from the primary agent workspace', async () => {
+    const server = createServer('agent_1')
+
+    await callTool(server, 'observe_context', {
+      title: 'Relative report',
+      uri_or_path: 'results/report.pdf'
+    })
+
+    expect(mockRequest).toHaveBeenCalledWith(
+      'observe_context',
+      expect.objectContaining({ uri_or_path: '/workspace/test/results/report.pdf' }),
+      'agent_1'
+    )
+  })
+
+  it('allows web context without local workspace access', async () => {
+    const server = createServer()
+
+    await callTool(server, 'observe_context', {
+      title: 'Reference website',
+      uri_or_path: 'https://example.com/research?q=baseline'
+    })
+
+    expect(mockGetAgent).not.toHaveBeenCalled()
+    expect(mockRequest).toHaveBeenCalledWith(
+      'observe_context',
+      expect.objectContaining({ uri_or_path: 'https://example.com/research?q=baseline' })
+    )
   })
 
   it('captures the current desktop through the Python bridge', async () => {
-    const server = createServer()
+    const server = createServer('agent_1')
     mockRequest.mockResolvedValue({
       captured: true,
       items: [
@@ -196,7 +246,11 @@ describe('CyberColleagueServer', () => {
 
     const result = await callTool(server, 'capture_screen')
 
-    expect(mockRequest).toHaveBeenCalledWith('capture_screen', {})
+    expect(mockRequest).toHaveBeenCalledWith(
+      'capture_screen',
+      { capture_dir: '/workspace/test/.cybercolleague/captures' },
+      'agent_1'
+    )
     expect(result.content[0].text).toContain('/workspace/captures/current.png')
   })
 

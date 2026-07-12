@@ -16,11 +16,13 @@ class FakeChat(ChatModel):
     def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
         self.calls.append((list(messages), system))
         prompt = messages[-1].content
-        if "Return JSON only: {\"slots\"" in prompt:
+        if 'Return JSON only: {"slots"' in prompt:
             return '{"slots":[{"key":"goal","description":"Goal"},{"key":"deadline","description":"Deadline"}]}'
-        if "Return JSON only: {\"filled\"" in prompt:
-            return '{"filled":[{"key":"deadline","value":"Friday"}],"summary":"Deadline is Friday."}'
-        if "Return JSON only: {\"questions\"" in prompt:
+        if 'Return JSON only: {"filled"' in prompt:
+            return (
+                '{"filled":[{"key":"deadline","value":"Friday"}],"summary":"Deadline is Friday."}'
+            )
+        if 'Return JSON only: {"questions"' in prompt:
             return '{"questions":["What is the goal?"]}'
         return "fixed reply"
 
@@ -238,9 +240,12 @@ def test_bridge_captures_screen_into_shared_context(monkeypatch):
     """Test on-demand screen capture enters the same checklist and brain context."""
     from cybercolleague.context import ContextSource, ObservedSignal
 
+    observer_kwargs = {}
+
     class FakeScreenObserver:
         def __init__(self, **kwargs) -> None:
             self.kwargs = kwargs
+            observer_kwargs.update(kwargs)
 
         def poll(self):
             return [
@@ -257,7 +262,11 @@ def test_bridge_captures_screen_into_shared_context(monkeypatch):
 
     response = handle_request(
         _offline_bridge(),
-        {"id": 1, "method": "capture_screen", "params": {}},
+        {
+            "id": 1,
+            "method": "capture_screen",
+            "params": {"capture_dir": "/workspace/.cybercolleague/captures"},
+        },
     )
 
     assert response["ok"] is True
@@ -266,6 +275,9 @@ def test_bridge_captures_screen_into_shared_context(monkeypatch):
     assert item["source"] == "screen"
     assert item["uri_or_path"] == "/workspace/captures/current.png"
     assert item["content"] == "Editor shows the current experiment code."
+    assert str(observer_kwargs["capture_store"].root).startswith(
+        "/workspace/.cybercolleague/captures/"
+    )
 
 
 def test_bridge_enforces_execute_verify_deliver_lifecycle():

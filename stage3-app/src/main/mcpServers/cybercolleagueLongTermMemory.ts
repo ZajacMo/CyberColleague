@@ -1,8 +1,9 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 
-import { agentService } from '@data/services/AgentService'
 import { loggerService } from '@logger'
+
+import { getPrimaryAgentWorkspace } from './cybercolleagueWorkspace'
 
 const logger = loggerService.withContext('MCPServer:CyberColleagueLongTermMemory')
 
@@ -33,7 +34,7 @@ export async function recallWorkspaceLongTermMemory(
   agentId: string | undefined,
   input: LongTermMemoryRecallInput
 ): Promise<LongTermMemoryRecallResult> {
-  const workspace = await getWorkspacePath(agentId)
+  const workspace = await getPrimaryAgentWorkspace(agentId)
   const memoryDir = path.join(workspace, 'memory')
   const factPath = await resolveFileCI(memoryDir, 'FACT.md')
   const journalPath = await resolveFileCI(memoryDir, 'JOURNAL.jsonl')
@@ -55,17 +56,6 @@ export async function recallWorkspaceLongTermMemory(
     text,
     message: text ? undefined : 'No long-term memory matched.'
   }
-}
-
-async function getWorkspacePath(agentId: string | undefined): Promise<string> {
-  if (!agentId) {
-    throw new Error('CyberColleague long-term recall requires an agent id')
-  }
-  const agent = await agentService.getAgent(agentId)
-  if (!agent) throw new Error(`Agent not found: ${agentId}`)
-  const workspace = agent.accessiblePaths?.[0]
-  if (!workspace) throw new Error('Agent has no workspace path configured')
-  return workspace
 }
 
 async function resolveFileCI(dir: string, name: string): Promise<string> {

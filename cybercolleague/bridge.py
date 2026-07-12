@@ -225,7 +225,13 @@ def _dispatch(
         from cybercolleague.workflow import ObservationIngestor
 
         brain = _brain_session(live)
-        capture_root = Path.cwd() / ".cybercolleague" / "captures" / brain.work.id
+        configured_root = _param_text(params, "capture_dir")
+        capture_base = (
+            Path(configured_root).expanduser()
+            if configured_root
+            else Path.cwd() / ".cybercolleague" / "captures"
+        )
+        capture_root = capture_base.resolve() / brain.work.id
         observer = ScreenObserver(
             capture_store=CaptureStore(capture_root),
             use_vision=False,
@@ -284,7 +290,9 @@ def _dispatch(
             )
         elif kind == "delivered":
             if not _has_successful_verification(brain, ContextEventType):
-                raise ValueError("delivery requires a successful verification after the latest tool action")
+                raise ValueError(
+                    "delivery requires a successful verification after the latest tool action"
+                )
             event = brain.record_delivery(summary, result_preview=details)
         else:
             raise ValueError(f"unknown execution update kind: {kind}")

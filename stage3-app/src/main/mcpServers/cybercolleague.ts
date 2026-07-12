@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import { loggerService } from '@logger'
 import { cyberColleagueService, resolveBridgeCwd, resolvePythonPath } from '@main/services/CyberColleagueService'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -5,6 +7,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
 
 import { recallWorkspaceLongTermMemory } from './cybercolleagueLongTermMemory'
+import { authorizeContextLocation, getPrimaryAgentWorkspace } from './cybercolleagueWorkspace'
 
 const logger = loggerService.withContext('MCPServer:CyberColleague')
 
@@ -379,18 +382,24 @@ class CyberColleagueServer {
         return await this.requestBridge('ingest', { text: requiredString(args, 'text') })
       case 'observe_context':
         assertContextProvided(args)
-        return await this.requestBridge('observe_context', {
-          content: optionalString(args, 'content'),
-          title: optionalString(args, 'title'),
-          uri_or_path: optionalString(args, 'uri_or_path'),
-          source: optionalString(args, 'source'),
-          mime_type: optionalString(args, 'mime_type'),
-          role: optionalString(args, 'role'),
-          importance: optionalString(args, 'importance'),
-          pinned: optionalBoolean(args, 'pinned', false)
-        })
+        {
+          const uriOrPath = optionalString(args, 'uri_or_path')
+          const authorizedLocation = uriOrPath ? await authorizeContextLocation(this.agentId, uriOrPath) : ''
+          return await this.requestBridge('observe_context', {
+            content: optionalString(args, 'content'),
+            title: optionalString(args, 'title'),
+            uri_or_path: authorizedLocation,
+            source: optionalString(args, 'source'),
+            mime_type: optionalString(args, 'mime_type'),
+            role: optionalString(args, 'role'),
+            importance: optionalString(args, 'importance'),
+            pinned: optionalBoolean(args, 'pinned', false)
+          })
+        }
       case 'capture_screen':
-        return await this.requestBridge('capture_screen', {})
+        return await this.requestBridge('capture_screen', {
+          capture_dir: path.join(await getPrimaryAgentWorkspace(this.agentId), '.cybercolleague', 'captures')
+        })
       case 'execution_update':
         return await this.requestBridge('execution_update', {
           kind: requiredString(args, 'kind'),
