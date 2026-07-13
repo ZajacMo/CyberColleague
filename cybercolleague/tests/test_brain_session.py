@@ -2,7 +2,20 @@
 
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 from cybercolleague.workflow import BrainMemoryLayer, BrainPhase, BrainSession, WorkflowEngine
+from cybercolleague.workflow.loop import build_loop_progress
 from cybercolleague.workflow.service import WorkflowService
+
+
+def test_brain_phase_checkpoint_is_not_reported_as_task_execution():
+    brain = BrainSession()
+    brain.add_user_goal("Inspect the current project")
+    brain.set_phase(BrainPhase.QUICK_INTAKE)
+
+    progress = build_loop_progress(brain.work, brain.context.items, brain.events.events)
+    execution = next(stage for stage in progress["stages"] if stage["name"] == "execution")
+
+    assert execution["state"] == "missing"
+    assert execution["evidence_count"] == 0
 
 
 def test_brain_session_stores_phase_memory_in_one_shared_context():

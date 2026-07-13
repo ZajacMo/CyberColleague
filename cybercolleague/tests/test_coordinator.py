@@ -1,5 +1,7 @@
 """Tests for the single-turn collaboration coordinator."""
 
+from datetime import datetime, timedelta, timezone
+
 from cybercolleague.context import (
     ContextEventActor,
     ContextEventType,
@@ -84,6 +86,11 @@ def test_coordinator_drives_a_complete_verified_loop():
     session.record_delivery("Delivered verified baseline", result_preview="results.json")
     assert coordinate_collaboration(session)["action"] == "complete"
 
+    session.record_review("User approved the verified result.", decision="approved")
+    approved = coordinate_collaboration(session)
+    assert approved["action"] == "complete"
+    assert approved["task_status"] == "DONE"
+
 
 def test_coordinator_waits_for_a_surfaced_question_without_repeating_it():
     session = WorkflowSession()
@@ -108,3 +115,42 @@ def test_coordinator_waits_for_a_surfaced_question_without_repeating_it():
     assert waiting["question_id"] == first["question_id"]
     assert answered["answered_question_id"] == first["question_id"]
     assert answered["action"] == "plan_task"
+
+
+def test_current_screen_reference_refreshes_observation_without_consuming_pending_answer():
+    session = WorkflowSession()
+    session.add_user_goal("Implement the concrete parser feature")
+    material = session.add_reference(
+        content="Parser source",
+        source=ContextSource.CODE,
+        role=ContextRole.CURRENT_STATE,
+    )
+    material.depth = IntakeDepth.STUDIED
+    first = coordinate_collaboration(session, checklist_questions=["Which input format?"])
+
+    directive = coordinate_collaboration(
+        session,
+        checklist_questions=["Which input format?"],
+        user_message="先看一下这个窗口，我刚打开了新的结果。",
+    )
+
+    assert first["action"] == "ask_user"
+    assert directive["action"] == "observe_context"
+    assert directive["answered_question_id"] == ""
+
+
+def test_active_turn_refreshes_a_stale_desktop_observation():
+    session = WorkflowSession()
+    session.add_user_goal("Continue the concrete analysis task")
+    screen = session.add_reference(
+        content="Earlier desktop",
+        source=ContextSource.SCREEN,
+        role=ContextRole.CURRENT_STATE,
+    )
+    screen.depth = IntakeDepth.STUDIED
+    screen.created_at = datetime.now(timezone.utc) - timedelta(minutes=6)
+
+    directive = coordinate_collaboration(session, user_message="继续完成分析。")
+
+    assert directive["action"] == "observe_context"
+    assert directive["next_tool"] == "capture_screen"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime, timezone
 from typing import Any
 
 from cybercolleague.context import ContextEventType, IntakeDepth
@@ -32,6 +33,7 @@ def coordinate_collaboration(
         status=status,
         checklist_questions=checklist_questions or [],
         deep_questions=deep_questions or [],
+        user_message=user_message,
         action_dimension=action_dimension,
     )
     directive.update(
@@ -54,6 +56,9 @@ def _apply_user_message(session: Any, user_message: str) -> str:
     message = user_message.strip()
     if not message:
         return ""
+    if _message_requests_screen_observation(message):
+        session.events.record_user_said(message[:10000])
+        return ""
     pending = _pending_question(session)
     if pending:
         session.answer_question(pending["id"], message)
@@ -70,6 +75,7 @@ def _choose_directive(
     status: dict[str, Any],
     checklist_questions: list[str],
     deep_questions: list[str],
+    user_message: str,
     action_dimension: str,
 ) -> dict[str, Any]:
     work = session.work
@@ -81,6 +87,13 @@ def _choose_directive(
 
     if not work.goal.strip():
         return _question_directive(session, get_required_session_questions(session)[0])
+
+    if _message_requests_screen_observation(user_message):
+        return _directive(
+            "observe_context",
+            "The user explicitly referenced the current desktop or window.",
+            next_tool="capture_screen",
+        )
 
     pending_question = _pending_question(session)
     if pending_question:
@@ -128,6 +141,13 @@ def _choose_directive(
             "deliver_result",
             "The latest action is verified and all planned steps are complete.",
             next_tool="execution_update",
+        )
+
+    if _needs_screen_refresh(session, user_message):
+        return _directive(
+            "observe_context",
+            "The user referenced the current workspace or the last desktop observation is stale.",
+            next_tool="capture_screen",
         )
 
     resources = status["context_inventory"].get("resources") or []
@@ -284,6 +304,42 @@ def _has_unstudied_resource(session: Any) -> bool:
         and item.depth != IntakeDepth.STUDIED
         for item in session.context.items
     )
+
+
+def _needs_screen_refresh(session: Any, user_message: str) -> bool:
+    message = user_message.strip().lower()
+    if _message_requests_screen_observation(message):
+        return True
+
+    screen_items = [item for item in session.context.items if item.source.value == "screen"]
+    if not screen_items or not message:
+        return False
+    latest = screen_items[-1].created_at
+    if latest.tzinfo is None:
+        latest = latest.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - latest).total_seconds() >= 300
+
+
+def _message_requests_screen_observation(message: str) -> bool:
+    normalized = message.strip().lower()
+    observation_markers = (
+        "看这里",
+        "看这个",
+        "看一下",
+        "看下",
+        "当前屏幕",
+        "现在屏幕",
+        "我打开",
+        "刚打开",
+        "这个窗口",
+        "这里是什么",
+        "look here",
+        "look at this",
+        "current screen",
+        "this window",
+        "what is this",
+    )
+    return bool(normalized) and any(marker in normalized for marker in observation_markers)
 
 
 def _has_plan(session: Any) -> bool:

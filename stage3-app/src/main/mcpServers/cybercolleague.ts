@@ -459,11 +459,19 @@ class CyberColleagueServer {
         return await this.healthCheck()
       case 'readiness_check':
         return await this.readinessCheck()
-      case 'collaboration_tick':
-        return await this.requestBridge('collaboration_tick', {
+      case 'collaboration_tick': {
+        const directive = await this.requestBridge('collaboration_tick', {
           user_message: optionalString(args, 'user_message'),
           action_dimension: optionalString(args, 'action_dimension')
         })
+        if (!isRecord(directive) || directive.action !== 'observe_context') return directive
+        const observation = await this.captureAndObserveDesktop()
+        const next = await this.requestBridge('collaboration_tick', {
+          user_message: '',
+          action_dimension: optionalString(args, 'action_dimension')
+        })
+        return isRecord(next) ? { ...next, observation } : { next, observation }
+      }
       case 'start_task':
         return await this.requestBridge('start_task', { goal: requiredString(args, 'goal') })
       case 'brain_start':
@@ -487,23 +495,7 @@ class CyberColleagueServer {
           })
         }
       case 'capture_screen': {
-        const workspace = await getPrimaryAgentWorkspace(this.agentId)
-        const capture = await capturePrimaryDesktop(workspace)
-        const observed = await this.requestBridge('observe_context', {
-          content: `Cherry Studio captured the primary desktop (${capture.width}x${capture.height}).`,
-          title: 'Current desktop',
-          uri_or_path: capture.path,
-          source: 'screen',
-          mime_type: 'image/png',
-          role: 'current_state',
-          importance: 'high',
-          pinned: false
-        })
-        return {
-          captured: true,
-          capture,
-          items: isRecord(observed) && observed.item ? [observed.item] : []
-        }
+        return await this.captureAndObserveDesktop()
       }
       case 'plan_update':
         return await this.requestBridge('plan_update', {
@@ -587,6 +579,26 @@ class CyberColleagueServer {
       getPrimaryAgentWorkspace(this.agentId)
     ])
     return await checkCyberColleagueReadiness({ cwd, pythonPath, stateDir, workspace, ping })
+  }
+
+  private async captureAndObserveDesktop(): Promise<Record<string, unknown>> {
+    const workspace = await getPrimaryAgentWorkspace(this.agentId)
+    const capture = await capturePrimaryDesktop(workspace)
+    const observed = await this.requestBridge('observe_context', {
+      content: `Cherry Studio captured the primary desktop (${capture.width}x${capture.height}).`,
+      title: 'Current desktop',
+      uri_or_path: capture.path,
+      source: 'screen',
+      mime_type: 'image/png',
+      role: 'current_state',
+      importance: 'high',
+      pinned: false
+    })
+    return {
+      captured: true,
+      capture,
+      items: isRecord(observed) && observed.item ? [observed.item] : []
+    }
   }
 
   private async recallLongTermMemory(args: JsonRecord): Promise<unknown> {

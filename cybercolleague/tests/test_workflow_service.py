@@ -719,7 +719,7 @@ class TestWorkflowService:
         assert next_action["loop_progress"]["current_stage"] == "review"
 
     def test_review_approval_resolves_needs_review(self, tmp_path):
-        """Test user approval returns a reviewed workflow to ready."""
+        """Test user approval closes a reviewed workflow."""
         service = WorkflowService(base_dir=tmp_path)
         ready = _make_ready_workflow(service)
         service.record_verification(
@@ -736,11 +736,12 @@ class TestWorkflowService:
         )
         next_action = service.get_next_action(ready.session.work.id)
 
-        assert reviewed.session.work.status.name == "READY_TO_ACT"
+        assert reviewed.session.work.status.name == "DONE"
         assert next_action["progress_summary"]["review_count"] == 1
         assert next_action["progress_summary"]["latest_review_decision"] == "approved"
         assert next_action["progress_summary"]["needs_review"] is False
-        assert next_action["can_act"] is True
+        assert next_action["can_act"] is False
+        assert next_action["next_action_summary"]["intent"] == "complete"
 
     def test_review_changes_requested_adds_pending_step(self, tmp_path):
         """Test user change requests reopen action with a concrete pending step."""

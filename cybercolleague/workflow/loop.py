@@ -49,6 +49,12 @@ def build_loop_progress(
     """Summarize the end-to-end collaborative workflow loop."""
     status_name = _state_name(_raw_value(work, "status"))
     event_counts = _count_events(events)
+    execution_checkpoint_count = sum(
+        1
+        for event in events
+        if _value(event, "event_type") == "checkpoint_recorded"
+        and not _is_internal_phase_checkpoint(event)
+    )
     resource_sources = sorted(
         {
             source
@@ -123,7 +129,7 @@ def build_loop_progress(
             "execution",
             event_counts.get("tool_requested", 0)
             + event_counts.get("tool_result_recorded", 0)
-            + event_counts.get("checkpoint_recorded", 0),
+            + execution_checkpoint_count,
             complete=bool(_value(work, "completed_steps")),
             attention=status_name == "ACTING",
             reason="A requested action is still in progress.",
@@ -233,6 +239,11 @@ def _count_events(events: list[Any]) -> dict[str, int]:
         if event_type:
             counts[event_type] = counts.get(event_type, 0) + 1
     return counts
+
+
+def _is_internal_phase_checkpoint(event: Any) -> bool:
+    payload = _raw_value(event, "payload") or {}
+    return bool(payload.get("brain_phase")) or payload.get("phase") == "digestion_start"
 
 
 def _value(item: Any, key: str) -> Any:

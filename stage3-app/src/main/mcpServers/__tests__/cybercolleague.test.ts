@@ -125,8 +125,8 @@ describe('CyberColleagueServer', () => {
   it('asks the bridge for one authoritative collaboration action', async () => {
     const server = createServer()
     mockRequest.mockResolvedValue({
-      action: 'observe_context',
-      next_tool: 'capture_screen',
+      action: 'plan_task',
+      next_tool: 'plan_update',
       should_ask_user: false
     })
 
@@ -139,8 +139,36 @@ describe('CyberColleagueServer', () => {
       user_message: 'Look at the current work.',
       action_dimension: 'routine_local'
     })
-    expect(result.content[0].text).toContain('observe_context')
-    expect(result.content[0].text).toContain('capture_screen')
+    expect(result.content[0].text).toContain('plan_task')
+    expect(result.content[0].text).toContain('plan_update')
+  })
+
+  it('captures and records the desktop when the coordinator needs observation', async () => {
+    const server = createServer('agent_1')
+    mockRequest
+      .mockResolvedValueOnce({ action: 'observe_context', next_tool: 'capture_screen' })
+      .mockResolvedValueOnce({ item: { id: 'screen-1', source: 'screen' } })
+      .mockResolvedValueOnce({ action: 'study_material', next_tool: 'study_material' })
+
+    const result = await callTool(server, 'collaboration_tick', {
+      user_message: 'Look at this window.'
+    })
+
+    expect(mockCapturePrimaryDesktop).toHaveBeenCalledWith('/workspace/test')
+    expect(mockRequest).toHaveBeenNthCalledWith(
+      2,
+      'observe_context',
+      expect.objectContaining({ source: 'screen', role: 'current_state' }),
+      'agent_1'
+    )
+    expect(mockRequest).toHaveBeenNthCalledWith(
+      3,
+      'collaboration_tick',
+      { user_message: '', action_dimension: '' },
+      'agent_1'
+    )
+    expect(result.content[0].text).toContain('study_material')
+    expect(result.content[0].text).toContain('screen-1')
   })
 
   it('checks Python bridge health with diagnostics', async () => {

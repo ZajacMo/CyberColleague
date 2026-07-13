@@ -370,7 +370,7 @@ class WorkflowSession:
             )
 
         if normalized == "approved":
-            self.work.transition(TaskStatus.READY_TO_ACT)
+            self.work.transition(TaskStatus.DONE)
         elif normalized == "changes_requested":
             self.work.transition(TaskStatus.READY_TO_ACT)
             if next_step:
