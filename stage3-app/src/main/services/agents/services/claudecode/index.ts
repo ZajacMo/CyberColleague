@@ -668,6 +668,7 @@ class ClaudeCodeService implements AgentServiceInterface {
       instance: cyberColleagueServer.mcpServer
     }
     autoAllowTools.add('mcp__cybercolleague__health_check')
+    autoAllowTools.add('mcp__cybercolleague__readiness_check')
     autoAllowTools.add('mcp__cybercolleague__collaboration_tick')
     autoAllowTools.add('mcp__cybercolleague__start_task')
     autoAllowTools.add('mcp__cybercolleague__brain_start')

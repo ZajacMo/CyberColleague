@@ -175,7 +175,7 @@ def _dispatch(
             live.reset_task()
         brain = _brain_session(live)
         brain.set_phase(BrainPhase.QUICK_INTAKE)
-        checklist = live.start_task(requested_goal or brain.work.goal)
+        checklist = live.start_task_local(requested_goal or brain.work.goal)
         payload = brain.build_brain_handoff()
         payload.update(_checklist_result(checklist))
         return payload
@@ -190,11 +190,9 @@ def _dispatch(
         from cybercolleague.workflow import coordinate_collaboration
 
         user_message = _param_text(params, "user_message")
-        if user_message.strip():
-            live.ingest(text=user_message)
         return coordinate_collaboration(
             _brain_session(live),
-            checklist_questions=list(live.ask_missing()),
+            checklist_questions=list(live.ask_missing_local()),
             deep_questions=list(live.deep_questions()),
             user_message=user_message,
             action_dimension=_param_text(params, "action_dimension") or "routine_local",

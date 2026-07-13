@@ -64,8 +64,13 @@ def get_active_session_questions(
 
 
 def get_required_session_questions(session: WorkflowSession) -> list[ClarificationQuestion]:
-    """Return currently required questions, including ones already asked."""
-    return [question for question in _candidate_questions(session) if question.required]
+    """Return required questions that have not already been answered."""
+    answered_ids = _answered_question_ids(session)
+    return [
+        question
+        for question in _candidate_questions(session)
+        if question.required and question.id not in answered_ids
+    ]
 
 
 def get_pending_session_questions(session: WorkflowSession) -> list[ClarificationQuestion]:

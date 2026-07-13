@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from cybercolleague.agent import ChatMessage, ChatModel
-from cybercolleague.context import ContextSource, FakeObserver, ObservedSignal
+from cybercolleague.context import ContextRole, ContextSource, FakeObserver, ObservedSignal
 from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 from cybercolleague.workflow import (
     ClarificationQuestion,
@@ -96,6 +96,25 @@ def test_empty_chat_reply_uses_fallback():
 
     assert reply == "我在听，你继续。"
     assert live.history[-1] == ChatMessage(role="assistant", content="我在听，你继续。")
+
+
+def test_structured_context_ingest_does_not_call_the_model():
+    """Test files and screens fill their typed slot immediately and offline."""
+    chat = FixedChat('{"filled":[],"summary":"model"}')
+    session = WorkflowSession()
+    session.add_user_goal("Inspect the current report")
+    item = session.add_reference(
+        content="Current report",
+        source=ContextSource.DOCUMENT,
+        role=ContextRole.CURRENT_STATE,
+    )
+    live = LiveSession(session=session, chat_model=chat)
+
+    checklist = live.ingest_context_item(item)
+
+    current_state = next(slot for slot in checklist.slots if slot.key == "current_state")
+    assert current_state.value
+    assert chat.calls == []
 
 
 def test_enter_reading_flushes_deferred_screen_questions():

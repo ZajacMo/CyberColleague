@@ -10,6 +10,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
 
 import { recallWorkspaceLongTermMemory } from './cybercolleagueLongTermMemory'
+import { checkCyberColleagueReadiness } from './cybercolleagueReadiness'
 import { capturePrimaryDesktop } from './cybercolleagueScreenCapture'
 import { authorizeContextLocation, getPrimaryAgentWorkspace } from './cybercolleagueWorkspace'
 
@@ -33,6 +34,15 @@ const START_TASK_TOOL: Tool = {
 const HEALTH_CHECK_TOOL: Tool = {
   name: 'health_check',
   description: '检查 CyberColleague Python bridge 是否可用，并返回 cwd/python 诊断信息',
+  inputSchema: {
+    type: 'object',
+    properties: {}
+  }
+}
+
+const READINESS_CHECK_TOOL: Tool = {
+  name: 'readiness_check',
+  description: '检查 bridge、持久化、工作区和屏幕权限，判断是否可以直接开始完整协作任务',
   inputSchema: {
     type: 'object',
     properties: {}
@@ -375,6 +385,7 @@ const BRAIN_RECALL_LONG_TERM_TOOL: Tool = {
 
 const TOOLS: Tool[] = [
   HEALTH_CHECK_TOOL,
+  READINESS_CHECK_TOOL,
   COLLABORATION_TICK_TOOL,
   START_TASK_TOOL,
   BRAIN_START_TOOL,
@@ -446,6 +457,8 @@ class CyberColleagueServer {
     switch (toolName) {
       case 'health_check':
         return await this.healthCheck()
+      case 'readiness_check':
+        return await this.readinessCheck()
       case 'collaboration_tick':
         return await this.requestBridge('collaboration_tick', {
           user_message: optionalString(args, 'user_message'),
@@ -563,6 +576,17 @@ class CyberColleagueServer {
         error: error instanceof Error ? error.message : String(error)
       }
     }
+  }
+
+  private async readinessCheck(): Promise<unknown> {
+    const cwd = resolveBridgeCwd()
+    const pythonPath = resolvePythonPath(cwd)
+    const stateDir = resolveBridgeStateDir()
+    const [ping, workspace] = await Promise.all([
+      this.requestBridge('ping', {}),
+      getPrimaryAgentWorkspace(this.agentId)
+    ])
+    return await checkCyberColleagueReadiness({ cwd, pythonPath, stateDir, workspace, ping })
   }
 
   private async recallLongTermMemory(args: JsonRecord): Promise<unknown> {

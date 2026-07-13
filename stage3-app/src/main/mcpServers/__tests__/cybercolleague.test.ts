@@ -7,6 +7,7 @@ const mockReaddir = vi.fn()
 const mockStat = vi.fn()
 const mockRealpath = vi.fn()
 const mockCapturePrimaryDesktop = vi.fn()
+const mockCheckReadiness = vi.fn()
 
 vi.mock('node:fs/promises', () => ({
   readFile: (...args: unknown[]) => mockReadFile(...args),
@@ -32,6 +33,10 @@ vi.mock('@main/services/CyberColleagueService', () => ({
 
 vi.mock('../cybercolleagueScreenCapture', () => ({
   capturePrimaryDesktop: (...args: unknown[]) => mockCapturePrimaryDesktop(...args)
+}))
+
+vi.mock('../cybercolleagueReadiness', () => ({
+  checkCyberColleagueReadiness: (...args: unknown[]) => mockCheckReadiness(...args)
 }))
 
 const { default: CyberColleagueServer } = await import('../cybercolleague')
@@ -76,6 +81,7 @@ describe('CyberColleagueServer', () => {
       width: 1920,
       height: 1080
     })
+    mockCheckReadiness.mockResolvedValue({ ready: true, blocking_checks: [] })
   })
 
   it('exposes shared brain tools', async () => {
@@ -85,6 +91,7 @@ describe('CyberColleagueServer', () => {
     const names = result.tools.map((tool: { name: string }) => tool.name)
 
     expect(names).toContain('health_check')
+    expect(names).toContain('readiness_check')
     expect(names).toContain('collaboration_tick')
     expect(names).toContain('brain_start')
     expect(names).toContain('observe_context')
@@ -96,6 +103,23 @@ describe('CyberColleagueServer', () => {
     expect(names).toContain('brain_phase')
     expect(names).toContain('brain_memory')
     expect(names).toContain('brain_recall_long_term')
+  })
+
+  it('checks complete product readiness for the current agent workspace', async () => {
+    const server = createServer('agent_1')
+    mockRequest.mockResolvedValue({ pong: true })
+
+    const result = await callTool(server, 'readiness_check')
+
+    expect(mockRequest).toHaveBeenCalledWith('ping', {}, 'agent_1')
+    expect(mockCheckReadiness).toHaveBeenCalledWith({
+      cwd: '/repo/CyberColleague',
+      pythonPath: '/repo/CyberColleague/.venv/bin/python',
+      stateDir: '/user-data/CyberColleague/sessions',
+      workspace: '/workspace/test',
+      ping: { pong: true }
+    })
+    expect(result.content[0].text).toContain('"ready": true')
   })
 
   it('asks the bridge for one authoritative collaboration action', async () => {

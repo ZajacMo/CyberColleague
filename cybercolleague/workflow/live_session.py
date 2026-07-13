@@ -92,13 +92,25 @@ class LiveSession:
 
     def start_task(self, goal: str) -> InformationChecklist:
         """Start optional rolling checklist intake for a task goal."""
+        return self._start_task(goal, local=False)
+
+    def start_task_local(self, goal: str) -> InformationChecklist:
+        """Start task intake immediately with a deterministic local checklist."""
+        return self._start_task(goal, local=True)
+
+    def _start_task(self, goal: str, *, local: bool) -> InformationChecklist:
         normalized_goal = goal.strip()
         if normalized_goal and self.session.work.goal != normalized_goal:
             self.session.add_user_goal(normalized_goal)
         engine = self._checklist_engine()
         if self.intake_queue is not None:
             self.intake_queue.shutdown()
-        self.checklist = engine.build_checklist(normalized_goal or self.session.work.goal)
+        resolved_goal = normalized_goal or self.session.work.goal
+        self.checklist = (
+            engine.build_checklist_local(resolved_goal)
+            if local
+            else engine.build_checklist(resolved_goal)
+        )
         self.intake_queue = IntakeQueue(engine=engine, checklist=self.checklist)
         return self.checklist
 
@@ -121,13 +133,15 @@ class LiveSession:
     def ingest_context_item(self, item: ContextItem) -> InformationChecklist:
         """Ingest structured context and deterministically fill its matching role slot."""
         value = item.to_prompt_line().strip()
-        checklist = self.ingest(text=value)
+        if self.checklist is None:
+            self.start_task_local(self.session.work.goal)
+        checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
         if value:
             self._checklist_engine().apply_delta(
                 checklist,
                 IntakeDelta(
                     filled=[{"key": item.role.value, "value": value}],
-                    summary="",
+                    summary=value,
                 ),
             )
         return checklist
@@ -164,6 +178,12 @@ class LiveSession:
         if self.checklist is None:
             return []
         return self._checklist_engine().missing_questions(self.checklist)
+
+    def ask_missing_local(self) -> list[str]:
+        """Return checklist questions without network or model latency."""
+        if self.checklist is None:
+            return []
+        return self._checklist_engine().missing_questions_local(self.checklist)
 
     def enter_reading(self, *, style: ClarificationStyle | None = None) -> list[str]:
         """Enter stage-2 reading and return questions to ask the user."""

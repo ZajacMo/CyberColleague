@@ -131,6 +131,10 @@ class ChecklistEngine:
             slots = _fallback_slots()
         return InformationChecklist(goal=normalized_goal, slots=slots)
 
+    def build_checklist_local(self, goal: str) -> InformationChecklist:
+        """Build a useful checklist immediately without model or network access."""
+        return InformationChecklist(goal=goal.strip(), slots=_fallback_slots())
+
     def ingest_part(
         self,
         checklist: InformationChecklist,
@@ -241,6 +245,10 @@ class ChecklistEngine:
         if questions:
             return questions[: len(missing)]
         return [_fallback_question(slot) for slot in missing]
+
+    def missing_questions_local(self, checklist: InformationChecklist) -> list[str]:
+        """Return deterministic fallback questions without making a model call."""
+        return [_fallback_question(slot) for slot in checklist.missing()]
 
     def _reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
         try:

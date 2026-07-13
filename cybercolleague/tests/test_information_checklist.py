@@ -163,6 +163,35 @@ def test_missing_questions_falls_back_to_descriptions():
     assert questions == ["Which dataset?"]
 
 
+def test_local_missing_questions_never_calls_the_model():
+    """Test coordinator-safe questions are deterministic and offline."""
+    chat = FakeChat('{"questions":["model question"]}')
+    checklist = InformationChecklist(slots=[InfoSlot(key="input", description="Which input format")])
+
+    questions = ChecklistEngine(chat_model=chat).missing_questions_local(checklist)
+
+    assert questions == ["Which input format?"]
+    assert chat.calls == []
+
+
+def test_local_checklist_build_never_calls_the_model():
+    """Test desktop task startup always has an offline checklist fallback."""
+    chat = FakeChat('{"slots":[{"key":"remote","description":"Remote"}]}')
+
+    checklist = ChecklistEngine(chat_model=chat).build_checklist_local("Start now")
+
+    assert checklist.goal == "Start now"
+    assert {slot.key for slot in checklist.slots} == {
+        "goal",
+        "current_state",
+        "constraint",
+        "problem",
+        "background",
+        "reference",
+    }
+    assert chat.calls == []
+
+
 def test_ingest_part_sends_images_as_multimodal_messages():
     """Test image batches are passed to the chat model as image messages."""
     chat = FakeChat('{"filled":[],"summary":"Saw images."}')

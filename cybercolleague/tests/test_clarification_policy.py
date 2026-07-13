@@ -126,6 +126,19 @@ class TestClarificationPolicy:
         assert "missing_expected_output" in active_ids
         assert "missing_execution_boundary" in active_ids
 
+    def test_answered_required_question_is_no_longer_a_blocker(self):
+        """Test a surfaced and answered vague-goal question does not repeat."""
+        session = WorkflowSession()
+        session.add_user_goal("继续")
+        record_session_question_asked(session, "vague_goal")
+        session.answer_question("vague_goal", "请完成代码实现并运行测试")
+
+        required_ids = {
+            question.id for question in get_required_session_questions(session)
+        }
+
+        assert "vague_goal" not in required_ids
+
     def test_work_material_reference_skips_project_scope_question(self):
         """Test sharing a code/pdf/dataset reference lets agent infer scope without asking."""
         session = WorkflowSession()

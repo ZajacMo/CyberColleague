@@ -114,6 +114,24 @@ def test_automatic_execution_updates_ignore_sessions_without_an_active_goal():
     assert response["result"] == {"recorded": False, "reason": "no_active_goal"}
 
 
+def test_collaboration_tick_uses_local_checklist_questions():
+    bridge = _bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Complete parser feature"}},
+    )
+    chat = bridge.live.chat_model
+    calls_before_tick = len(chat.calls)
+
+    response = handle_request(
+        bridge,
+        {"id": 2, "method": "collaboration_tick", "params": {}},
+    )
+
+    assert response["ok"] is True
+    assert len(chat.calls) == calls_before_tick
+
+
 def test_start_task_then_get_checklist_returns_checklist():
     """Test task start creates a reusable LiveSession checklist."""
     bridge = _bridge()
@@ -150,7 +168,20 @@ def test_brain_start_initializes_goal_phase_and_checklist():
     assert result["goal"] == "Build the shared brain MVP"
     assert result["current_phase"] == "quick_intake"
     assert result["checklist"]["goal"] == "Build the shared brain MVP"
-    assert result["progress"] == {"filled": 0, "total": 2}
+    assert result["progress"] == {"filled": 0, "total": 6}
+
+
+def test_brain_start_does_not_wait_for_a_model_generated_checklist():
+    bridge = _bridge()
+    chat = bridge.live.chat_model
+
+    response = handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Start immediately"}},
+    )
+
+    assert response["ok"] is True
+    assert chat.calls == []
 
 
 def test_ingest_returns_updated_checklist_with_progress():
