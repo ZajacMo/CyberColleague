@@ -39,6 +39,25 @@ const HEALTH_CHECK_TOOL: Tool = {
   }
 }
 
+const COLLABORATION_TICK_TOOL: Tool = {
+  name: 'collaboration_tick',
+  description: '读取共享任务状态并返回当前唯一下一步；每轮开始和每次工具结果后调用',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      user_message: {
+        type: 'string',
+        description: '本轮用户的新消息；若上一轮有待回答问题，会自动作为回答写回'
+      },
+      action_dimension: {
+        type: 'string',
+        enum: ['routine_local', 'external_message', 'deploy', 'spend', 'destructive'],
+        description: '即将进行的操作类型，默认 routine_local'
+      }
+    }
+  }
+}
+
 const BRAIN_START_TOOL: Tool = {
   name: 'brain_start',
   description: '初始化同一个三阶段共享任务大脑，并建立第一阶段信息清单',
@@ -356,6 +375,7 @@ const BRAIN_RECALL_LONG_TERM_TOOL: Tool = {
 
 const TOOLS: Tool[] = [
   HEALTH_CHECK_TOOL,
+  COLLABORATION_TICK_TOOL,
   START_TASK_TOOL,
   BRAIN_START_TOOL,
   INGEST_INFO_TOOL,
@@ -426,6 +446,11 @@ class CyberColleagueServer {
     switch (toolName) {
       case 'health_check':
         return await this.healthCheck()
+      case 'collaboration_tick':
+        return await this.requestBridge('collaboration_tick', {
+          user_message: optionalString(args, 'user_message'),
+          action_dimension: optionalString(args, 'action_dimension')
+        })
       case 'start_task':
         return await this.requestBridge('start_task', { goal: requiredString(args, 'goal') })
       case 'brain_start':

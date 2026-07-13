@@ -186,6 +186,19 @@ def _dispatch(
         return _checklist_result(getattr(live, "checklist", None))
     if method == "ask_missing":
         return {"questions": list(live.ask_missing())}
+    if method == "collaboration_tick":
+        from cybercolleague.workflow import coordinate_collaboration
+
+        user_message = _param_text(params, "user_message")
+        if user_message.strip():
+            live.ingest(text=user_message)
+        return coordinate_collaboration(
+            _brain_session(live),
+            checklist_questions=list(live.ask_missing()),
+            deep_questions=list(live.deep_questions()),
+            user_message=user_message,
+            action_dimension=_param_text(params, "action_dimension") or "routine_local",
+        )
     if method == "chat":
         return {"reply": str(live.on_user_message(_param_text(params, "text")))}
     if method == "stream_chat":
@@ -330,7 +343,7 @@ def _dispatch(
             "items": [item.to_dict() for item in items],
             **_checklist_result(getattr(live, "checklist", None)),
         }
-    if method == "execution_update":
+    if method in {"execution_update", "automatic_execution_update"}:
         from cybercolleague.context import (
             ContextEventType,
             ContextImportance,
@@ -340,6 +353,8 @@ def _dispatch(
         from cybercolleague.workflow import BrainMemoryLayer, BrainPhase
 
         brain = _brain_session(live)
+        if method == "automatic_execution_update" and not brain.work.goal.strip():
+            return {"recorded": False, "reason": "no_active_goal"}
         if brain.current_phase() != BrainPhase.EXECUTION:
             brain.set_phase(BrainPhase.EXECUTION)
         kind = _required_param_text(params, "kind")
@@ -405,6 +420,7 @@ def _dispatch(
             },
         )
         return {
+            "recorded": True,
             "event": event.to_dict(),
             "memory_item_id": memory.id,
             "task_status": brain.work.status.name,

@@ -85,6 +85,7 @@ describe('CyberColleagueServer', () => {
     const names = result.tools.map((tool: { name: string }) => tool.name)
 
     expect(names).toContain('health_check')
+    expect(names).toContain('collaboration_tick')
     expect(names).toContain('brain_start')
     expect(names).toContain('observe_context')
     expect(names).toContain('capture_screen')
@@ -95,6 +96,27 @@ describe('CyberColleagueServer', () => {
     expect(names).toContain('brain_phase')
     expect(names).toContain('brain_memory')
     expect(names).toContain('brain_recall_long_term')
+  })
+
+  it('asks the bridge for one authoritative collaboration action', async () => {
+    const server = createServer()
+    mockRequest.mockResolvedValue({
+      action: 'observe_context',
+      next_tool: 'capture_screen',
+      should_ask_user: false
+    })
+
+    const result = await callTool(server, 'collaboration_tick', {
+      user_message: 'Look at the current work.',
+      action_dimension: 'routine_local'
+    })
+
+    expect(mockRequest).toHaveBeenCalledWith('collaboration_tick', {
+      user_message: 'Look at the current work.',
+      action_dimension: 'routine_local'
+    })
+    expect(result.content[0].text).toContain('observe_context')
+    expect(result.content[0].text).toContain('capture_screen')
   })
 
   it('checks Python bridge health with diagnostics', async () => {

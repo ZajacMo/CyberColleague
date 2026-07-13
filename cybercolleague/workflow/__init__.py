@@ -9,6 +9,7 @@ from .clarification_policy import (
     get_required_session_questions,
     record_session_question_asked,
 )
+from .coordinator import coordinate_collaboration
 from .deep_reading import DeepReader, DeepReadResult
 from .digestion import (
     ClarificationStyle,
@@ -81,6 +82,7 @@ __all__ = [
     "build_initial_plan",
     "build_workflow_snapshot",
     "build_workflow_status",
+    "coordinate_collaboration",
     "generate_clarifying_questions",
     "generate_digestion_questions",
     "generate_session_questions",

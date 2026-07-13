@@ -73,6 +73,47 @@ def test_ping_returns_pong():
     assert response == {"id": 1, "ok": True, "result": {"pong": True}}
 
 
+def test_collaboration_tick_routes_the_next_active_step():
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Complete parser feature"}},
+    )
+
+    response = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "collaboration_tick",
+            "params": {"user_message": "Please inspect my current work first."},
+        },
+    )
+
+    assert response["ok"] is True
+    assert response["result"]["action"] == "observe_context"
+    assert response["result"]["next_tool"] == "capture_screen"
+    assert response["result"]["goal"] == "Complete parser feature"
+
+
+def test_automatic_execution_updates_ignore_sessions_without_an_active_goal():
+    response = handle_request(
+        _offline_bridge(),
+        {
+            "id": 1,
+            "method": "automatic_execution_update",
+            "params": {
+                "kind": "tool_started",
+                "summary": "Run Edit",
+                "tool_name": "Edit",
+                "correlation_id": "tool-1",
+            },
+        },
+    )
+
+    assert response["ok"] is True
+    assert response["result"] == {"recorded": False, "reason": "no_active_goal"}
+
+
 def test_start_task_then_get_checklist_returns_checklist():
     """Test task start creates a reusable LiveSession checklist."""
     bridge = _bridge()

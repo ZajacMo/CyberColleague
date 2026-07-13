@@ -32,6 +32,7 @@ import CyberColleagueServer from '@main/mcpServers/cybercolleague'
 import SkillsServer from '@main/mcpServers/skills'
 import WorkspaceMemoryServer from '@main/mcpServers/workspaceMemory'
 import { configManager } from '@main/services/ConfigManager'
+import { cyberColleagueService } from '@main/services/CyberColleagueService'
 import {
   getNodeProxyConfigFromEnvironment,
   getProxyEnvironment,
@@ -64,6 +65,7 @@ import { isProvisioned, provisionBuiltinAgent } from '../builtin/BuiltinAgentPro
 import { PromptBuilder } from '../cherryclaw/prompt'
 import { buildNamespacedToolCallId } from './claude-stream-state'
 import { createSdkMcpServerInstance } from './createSdkMcpServerInstance'
+import { CyberColleagueExecutionTracker } from './cybercolleagueExecutionTracker'
 import { promptForToolApproval } from './tool-permissions'
 import { ClaudeStreamState, transformSDKMessageToStreamParts } from './transform'
 import { with1mContextSuffix } from './utils'
@@ -276,6 +278,11 @@ class ClaudeCodeService implements AgentServiceInterface {
     const sessionAllowedTools = new Set<string>(session.allowedTools ?? [])
     const autoAllowTools = new Set<string>([...DEFAULT_AUTO_ALLOW_TOOLS, ...sessionAllowedTools])
     const normalizeToolName = (name: string) => (name.startsWith('builtin_') ? name.slice('builtin_'.length) : name)
+    const cyberColleagueSessionKey = `${session.agentId}:${session.id}`
+    const executionTracker = new CyberColleagueExecutionTracker(
+      cyberColleagueSessionKey,
+      (method, params, sessionKey) => cyberColleagueService.request(method, params, sessionKey)
+    )
 
     let plugins: SdkPluginConfig[] | undefined
     try {
@@ -362,6 +369,17 @@ class ClaudeCodeService implements AgentServiceInterface {
         return {}
       }
 
+      if (toolUseID) {
+        try {
+          await executionTracker.started(toolName, hookInput.tool_input, toolUseID)
+        } catch (error) {
+          logger.warn('Failed to record CyberColleague tool start', {
+            toolName,
+            error: error instanceof Error ? error.message : String(error)
+          })
+        }
+      }
+
       // handle auto approved tools since it never triggers canUseTool
       const normalizedToolName = normalizeToolName(toolName)
       if (toolUseID) {
@@ -390,6 +408,32 @@ class ClaudeCodeService implements AgentServiceInterface {
       }
 
       // Return to proceed without modification
+      return {}
+    }
+
+    const postToolUseHook: HookCallback = async (input) => {
+      if (input.hook_event_name !== 'PostToolUse') return {}
+      try {
+        await executionTracker.succeeded(input.tool_name, input.tool_response, input.tool_use_id)
+      } catch (error) {
+        logger.warn('Failed to record CyberColleague tool success', {
+          toolName: input.tool_name,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
+      return {}
+    }
+
+    const postToolUseFailureHook: HookCallback = async (input) => {
+      if (input.hook_event_name !== 'PostToolUseFailure') return {}
+      try {
+        await executionTracker.failed(input.tool_name, input.error, input.tool_use_id)
+      } catch (error) {
+        logger.warn('Failed to record CyberColleague tool failure', {
+          toolName: input.tool_name,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
       return {}
     }
 
@@ -550,6 +594,16 @@ class ClaudeCodeService implements AgentServiceInterface {
           {
             hooks: [rtkRewriteHook, preToolUseHook]
           }
+        ],
+        PostToolUse: [
+          {
+            hooks: [postToolUseHook]
+          }
+        ],
+        PostToolUseFailure: [
+          {
+            hooks: [postToolUseFailureHook]
+          }
         ]
       },
       disallowedTools: [
@@ -614,6 +668,7 @@ class ClaudeCodeService implements AgentServiceInterface {
       instance: cyberColleagueServer.mcpServer
     }
     autoAllowTools.add('mcp__cybercolleague__health_check')
+    autoAllowTools.add('mcp__cybercolleague__collaboration_tick')
     autoAllowTools.add('mcp__cybercolleague__start_task')
     autoAllowTools.add('mcp__cybercolleague__brain_start')
     autoAllowTools.add('mcp__cybercolleague__ingest_info')
