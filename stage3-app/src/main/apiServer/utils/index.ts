@@ -1,9 +1,13 @@
 import { application } from '@application'
+import { modelService } from '@data/services/ModelService'
+import { providerService } from '@data/services/ProviderService'
 import { loggerService } from '@logger'
 import { formatProviderApiHost } from '@main/aiCore/provider/providerConfig'
 import { reduxService } from '@main/services/ReduxService'
 import { isSiliconAnthropicCompatibleModel } from '@shared/config/providers'
 import type { ApiModel, Model, Provider, ProviderType } from '@types'
+
+import { toLegacyProvider } from './legacyProviderAdapter'
 
 const logger = loggerService.withContext('ApiServerUtils')
 
@@ -27,8 +31,8 @@ export async function getAvailableProviders(): Promise<Provider[]> {
     // If cache is not available, get fresh data from Redux
     const providers = await reduxService.select('state.llm.providers')
     if (!providers || !Array.isArray(providers)) {
-      logger.warn('No providers found in Redux store')
-      return []
+      logger.warn('No providers found in Redux store; falling back to the SQLite provider catalog')
+      return await getAvailableProvidersFromDataServices()
     }
 
     // Support OpenAI-compatible and Anthropic-compatible providers for API server
@@ -60,7 +64,30 @@ export async function getAvailableProviders(): Promise<Provider[]> {
 
     return formattedProviders
   } catch (error: any) {
-    logger.error('Failed to get providers from Redux store', { error })
+    logger.error('Failed to get providers from Redux store; falling back to the SQLite provider catalog', { error })
+    return await getAvailableProvidersFromDataServices()
+  }
+}
+
+async function getAvailableProvidersFromDataServices(): Promise<Provider[]> {
+  try {
+    const runtimeProviders = await providerService.list({ enabled: true })
+    const providers: Provider[] = []
+
+    for (const runtimeProvider of runtimeProviders) {
+      const apiKey = await providerService.getRotatedApiKey(runtimeProvider.id)
+      const allowsKeylessAccess = runtimeProvider.id === 'ollama' || runtimeProvider.id === 'lmstudio'
+      if (!apiKey && !allowsKeylessAccess) continue
+
+      const models = await modelService.list({ providerId: runtimeProvider.id, enabled: true })
+      if (models.length === 0) continue
+      providers.push(toLegacyProvider(runtimeProvider, models, apiKey || runtimeProvider.id))
+    }
+
+    logger.info('Providers resolved from SQLite fallback', { count: providers.length })
+    return providers
+  } catch (error) {
+    logger.error('Failed to resolve providers from SQLite fallback', { error })
     return []
   }
 }

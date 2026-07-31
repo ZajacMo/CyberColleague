@@ -29,7 +29,6 @@ import { skillService } from './services/agents/skills/SkillService'
 import { appService } from './services/AppService'
 import { ConfigKeys, configManager } from './services/ConfigManager'
 import { copilotService } from './services/CopilotService'
-import { cyberColleagueService } from './services/CyberColleagueService'
 import { ExportService } from './services/ExportService'
 import { externalAppsService } from './services/ExternalAppsService'
 import { fileStorage as fileManager } from './services/FileStorage'
@@ -136,16 +135,6 @@ export async function registerIpc() {
         throw error
       }
     }
-  )
-
-  ipcMain.handle(IpcChannel.CyberColleague_Request, (_event, method: string, params: unknown) =>
-    cyberColleagueService.request(method, params)
-  )
-
-  ipcMain.handle(IpcChannel.CyberColleague_StreamChat, (event, text: string) =>
-    cyberColleagueService.requestStream('stream_chat', { text }, (chunk) =>
-      event.sender.send('cybercolleague:chunk', chunk)
-    )
   )
 
   //only for mac

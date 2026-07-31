@@ -54,7 +54,7 @@ export async function checkCyberColleagueReadiness(
     backend: 'electron_desktopCapturer'
   }
   if (!screenReady) {
-    actions.push('Enable Screen Recording for Cherry Studio in System Settings, then restart the app.')
+    actions.push('Enable Screen Recording for CyberColleague in System Settings, then restart the app.')
   } else if (screenPermission === 'not-determined') {
     actions.push('Use capture_screen once to grant Screen Recording permission when macOS asks.')
   }

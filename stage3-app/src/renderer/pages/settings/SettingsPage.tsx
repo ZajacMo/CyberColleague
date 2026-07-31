@@ -7,6 +7,7 @@ import { cn } from '@renderer/utils/style'
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import {
   Blocks,
+  BrainCircuit,
   CalendarClock,
   Cloud,
   Command,
@@ -86,6 +87,14 @@ const SettingsPage: FC = () => {
               />
               <MenuDivider className={settingsSubmenuDividerClassName} />
               <div className={settingsSubmenuSectionTitleClassName}>{t('settings.menuGroups.services')}</div>
+              <MenuItem
+                className={settingsSubmenuItemClassName}
+                labelClassName={settingsSubmenuItemLabelClassName}
+                icon={<BrainCircuit />}
+                label={t('settings.cyberColleague.title')}
+                active={isActive('/settings/cybercolleague')}
+                onClick={() => go('/settings/cybercolleague')}
+              />
               <MenuItem
                 className={settingsSubmenuItemClassName}
                 labelClassName={settingsSubmenuItemLabelClassName}

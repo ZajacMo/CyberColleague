@@ -51,6 +51,11 @@ describe('pathRegistry.shouldAutoEnsure', () => {
       expect(shouldAutoEnsure('feature.mcp')).toBe(true)
     })
 
+    it('returns true for CyberColleague writable state and capture directories', () => {
+      expect(shouldAutoEnsure('feature.cybercolleague.state')).toBe(true)
+      expect(shouldAutoEnsure('feature.cybercolleague.captures')).toBe(true)
+    })
+
     it('returns true for feature.file_processing.temp', () => {
       expect(shouldAutoEnsure('feature.file_processing.temp')).toBe(true)
     })
@@ -163,6 +168,10 @@ describe('pathRegistry.shouldAutoEnsure', () => {
 
     it('returns false for app.database.migrations (packaged read-only path)', () => {
       expect(shouldAutoEnsure('app.database.migrations')).toBe(false)
+    })
+
+    it('returns false for the packaged CyberColleague runtime', () => {
+      expect(shouldAutoEnsure('feature.cybercolleague.runtime')).toBe(false)
     })
   })
 

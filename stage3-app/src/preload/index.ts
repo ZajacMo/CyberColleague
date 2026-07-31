@@ -848,13 +848,14 @@ const api = {
       ipcRenderer.invoke(IpcChannel.CodeCli_RemoveCustomTerminalPath, terminalId)
   },
   cyberColleague: {
-    request: (method: string, params?: unknown): Promise<unknown> =>
-      ipcRenderer.invoke(IpcChannel.CyberColleague_Request, method, params),
-    streamChat: (text: string, onChunk: (chunk: string) => void): Promise<unknown> => {
+    execute: (message: string): Promise<unknown> => ipcRenderer.invoke(IpcChannel.CyberColleague_Execute, message),
+    request: (method: string, params?: unknown, sessionKey?: string): Promise<unknown> =>
+      ipcRenderer.invoke(IpcChannel.CyberColleague_Request, method, params, sessionKey),
+    streamChat: (text: string, onChunk: (chunk: string) => void, sessionKey?: string): Promise<unknown> => {
       const channel = 'cybercolleague:chunk'
       const listener = (_event: Electron.IpcRendererEvent, chunk: string) => onChunk(chunk)
       ipcRenderer.on(channel, listener)
-      return ipcRenderer.invoke(IpcChannel.CyberColleague_StreamChat, text).finally(() => {
+      return ipcRenderer.invoke(IpcChannel.CyberColleague_StreamChat, text, sessionKey).finally(() => {
         ipcRenderer.removeListener(channel, listener)
       })
     }

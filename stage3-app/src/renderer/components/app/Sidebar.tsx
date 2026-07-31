@@ -1,13 +1,16 @@
 import { usePersistCache } from '@data/hooks/useCache'
 import { usePreference } from '@data/hooks/usePreference'
+import { withCyberColleagueSidebarEntry } from '@renderer/config/cybercolleagueNavigation'
 import { AppLogo } from '@renderer/config/env'
 import useAvatar from '@renderer/hooks/useAvatar'
 import { modelGenerating } from '@renderer/hooks/useModel'
 import { useTabs } from '@renderer/hooks/useTabs'
 import { getSidebarIconLabel } from '@renderer/i18n/label'
 import { getDefaultRouteTitle } from '@renderer/utils/routeTitle'
+import { CYBERCOLLEAGUE_WORKSPACE_ROUTE } from '@shared/cybercolleague'
 import type { SidebarIcon as SidebarIconType } from '@shared/data/preference/preferenceTypes'
 import {
+  BrainCircuit,
   Code,
   FileSearch,
   Folder,
@@ -29,10 +32,11 @@ import { Sidebar as UISidebar } from '../Sidebar'
 import { getSidebarLayout } from '../Sidebar/constants'
 import type { SidebarMenuItem, SidebarUser } from '../Sidebar/types'
 
-const APP_LOGO = <img src={AppLogo} alt="Cherry Studio" className="h-9 w-9 rounded-lg" draggable={false} />
+const APP_LOGO = <img src={AppLogo} alt="CyberColleague" className="h-9 w-9 rounded-lg" draggable={false} />
 const noop = () => {}
 
 const routePrefixMap: Record<SidebarIconType, string> = {
+  cybercolleague: CYBERCOLLEAGUE_WORKSPACE_ROUTE,
   assistants: '/app/chat',
   agents: '/app/agents',
   store: '/app/assistant',
@@ -47,6 +51,7 @@ const routePrefixMap: Record<SidebarIconType, string> = {
 }
 
 const iconMap: Record<SidebarIconType, SidebarMenuItem['icon']> = {
+  cybercolleague: BrainCircuit,
   assistants: MessageCircle,
   agents: MousePointerClick,
   store: Sparkle,
@@ -107,7 +112,7 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
 
   const items = useMemo<SidebarMenuItem[]>(
     () =>
-      visibleSidebarIcons.flatMap((icon) => {
+      withCyberColleagueSidebarEntry(visibleSidebarIcons).flatMap((icon) => {
         const path = getMenuPath(icon)
         const Icon = iconMap[icon]
         if (!path || !Icon) {
@@ -159,7 +164,7 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
   const sidebarProps = {
     activeItem,
     items,
-    title: 'Cherry Studio',
+    title: 'CyberColleague',
     logo: APP_LOGO,
     user: sidebarUser,
     dockedTabs: [],

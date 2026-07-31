@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,8 +9,17 @@ vi.mock('node:child_process', () => ({
   spawn: (...args: unknown[]) => mockSpawn(...args)
 }))
 
-const { CyberColleagueService, resolveBridgeCwd, resolvePythonPath } = await import('../CyberColleagueService')
+vi.mock('../cybercolleague/ManagedExecutor', () => ({
+  CyberColleagueManagedExecutor: class {
+    execute = vi.fn()
+  }
+}))
+
+const { CyberColleagueService, resolveBridgeCwd, resolveBridgeStateDir, resolvePythonPath } = await import(
+  '../CyberColleagueService'
+)
 const originalBridgeDir = process.env.CYBERCOLLEAGUE_DIR
+const originalBridgeExecutable = process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE
 const originalPythonPath = process.env.CYBERCOLLEAGUE_PYTHON
 
 function fakeBridgeProcess() {
@@ -31,6 +41,7 @@ function fakeBridgeProcess() {
 
 describe('CyberColleagueService', () => {
   beforeEach(() => {
+    CyberColleagueService.resetInstances()
     vi.clearAllMocks()
     vi.useFakeTimers()
   })
@@ -38,6 +49,7 @@ describe('CyberColleagueService', () => {
   afterEach(() => {
     vi.useRealTimers()
     restoreEnv('CYBERCOLLEAGUE_DIR', originalBridgeDir)
+    restoreEnv('CYBERCOLLEAGUE_BRIDGE_EXECUTABLE', originalBridgeExecutable)
     restoreEnv('CYBERCOLLEAGUE_PYTHON', originalPythonPath)
   })
 
@@ -92,8 +104,12 @@ describe('CyberColleagueService', () => {
 
     await expect(response).resolves.toEqual({ session_id: 'brain-2' })
     expect(payload.session_key).toBe('agent-1:session-2')
-    expect(payload.state_dir).toBe('/mock/userData/Data/CyberColleague/sessions')
+    expect(payload.state_dir).toBe('/mock/feature.cybercolleague.state')
     service.stop()
+  })
+
+  it('uses the registered CyberColleague state directory', () => {
+    expect(resolveBridgeStateDir()).toBe('/mock/feature.cybercolleague.state')
   })
 
   it('honors explicit bridge source and Python runtime overrides', () => {
@@ -102,6 +118,88 @@ describe('CyberColleagueService', () => {
 
     expect(resolveBridgeCwd()).toBe('/custom/cybercolleague')
     expect(resolvePythonPath()).toBe('/custom/python')
+  })
+
+  it('spawns a standalone bridge executable without Python module arguments', async () => {
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE = path.join(process.cwd(), 'package.json')
+    const service = new CyberColleagueService(50)
+
+    const response = service.request('ping', {})
+    bridge.stdout.emit('data', Buffer.from('{"id":1,"ok":true,"result":{"pong":true}}\n'))
+
+    await expect(response).resolves.toEqual({ pong: true })
+    expect(mockSpawn).toHaveBeenCalledWith(
+      process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE,
+      [],
+      expect.objectContaining({
+        cwd: process.cwd(),
+        windowsHide: true
+      })
+    )
+    service.stop()
+  })
+
+  it('stops the bridge when the application lifecycle stops the service', async () => {
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const service = new CyberColleagueService(50)
+    await service._doInit()
+
+    const response = service.request('ping', {})
+    bridge.stdout.emit('data', Buffer.from('{"id":1,"ok":true,"result":{"pong":true}}\n'))
+    await response
+    await service._doStop()
+
+    expect(bridge.kill).toHaveBeenCalledOnce()
+  })
+
+  it('runs one managed execution for concurrent continue requests and returns the shared handoff', async () => {
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    let finishExecution!: (value: string) => void
+    const managedExecutor = {
+      execute: vi.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            finishExecution = resolve
+          })
+      )
+    }
+    const service = new CyberColleagueService(50, managedExecutor)
+
+    const first = service.execute('继续推进当前任务。')
+    const second = service.execute('继续推进当前任务。')
+    expect(managedExecutor.execute).toHaveBeenCalledOnce()
+
+    finishExecution('已完成检查。')
+    await Promise.resolve()
+    await Promise.resolve()
+    bridge.stdout.emit(
+      'data',
+      Buffer.from(
+        '{"id":1,"ok":true,"result":{"session_id":"brain-1","goal":"交付测试版","task_status":"VERIFYING"}}\n'
+      )
+    )
+
+    await expect(first).resolves.toEqual({
+      reply: '已完成检查。',
+      handoff: {
+        session_id: 'brain-1',
+        goal: '交付测试版',
+        task_status: 'VERIFYING'
+      }
+    })
+    await expect(second).resolves.toEqual({
+      reply: '已完成检查。',
+      handoff: {
+        session_id: 'brain-1',
+        goal: '交付测试版',
+        task_status: 'VERIFYING'
+      }
+    })
+    service.stop()
   })
 })
 

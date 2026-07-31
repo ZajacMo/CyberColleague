@@ -1,10 +1,6 @@
+import { application } from '@application'
 import { loggerService } from '@logger'
-import {
-  cyberColleagueService,
-  resolveBridgeCwd,
-  resolveBridgeStateDir,
-  resolvePythonPath
-} from '@main/services/CyberColleagueService'
+import { resolveBridgeCwd, resolveBridgeStateDir, resolvePythonPath } from '@main/services/CyberColleagueService'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
@@ -411,9 +407,9 @@ class CyberColleagueServer {
   private agentId?: string
   private sessionKey?: string
 
-  constructor(agentId?: string, sessionId?: string) {
+  constructor(agentId?: string, sessionId?: string, sessionKeyOverride?: string) {
     this.agentId = agentId
-    this.sessionKey = sessionId ? `${agentId || 'agent'}:${sessionId}` : agentId
+    this.sessionKey = sessionKeyOverride || (sessionId ? `${agentId || 'agent'}:${sessionId}` : agentId)
     this.mcpServer = new McpServer(
       {
         name: 'cybercolleague',
@@ -585,7 +581,7 @@ class CyberColleagueServer {
     const workspace = await getPrimaryAgentWorkspace(this.agentId)
     const capture = await capturePrimaryDesktop(workspace)
     const observed = await this.requestBridge('observe_context', {
-      content: `Cherry Studio captured the primary desktop (${capture.width}x${capture.height}).`,
+      content: `CyberColleague captured the primary desktop (${capture.width}x${capture.height}).`,
       title: 'Current desktop',
       uri_or_path: capture.path,
       source: 'screen',
@@ -631,9 +627,8 @@ class CyberColleagueServer {
   }
 
   private requestBridge(method: string, params: JsonRecord): Promise<unknown> {
-    return this.sessionKey
-      ? cyberColleagueService.request(method, params, this.sessionKey)
-      : cyberColleagueService.request(method, params)
+    const service = application.get('CyberColleagueService')
+    return this.sessionKey ? service.request(method, params, this.sessionKey) : service.request(method, params)
   }
 }
 

@@ -4883,6 +4883,53 @@
       },
       "title": "Development Component Lab"
     },
+    "cyberColleague": {
+      "checking": "Checking runtime",
+      "continueAutomatically": "Continue automatically",
+      "currentTask": "Current task",
+      "description": "Describe the outcome. Your colleague keeps gathering context, acting, verifying, and delivering.",
+      "goalHint": "Describe the outcome first. CyberColleague keeps the phase, progress, and essential context in one session.",
+      "goalLabel": "What should your colleague complete?",
+      "goalPlaceholder": "For example: review this week's meeting material, finish the product update, and verify the data sources",
+      "latestResult": "Latest result",
+      "newTask": "Start a new task",
+      "nextAction": "Next action",
+      "nextActions": {
+        "complete": "The task has been delivered",
+        "deep_research": "Read the materials deeply and fill key facts",
+        "execution": "Execute the plan and verify the result",
+        "quick_intake": "Collect the current workspace and essential context"
+      },
+      "noTask": "No active task. Start the first piece of work below.",
+      "operationFailed": "This work cycle did not finish",
+      "orchestrationDescription": "Research, execution, and review are coordinated as needed. No manual setup is required.",
+      "phase": "Phase",
+      "phaseNames": {
+        "deep_research": "Deep research",
+        "execution": "Execution and verification",
+        "quick_intake": "Quick intake"
+      },
+      "progress": "Progress",
+      "progressValue": "{{completed}} completed · {{pending}} pending",
+      "readinessDescription": "Session state stays on this device. Packaged apps include the bridge runtime and do not require Python.",
+      "ready": "Runtime ready",
+      "resume": "Resume and refresh",
+      "retry": "Retry",
+      "sidebarLabel": "CyberColleague",
+      "start": "Hand off task",
+      "status": {
+        "ACTING": "Acting",
+        "DELIVERED": "Delivered",
+        "DONE": "Done",
+        "NEEDS_REVIEW": "Needs review",
+        "NEW": "Preparing",
+        "READY_TO_ACT": "Ready to act",
+        "VERIFYING": "Verifying",
+        "WAITING_FOR_USER": "Waiting for input"
+      },
+      "title": "CyberColleague workspace",
+      "unavailable": "Runtime unavailable"
+    },
     "data": {
       "app_data": {
         "copy_data_option": "Copy data, will automatically restart after copying the original directory data to the new directory",

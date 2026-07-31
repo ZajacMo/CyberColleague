@@ -1,5 +1,6 @@
 import type { Tab } from '@renderer/hooks/useTabs'
 import {
+  BrainCircuit,
   Code,
   FileSearch,
   Folder,
@@ -26,6 +27,7 @@ export const ROUTE_ICONS: Record<string, IconComponent> = {
   '/': Home,
   '/home': Home,
   '/app/chat': MessageCircle,
+  '/app/cybercolleague': BrainCircuit,
   '/app/agents': MousePointerClick,
   '/app/assistant': Sparkle,
   '/app/paintings': Palette,

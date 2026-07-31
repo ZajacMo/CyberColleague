@@ -190,6 +190,7 @@ export const getThemeModeLabel = (key: string): string => {
 }
 
 const sidebarIconKeyMap = {
+  cybercolleague: 'settings.cyberColleague.sidebarLabel',
   assistants: 'assistants.title',
   agents: 'agent.sidebar_title',
   store: 'assistants.presets.title',

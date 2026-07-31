@@ -2,14 +2,16 @@
 
 AI Meeting Assistant that joins your meetings, listens, understands, and acts.
 
-> **Status**: Active Development — workflow engine and product API are working; meeting-provider integration is still pending.
+> **Status**: v0.1 desktop test release in progress — the end-to-end workflow and macOS package are working; Windows CI acceptance and meeting-provider integration are still pending.
 
-CyberColleague is evolving into a shared task brain on top of Cherry Studio:
-Cherry Studio supplies the desktop UI, model/provider stack, MCP, permissions,
-and agent execution; CyberColleague supplies phased context understanding,
-workflow state, execution boundaries, and handoff; the current Cherry
-`agent-memory` layer supplies Hermes-compatible long-term recall until the
-dedicated Hermes backend is wired in.
+CyberColleague uses a Cherry Studio fork as its internal desktop foundation:
+windowing, model/provider connectivity, MCP, permissions, cross-platform
+packaging, and tool execution. Testers use the CyberColleague workspace only;
+they do not need to install Cherry Studio or create an Agent. CyberColleague
+owns the user experience, phased context understanding, workflow state,
+execution boundaries, and automatic research/execution/review coordination.
+The current internal `agent-memory` layer supplies Hermes-compatible long-term
+recall until the dedicated Hermes backend is wired in.
 
 ## What Works Now
 
@@ -27,6 +29,10 @@ dedicated Hermes backend is wired in.
 | **Shared Brain Session** | ✅ Working | Three phases share one task memory instead of passing a final prompt |
 | **Workflow Engine** | ✅ Working | Intake, clarification, planning, execution boundary, verification, delivery, review |
 | **Workflow Persistence** | ✅ Working | Snapshots, list/status/next/handoff/resume |
+| **Desktop Workbench** | ✅ Working | Start/resume/status/recovery surface with an automatically managed execution colleague; no Agent setup |
+| **Packaged Bridge** | ✅ Working | Standalone local runtime included in desktop builds; no separate Python installation required for testers |
+| **macOS arm64 Package** | ✅ Working | Verified DMG; fresh-profile bridge, database, and rendered-window smoke test pass |
+| **Windows x64 Package** | 🚧 CI ready | Native build and launch smoke workflow is committed; CI acceptance remains |
 | **Web UI / API** | ✅ Working | FastAPI + WebSocket + workflow REST API |
 | **CLI** | ✅ Working | server, live, meeting, workflow commands |
 | **Voice Input / Reply** | ⚠️ Code ready | Optional local audio dependencies required |
@@ -35,15 +41,16 @@ dedicated Hermes backend is wired in.
 ## Architecture Direction
 
 ```text
-Cherry Studio
-  -> UI, providers, MCP, permissions, knowledge, agent execution
+Internal desktop foundation (Cherry Studio fork)
+  -> providers, MCP, permissions, knowledge, agent execution, packaging
+  -> hidden behind the CyberColleague product workflow
 
 CyberColleague BrainSession
   -> phase 1 quick video/screen intake and first-layer questions
   -> phase 2 deep research, material study, risk discovery, deeper questions
   -> phase 3 execution handoff, tool results, verification, delivery
   -> one shared work state, context store, event log, and memory model
-  -> exposed to Cherry agents through the stage3-app cybercolleague MCP server
+  -> exposed to the automatically managed executor through the stage3-app cybercolleague MCP server
 
 Hermes-Compatible Memory
   -> durable user, project, decision, and lesson memory
@@ -51,7 +58,8 @@ Hermes-Compatible Memory
 ```
 
 See [Shared Brain Session Architecture](docs/BRAIN_SESSION_ARCHITECTURE.md) and
-[Cherry Studio Integration](docs/CHERRY_STUDIO_INTEGRATION.md).
+[Cherry Studio Integration](docs/CHERRY_STUDIO_INTEGRATION.md). Internal testers
+should follow the [v0.1 Test Guide](docs/V0_1_TEST_GUIDE.md).
 
 ## Quick Start
 
@@ -129,6 +137,30 @@ asyncio.run(test())
 "
 ```
 
+### Desktop Development
+
+```bash
+cd stage3-app
+corepack pnpm install --frozen-lockfile
+corepack pnpm dev
+```
+
+In the desktop app, open **Settings → CyberColleague** to start or resume the durable desktop session.
+
+Build and smoke-test the current platform package:
+
+```bash
+# From the repository root, install the bridge build dependency once.
+.venv/bin/python -m pip install pyinstaller
+
+cd stage3-app
+corepack pnpm build:bridge
+corepack pnpm build:unpack
+corepack pnpm smoke:packaged
+```
+
+The cross-platform release workflow is in `.github/workflows/v0.1-desktop.yml`.
+
 ## Project Structure
 
 ```
@@ -167,7 +199,7 @@ cybercolleague/
 │   ├── __init__.py
 │   └── main.py              # FastAPI web app
 └── tests/                   # Unit tests
-    └── 339 workflow, context, meeting, voice, API, and CLI tests
+    └── 374 workflow, context, meeting, voice, API, packaging, and CLI tests
 ```
 
 ## Development Status
@@ -184,14 +216,16 @@ cybercolleague/
 8. **Workflow Engine** — goal intake, deferred clarification, planning, readiness, execution boundary, review loop
 9. **Workflow Service/API/CLI** — persisted snapshots plus status, next action, handoff, and resume
 10. **Live Session** — stage-1 watch-and-chat loop with checklist-driven follow-up
-11. **Tests** — 335 passing, 4 skipped
+11. **Desktop Workbench** — persistent start/resume/status/recovery entry point with packaged bridge runtime
+12. **macOS Packaging** — arm64 app builds and passes a fresh-profile launch smoke test
+13. **Tests** — 370 passing, 4 skipped in Python; 10,266 passing, 76 skipped in the desktop workspace
 
 ### In Progress 🚧
 
-1. **Desktop/Product Shell** — stage3 Electron app contains a CyberColleague service bridge, but product UX integration is not finished
+1. **Windows Acceptance** — the native x64 CI build and packaged-app smoke test need their first successful run
 2. **Voice Pipeline** — code is present; local microphone/speaker setup depends on optional audio libraries
 3. **Provider Integrations** — Slack and MeetingBaas need real credentials
-4. **Lint Cleanup** — tests pass, but `ruff check cybercolleague scripts` still reports existing style issues
+4. **Package Optimization** — the inherited desktop dependency set makes the current macOS app about 1.1 GB
 
 ### Blocked ❌
 

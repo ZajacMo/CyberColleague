@@ -1,4 +1,5 @@
 import { loggerService } from '@logger'
+import { resolveAnthropicApiHost } from '@shared/anthropic'
 import { isEmpty } from 'lodash'
 
 import type { ApiModel, ApiModelsFilter, ApiModelsResponse } from '../../../renderer/types/apiModels'
@@ -23,7 +24,7 @@ export class ModelsService {
       let providers = await getAvailableProviders()
 
       if (filter.providerType === 'anthropic') {
-        providers = providers.filter((p) => p.type === 'anthropic' || !isEmpty(p.anthropicApiHost?.trim()))
+        providers = providers.filter((p) => p.type === 'anthropic' || !isEmpty(resolveAnthropicApiHost(p)))
       }
 
       const models = await listAllAvailableModels(providers)

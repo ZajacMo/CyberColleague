@@ -32,7 +32,6 @@ import CyberColleagueServer from '@main/mcpServers/cybercolleague'
 import SkillsServer from '@main/mcpServers/skills'
 import WorkspaceMemoryServer from '@main/mcpServers/workspaceMemory'
 import { configManager } from '@main/services/ConfigManager'
-import { cyberColleagueService } from '@main/services/CyberColleagueService'
 import {
   getNodeProxyConfigFromEnvironment,
   getProxyEnvironment,
@@ -48,7 +47,9 @@ import {
   GLOBALLY_DISALLOWED_TOOLS,
   SOUL_MODE_DISALLOWED_TOOLS
 } from '@shared/agents/claudecode/constants'
+import { resolveAnthropicApiHost } from '@shared/anthropic'
 import { languageEnglishNameMap } from '@shared/config/languages'
+import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
 import { withoutTrailingApiVersion } from '@shared/utils'
 import type { CherryClawConfiguration, GetAgentSessionResponse } from '@types'
 import { app } from 'electron'
@@ -168,7 +169,8 @@ class ClaudeCodeService implements AgentServiceInterface {
 
     const isAzureOpenAI = provider.type === 'azure-openai'
     const isAnthropicType = provider.type === 'anthropic'
-    const hasAnthropicHost = provider.anthropicApiHost?.trim()
+    const resolvedAnthropicHost = resolveAnthropicApiHost(provider)
+    const hasAnthropicHost = resolvedAnthropicHost?.trim()
 
     if (!isAnthropicType && !isAzureOpenAI && !hasAnthropicHost) {
       logger.error('Anthropic provider configuration is missing', {
@@ -203,10 +205,10 @@ class ClaudeCodeService implements AgentServiceInterface {
         const host = withoutTrailingApiVersion(provider.apiHost).replace(/\/openai$/, '')
         return `${host}/anthropic`
       }
-      return withoutTrailingApiVersion(provider.anthropicApiHost?.trim() || provider.apiHost)
+      return withoutTrailingApiVersion(resolvedAnthropicHost || provider.apiHost)
     }
     const anthropicBaseUrl = resolveAnthropicBaseUrl()
-    const sdkModelId = with1mContextSuffix(modelInfo.modelId, provider.anthropicApiHost)
+    const sdkModelId = with1mContextSuffix(modelInfo.modelId, resolvedAnthropicHost)
     const customHeaders = getAnthropicCustomHeaders(provider.extra_headers)
 
     const env = {
@@ -278,7 +280,8 @@ class ClaudeCodeService implements AgentServiceInterface {
     const sessionAllowedTools = new Set<string>(session.allowedTools ?? [])
     const autoAllowTools = new Set<string>([...DEFAULT_AUTO_ALLOW_TOOLS, ...sessionAllowedTools])
     const normalizeToolName = (name: string) => (name.startsWith('builtin_') ? name.slice('builtin_'.length) : name)
-    const cyberColleagueSessionKey = `${session.agentId}:${session.id}`
+    const cyberColleagueSessionKey = CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+    const cyberColleagueService = application.get('CyberColleagueService')
     const executionTracker = new CyberColleagueExecutionTracker(
       cyberColleagueSessionKey,
       (method, params, sessionKey) => cyberColleagueService.request(method, params, sessionKey)
@@ -661,7 +664,7 @@ class ClaudeCodeService implements AgentServiceInterface {
       }
     }
 
-    const cyberColleagueServer = new CyberColleagueServer(session.agentId, session.id)
+    const cyberColleagueServer = new CyberColleagueServer(session.agentId, session.id, cyberColleagueSessionKey)
     options.mcpServers.cybercolleague = {
       type: 'sdk',
       name: 'cybercolleague',

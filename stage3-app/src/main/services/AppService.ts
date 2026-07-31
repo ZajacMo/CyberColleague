@@ -37,10 +37,10 @@ export class AppService {
           // Create desktop file content
           const desktopContent = `[Desktop Entry]
   Type=Application
-  Name=Cherry Studio
-  Comment=A powerful AI assistant for producer.
+  Name=CyberColleague
+  Comment=An end-to-end AI desktop colleague.
   Exec=${executablePath}
-  Icon=cherrystudio
+  Icon=cybercolleague
   Terminal=false
   StartupNotify=false
   Categories=Development;Utility;

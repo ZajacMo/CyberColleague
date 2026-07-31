@@ -29,6 +29,7 @@ import { Route as SettingsIntegrationsRouteImport } from './routes/settings/inte
 import { Route as SettingsGeneralRouteImport } from './routes/settings/general'
 import { Route as SettingsFileProcessingRouteImport } from './routes/settings/file-processing'
 import { Route as SettingsDataRouteImport } from './routes/settings/data'
+import { Route as SettingsCybercolleagueRouteImport } from './routes/settings/cybercolleague'
 import { Route as SettingsComponentLabRouteImport } from './routes/settings/component-lab'
 import { Route as SettingsChannelsRouteImport } from './routes/settings/channels'
 import { Route as SettingsApiServerRouteImport } from './routes/settings/api-server'
@@ -39,6 +40,7 @@ import { Route as AppNotesRouteImport } from './routes/app/notes'
 import { Route as AppLibraryRouteImport } from './routes/app/library'
 import { Route as AppKnowledgeRouteImport } from './routes/app/knowledge'
 import { Route as AppFilesRouteImport } from './routes/app/files'
+import { Route as AppCybercolleagueRouteImport } from './routes/app/cybercolleague'
 import { Route as AppCodeRouteImport } from './routes/app/code'
 import { Route as AppChatRouteImport } from './routes/app/chat'
 import { Route as AppAssistantRouteImport } from './routes/app/assistant'
@@ -157,6 +159,11 @@ const SettingsDataRoute = SettingsDataRouteImport.update({
   path: '/data',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsCybercolleagueRoute = SettingsCybercolleagueRouteImport.update({
+  id: '/cybercolleague',
+  path: '/cybercolleague',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsComponentLabRoute = SettingsComponentLabRouteImport.update({
   id: '/component-lab',
   path: '/component-lab',
@@ -205,6 +212,11 @@ const AppKnowledgeRoute = AppKnowledgeRouteImport.update({
 const AppFilesRoute = AppFilesRouteImport.update({
   id: '/files',
   path: '/files',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCybercolleagueRoute = AppCybercolleagueRouteImport.update({
+  id: '/cybercolleague',
+  path: '/cybercolleague',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCodeRoute = AppCodeRouteImport.update({
@@ -298,6 +310,7 @@ export interface FileRoutesByFullPath {
   '/app/assistant': typeof AppAssistantRoute
   '/app/chat': typeof AppChatRoute
   '/app/code': typeof AppCodeRoute
+  '/app/cybercolleague': typeof AppCybercolleagueRoute
   '/app/files': typeof AppFilesRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/library': typeof AppLibraryRoute
@@ -308,6 +321,7 @@ export interface FileRoutesByFullPath {
   '/settings/api-server': typeof SettingsApiServerRoute
   '/settings/channels': typeof SettingsChannelsRoute
   '/settings/component-lab': typeof SettingsComponentLabRoute
+  '/settings/cybercolleague': typeof SettingsCybercolleagueRoute
   '/settings/data': typeof SettingsDataRoute
   '/settings/file-processing': typeof SettingsFileProcessingRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -345,6 +359,7 @@ export interface FileRoutesByTo {
   '/app/assistant': typeof AppAssistantRoute
   '/app/chat': typeof AppChatRoute
   '/app/code': typeof AppCodeRoute
+  '/app/cybercolleague': typeof AppCybercolleagueRoute
   '/app/files': typeof AppFilesRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/library': typeof AppLibraryRoute
@@ -355,6 +370,7 @@ export interface FileRoutesByTo {
   '/settings/api-server': typeof SettingsApiServerRoute
   '/settings/channels': typeof SettingsChannelsRoute
   '/settings/component-lab': typeof SettingsComponentLabRoute
+  '/settings/cybercolleague': typeof SettingsCybercolleagueRoute
   '/settings/data': typeof SettingsDataRoute
   '/settings/file-processing': typeof SettingsFileProcessingRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -393,6 +409,7 @@ export interface FileRoutesById {
   '/app/assistant': typeof AppAssistantRoute
   '/app/chat': typeof AppChatRoute
   '/app/code': typeof AppCodeRoute
+  '/app/cybercolleague': typeof AppCybercolleagueRoute
   '/app/files': typeof AppFilesRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/library': typeof AppLibraryRoute
@@ -403,6 +420,7 @@ export interface FileRoutesById {
   '/settings/api-server': typeof SettingsApiServerRoute
   '/settings/channels': typeof SettingsChannelsRoute
   '/settings/component-lab': typeof SettingsComponentLabRoute
+  '/settings/cybercolleague': typeof SettingsCybercolleagueRoute
   '/settings/data': typeof SettingsDataRoute
   '/settings/file-processing': typeof SettingsFileProcessingRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -443,6 +461,7 @@ export interface FileRouteTypes {
     | '/app/assistant'
     | '/app/chat'
     | '/app/code'
+    | '/app/cybercolleague'
     | '/app/files'
     | '/app/knowledge'
     | '/app/library'
@@ -453,6 +472,7 @@ export interface FileRouteTypes {
     | '/settings/api-server'
     | '/settings/channels'
     | '/settings/component-lab'
+    | '/settings/cybercolleague'
     | '/settings/data'
     | '/settings/file-processing'
     | '/settings/general'
@@ -490,6 +510,7 @@ export interface FileRouteTypes {
     | '/app/assistant'
     | '/app/chat'
     | '/app/code'
+    | '/app/cybercolleague'
     | '/app/files'
     | '/app/knowledge'
     | '/app/library'
@@ -500,6 +521,7 @@ export interface FileRouteTypes {
     | '/settings/api-server'
     | '/settings/channels'
     | '/settings/component-lab'
+    | '/settings/cybercolleague'
     | '/settings/data'
     | '/settings/file-processing'
     | '/settings/general'
@@ -537,6 +559,7 @@ export interface FileRouteTypes {
     | '/app/assistant'
     | '/app/chat'
     | '/app/code'
+    | '/app/cybercolleague'
     | '/app/files'
     | '/app/knowledge'
     | '/app/library'
@@ -547,6 +570,7 @@ export interface FileRouteTypes {
     | '/settings/api-server'
     | '/settings/channels'
     | '/settings/component-lab'
+    | '/settings/cybercolleague'
     | '/settings/data'
     | '/settings/file-processing'
     | '/settings/general'
@@ -726,6 +750,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsDataRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/cybercolleague': {
+      id: '/settings/cybercolleague'
+      path: '/cybercolleague'
+      fullPath: '/settings/cybercolleague'
+      preLoaderRoute: typeof SettingsCybercolleagueRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/component-lab': {
       id: '/settings/component-lab'
       path: '/component-lab'
@@ -794,6 +825,13 @@ declare module '@tanstack/react-router' {
       path: '/files'
       fullPath: '/app/files'
       preLoaderRoute: typeof AppFilesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/cybercolleague': {
+      id: '/app/cybercolleague'
+      path: '/cybercolleague'
+      fullPath: '/app/cybercolleague'
+      preLoaderRoute: typeof AppCybercolleagueRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/code': {
@@ -916,6 +954,7 @@ interface AppRouteChildren {
   AppAssistantRoute: typeof AppAssistantRoute
   AppChatRoute: typeof AppChatRoute
   AppCodeRoute: typeof AppCodeRoute
+  AppCybercolleagueRoute: typeof AppCybercolleagueRoute
   AppFilesRoute: typeof AppFilesRoute
   AppKnowledgeRoute: typeof AppKnowledgeRoute
   AppLibraryRoute: typeof AppLibraryRoute
@@ -933,6 +972,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAssistantRoute: AppAssistantRoute,
   AppChatRoute: AppChatRoute,
   AppCodeRoute: AppCodeRoute,
+  AppCybercolleagueRoute: AppCybercolleagueRoute,
   AppFilesRoute: AppFilesRoute,
   AppKnowledgeRoute: AppKnowledgeRoute,
   AppLibraryRoute: AppLibraryRoute,
@@ -978,6 +1018,7 @@ interface SettingsRouteChildren {
   SettingsApiServerRoute: typeof SettingsApiServerRoute
   SettingsChannelsRoute: typeof SettingsChannelsRoute
   SettingsComponentLabRoute: typeof SettingsComponentLabRoute
+  SettingsCybercolleagueRoute: typeof SettingsCybercolleagueRoute
   SettingsDataRoute: typeof SettingsDataRoute
   SettingsFileProcessingRoute: typeof SettingsFileProcessingRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
@@ -1001,6 +1042,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsApiServerRoute: SettingsApiServerRoute,
   SettingsChannelsRoute: SettingsChannelsRoute,
   SettingsComponentLabRoute: SettingsComponentLabRoute,
+  SettingsCybercolleagueRoute: SettingsCybercolleagueRoute,
   SettingsDataRoute: SettingsDataRoute,
   SettingsFileProcessingRoute: SettingsFileProcessingRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,

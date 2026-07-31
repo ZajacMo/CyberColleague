@@ -2,8 +2,13 @@ import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
+import { application } from '@application'
 import { loggerService } from '@logger'
-import { app } from 'electron'
+import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
+import { IpcChannel } from '@shared/IpcChannel'
+
+import { CyberColleagueManagedExecutor } from './cybercolleague/ManagedExecutor'
 
 const logger = loggerService.withContext('CyberColleagueService')
 
@@ -24,13 +29,26 @@ type BridgeMessage = {
 
 export function resolveBridgeCwd(): string {
   if (process.env.CYBERCOLLEAGUE_DIR) return process.env.CYBERCOLLEAGUE_DIR
+  if (process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE) {
+    return path.dirname(process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE)
+  }
 
   const candidates = [
-    process.resourcesPath && path.join(process.resourcesPath, 'cybercolleague-runtime'),
+    application.getPath('feature.cybercolleague.runtime'),
     process.cwd(),
     path.resolve(process.cwd(), '..')
   ].filter((candidate): candidate is string => Boolean(candidate))
-  return candidates.find(hasBridgeSource) || candidates[0]
+  return candidates.find(hasBridgeRuntime) || candidates[0]
+}
+
+export function resolveBridgeExecutable(cwd: string = resolveBridgeCwd()): string | undefined {
+  const configured = process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE
+  if (configured) {
+    return existsSync(configured) ? configured : undefined
+  }
+
+  const candidate = path.join(cwd, process.platform === 'win32' ? 'cybercolleague-bridge.exe' : 'cybercolleague-bridge')
+  return existsSync(candidate) ? candidate : undefined
 }
 
 export function resolvePythonPath(cwd: string = resolveBridgeCwd()): string {
@@ -45,21 +63,72 @@ export function resolvePythonPath(cwd: string = resolveBridgeCwd()): string {
 }
 
 export function resolveBridgeStateDir(): string {
-  return (
-    process.env.CYBERCOLLEAGUE_STATE_DIR || path.join(app.getPath('userData'), 'Data', 'CyberColleague', 'sessions')
-  )
+  return process.env.CYBERCOLLEAGUE_STATE_DIR || application.getPath('feature.cybercolleague.state')
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const LONG_REQUEST_TIMEOUT_MS = 300_000
 
-export class CyberColleagueService {
+@Injectable('CyberColleagueService')
+@ServicePhase(Phase.WhenReady)
+export class CyberColleagueService extends BaseService {
   private process: ChildProcessWithoutNullStreams | null = null
   private nextId = 1
   private stdoutBuffer = ''
   private pending = new Map<number, PendingRequest>()
+  private activeExecution: Promise<unknown> | null = null
 
-  constructor(private readonly requestTimeoutMs: number = resolveRequestTimeoutMs()) {}
+  constructor(
+    private readonly requestTimeoutMs: number = resolveRequestTimeoutMs(),
+    private readonly managedExecutor: Pick<
+      CyberColleagueManagedExecutor,
+      'execute'
+    > = new CyberColleagueManagedExecutor()
+  ) {
+    super()
+  }
+
+  protected onInit(): void {
+    this.ipcHandle(IpcChannel.CyberColleague_Execute, (_event, message: string) => this.execute(message))
+    this.ipcHandle(IpcChannel.CyberColleague_Request, (_event, method: string, params: unknown, sessionKey?: string) =>
+      this.request(method, params, sessionKey)
+    )
+    this.ipcHandle(IpcChannel.CyberColleague_StreamChat, (event, text: string, sessionKey?: string) =>
+      this.requestStream(
+        'stream_chat',
+        { text },
+        (chunk) => event.sender.send('cybercolleague:chunk', chunk),
+        sessionKey
+      )
+    )
+  }
+
+  protected onStop(): void {
+    this.stop()
+  }
+
+  protected onDestroy(): void {
+    this.stop()
+  }
+
+  execute(message: string): Promise<unknown> {
+    const nextMessage = message.trim()
+    if (!nextMessage) {
+      return Promise.reject(new Error('执行指令不能为空。'))
+    }
+    if (this.activeExecution) return this.activeExecution
+
+    this.activeExecution = this.runManagedExecution(nextMessage).finally(() => {
+      this.activeExecution = null
+    })
+    return this.activeExecution
+  }
+
+  private async runManagedExecution(message: string): Promise<unknown> {
+    const reply = await this.managedExecutor.execute(message)
+    const handoff = await this.request('brain_handoff', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+    return { reply, handoff }
+  }
 
   start(): void {
     if (this.process) {
@@ -67,15 +136,18 @@ export class CyberColleagueService {
     }
 
     const cwd = resolveBridgeCwd()
-    const pythonPath = resolvePythonPath(cwd)
+    const bridgeExecutable = resolveBridgeExecutable(cwd)
 
-    if (!hasBridgeSource(cwd)) {
-      throw new Error(`CyberColleague Python source was not found under: ${cwd}`)
+    if (!bridgeExecutable && !hasBridgeSource(cwd)) {
+      throw new Error(`CyberColleague bridge runtime was not found under: ${cwd}`)
     }
 
     try {
-      const bridgeProcess = spawn(pythonPath, ['-m', 'cybercolleague.bridge'], {
+      const command = bridgeExecutable || resolvePythonPath(cwd)
+      const args = bridgeExecutable ? [] : ['-m', 'cybercolleague.bridge']
+      const bridgeProcess = spawn(command, args, {
         cwd,
+        windowsHide: true,
         env: {
           ...process.env,
           PYTHONUNBUFFERED: '1'
@@ -275,6 +347,10 @@ function hasBridgeSource(cwd: string): boolean {
   return existsSync(path.join(cwd, 'cybercolleague', 'bridge.py'))
 }
 
+function hasBridgeRuntime(cwd: string): boolean {
+  return Boolean(resolveBridgeExecutable(cwd)) || hasBridgeSource(cwd)
+}
+
 function resolveRequestTimeoutMs(): number {
   const configured = Number(process.env.CYBERCOLLEAGUE_REQUEST_TIMEOUT_MS)
   return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_REQUEST_TIMEOUT_MS
@@ -291,5 +367,3 @@ function toError(error: unknown): Error {
 
   return new Error(JSON.stringify(error))
 }
-
-export const cyberColleagueService = new CyberColleagueService()

@@ -22,7 +22,7 @@ vi.mock('@logger', () => ({
   }
 }))
 
-const { getSdkClient } = await import('../index')
+const { getSdkClient, resolveAnthropicApiHost } = await import('../index')
 
 function makeProvider(overrides: Partial<Provider> = {}): Provider {
   return {
@@ -78,5 +78,38 @@ describe('getSdkClient', () => {
       getSdkClient(provider)
       expect(mockAnthropicInstance._baseURL).toBe('https://gateway.example.com/api/anthropic')
     })
+  })
+})
+
+describe('resolveAnthropicApiHost', () => {
+  it('hydrates the official DeepSeek Anthropic endpoint for older provider profiles', () => {
+    const provider = makeProvider({
+      id: 'deepseek',
+      type: 'openai' as any,
+      apiHost: 'https://api.deepseek.com/v1',
+      anthropicApiHost: undefined
+    })
+
+    expect(resolveAnthropicApiHost(provider)).toBe('https://api.deepseek.com/anthropic')
+  })
+
+  it('keeps an explicitly configured Anthropic endpoint', () => {
+    const provider = makeProvider({
+      type: 'openai' as any,
+      apiHost: 'https://gateway.example.com/v1',
+      anthropicApiHost: ' https://gateway.example.com/anthropic '
+    })
+
+    expect(resolveAnthropicApiHost(provider)).toBe('https://gateway.example.com/anthropic')
+  })
+
+  it('does not guess an Anthropic endpoint for third-party OpenAI hosts', () => {
+    const provider = makeProvider({
+      type: 'openai' as any,
+      apiHost: 'https://deepseek.example.com/v1',
+      anthropicApiHost: undefined
+    })
+
+    expect(resolveAnthropicApiHost(provider)).toBeUndefined()
   })
 })

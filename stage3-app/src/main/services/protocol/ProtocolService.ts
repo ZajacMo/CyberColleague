@@ -13,9 +13,11 @@ import { handleMcpProtocolUrl } from './handlers/mcpInstall'
 import { handleNavigateProtocolUrl } from './handlers/navigate'
 import { handleProvidersProtocolUrl } from './handlers/providersImport'
 
+export const CYBERCOLLEAGUE_PROTOCOL = 'cybercolleague'
 export const CHERRY_STUDIO_PROTOCOL = 'cherrystudio'
 
-const DESKTOP_FILE_NAME = 'cherrystudio-url-handler.desktop'
+const SUPPORTED_PROTOCOLS = [CYBERCOLLEAGUE_PROTOCOL, CHERRY_STUDIO_PROTOCOL] as const
+const DESKTOP_FILE_NAME = 'cybercolleague-url-handler.desktop'
 const execAsync = promisify(exec)
 const logger = loggerService.withContext('ProtocolService')
 
@@ -43,14 +45,14 @@ export class ProtocolService extends BaseService {
     this.registerDisposable(() => app.removeListener('open-url', openUrlHandler))
 
     // 3) Windows/Linux second-instance: sole owner.
-    //    - argv carries `cherrystudio://...` → dispatch to URL handler; each handler
+    //    - argv carries a CyberColleague or legacy Cherry Studio URL → dispatch to its handler;
     //      self-routes focus (mcp / navigate raise Main, providers / oauth do not),
     //      so we never raise Main behind their backs.
     //    - argv carries no URL → plain re-launch (user double-clicked the icon while
     //      the app is running); surface the main window. MainWindowService is
     //      WhenReady, fully alive by the time any 'second-instance' can fire.
     const secondInstanceHandler = (_event: Electron.Event, argv: string[]) => {
-      const url = argv.find((arg) => arg.startsWith(`${CHERRY_STUDIO_PROTOCOL}://`))
+      const url = argv.find((arg) => SUPPORTED_PROTOCOLS.some((protocol) => arg.startsWith(`${protocol}://`)))
       if (url) {
         this.handleProtocolUrl(url)
       } else {
@@ -77,10 +79,14 @@ export class ProtocolService extends BaseService {
       if (process.argv.length >= 2) {
         const entry = process.argv[1]
         const absoluteEntry = path.isAbsolute(entry) ? entry : path.resolve(process.cwd(), entry)
-        app.setAsDefaultProtocolClient(CHERRY_STUDIO_PROTOCOL, process.execPath, [absoluteEntry])
+        for (const protocol of SUPPORTED_PROTOCOLS) {
+          app.setAsDefaultProtocolClient(protocol, process.execPath, [absoluteEntry])
+        }
       }
     } else {
-      app.setAsDefaultProtocolClient(CHERRY_STUDIO_PROTOCOL)
+      for (const protocol of SUPPORTED_PROTOCOLS) {
+        app.setAsDefaultProtocolClient(protocol)
+      }
     }
   }
 
@@ -141,13 +147,13 @@ export class ProtocolService extends BaseService {
   }
 
   private handleArgvForUrl(args: string[]) {
-    const url = args.find((arg) => arg.startsWith(CHERRY_STUDIO_PROTOCOL + '://'))
+    const url = args.find((arg) => SUPPORTED_PROTOCOLS.some((protocol) => arg.startsWith(`${protocol}://`)))
     if (url) this.handleProtocolUrl(url)
   }
 
   /**
    * Sets up deep linking for the AppImage build on Linux by creating a .desktop file.
-   * This allows the OS to open cherrystudio:// URLs with this App.
+   * This allows the OS to open CyberColleague and legacy Cherry Studio URLs with this App.
    */
   private async setupAppImageDeepLink(): Promise<void> {
     // Only run on Linux and when packaged as an AppImage
@@ -165,11 +171,11 @@ export class ProtocolService extends BaseService {
       }
 
       const desktopFileContent = `[Desktop Entry]
-Name=Cherry Studio
+Name=CyberColleague
 Exec=${escapePathForExec(appPath)} %U
 Terminal=false
 Type=Application
-MimeType=x-scheme-handler/${CHERRY_STUDIO_PROTOCOL};
+MimeType=x-scheme-handler/${CYBERCOLLEAGUE_PROTOCOL};x-scheme-handler/${CHERRY_STUDIO_PROTOCOL};
 NoDisplay=true
 `
 

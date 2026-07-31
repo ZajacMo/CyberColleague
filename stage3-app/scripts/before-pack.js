@@ -58,11 +58,15 @@ exports.default = async function (context) {
   const platform = platformToArch[platformName]
 
   // Download rtk binary for the target platform
-  try {
-    console.log(`Downloading rtk binary for ${platform}-${arch}...`)
-    execSync(`node "${path.join(__dirname, 'download-rtk-binaries.js')}" ${platform} ${arch}`, { stdio: 'inherit' })
-  } catch (error) {
-    console.warn(`Warning: rtk binary download failed (non-fatal): ${error.message}`)
+  if (process.env.SKIP_RTK_DOWNLOAD !== '1') {
+    try {
+      console.log(`Downloading rtk binary for ${platform}-${arch}...`)
+      execSync(`node "${path.join(__dirname, 'download-rtk-binaries.js')}" ${platform} ${arch}`, { stdio: 'inherit' })
+    } catch (error) {
+      console.warn(`Warning: rtk binary download failed (non-fatal): ${error.message}`)
+    }
+  } else {
+    console.log(`Skipping rtk binary download for ${platform}-${arch}`)
   }
 
   const downloadPackages = async () => {

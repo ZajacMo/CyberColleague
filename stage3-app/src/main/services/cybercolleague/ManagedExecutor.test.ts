@@ -1,0 +1,126 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@main/services/agents/services/SessionMessageOrchestrator', () => ({
+  sessionMessageOrchestrator: { createSessionMessage: vi.fn() }
+}))
+
+import { CyberColleagueManagedExecutor } from './ManagedExecutor'
+
+const temporaryRoots: string[] = []
+
+afterEach(async () => {
+  await Promise.all(temporaryRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })))
+})
+
+describe('CyberColleagueManagedExecutor', () => {
+  it('creates and runs its own managed colleague without user agent setup', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cybercolleague-executor-'))
+    temporaryRoots.push(root)
+    const managedAgent = {
+      id: 'managed-1',
+      type: 'claude-code',
+      name: 'CyberColleague',
+      model: 'kimi:kimi-k2',
+      accessiblePaths: [path.join(root, 'cybercolleague')],
+      configuration: { cybercolleague_managed: true },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }
+    const managedSession = {
+      ...managedAgent,
+      id: 'session-1',
+      agentId: managedAgent.id,
+      agentType: 'claude-code'
+    }
+    const agents = {
+      listAgents: vi.fn().mockResolvedValue({ agents: [], total: 0 }),
+      createAgent: vi.fn().mockResolvedValue(managedAgent)
+    }
+    const sessions = {
+      listSessions: vi.fn().mockResolvedValue({ sessions: [], total: 0 }),
+      createSession: vi.fn().mockResolvedValue(managedSession)
+    }
+    const messages = {
+      createSessionMessage: vi.fn().mockResolvedValue({
+        stream: new ReadableStream({
+          start(controller) {
+            controller.enqueue({ type: 'text-delta', text: '我先检查内部工作区。' })
+            controller.enqueue({ type: 'text-end' })
+            controller.enqueue({ type: 'text-delta', text: '已完成第一轮检查。' })
+            controller.enqueue({ type: 'text-end' })
+            controller.close()
+          }
+        }),
+        completion: Promise.resolve({})
+      })
+    }
+    const executor = new CyberColleagueManagedExecutor({
+      agents: agents as never,
+      sessions: sessions as never,
+      models: {
+        getModels: vi.fn().mockResolvedValue({
+          object: 'list',
+          data: [
+            {
+              id: 'kimi:kimi-k2',
+              object: 'model',
+              created: 1,
+              name: 'Kimi K2',
+              owned_by: 'Kimi',
+              provider: 'kimi',
+              provider_model_id: 'kimi-k2',
+              provider_type: 'anthropic'
+            }
+          ]
+        })
+      },
+      messages: () => messages as never,
+      getPreferredModelId: () => 'kimi::kimi-k2',
+      getWorkspaceRoot: () => root
+    })
+
+    await expect(executor.execute('继续推进当前任务。')).resolves.toBe('已完成第一轮检查。')
+    expect(agents.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'CyberColleague',
+        model: 'kimi:kimi-k2',
+        accessiblePaths: [path.join(root, 'cybercolleague')],
+        configuration: expect.objectContaining({ cybercolleague_managed: true })
+      })
+    )
+    expect(sessions.createSession).toHaveBeenCalledWith('managed-1', { name: '主要任务' })
+    expect(messages.createSessionMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'session-1', agentId: 'managed-1' }),
+      { content: '继续推进当前任务。' },
+      expect.any(AbortController),
+      { persist: true, displayContent: '继续推进当前任务。' }
+    )
+  })
+
+  it('explains how to enable automatic execution when no compatible model is configured', async () => {
+    const executor = new CyberColleagueManagedExecutor({
+      agents: {
+        listAgents: vi.fn().mockResolvedValue({ agents: [], total: 0 }),
+        createAgent: vi.fn()
+      } as never,
+      sessions: {
+        listSessions: vi.fn(),
+        createSession: vi.fn()
+      } as never,
+      models: {
+        getModels: vi.fn().mockResolvedValue({ object: 'list', data: [] })
+      },
+      messages: {
+        createSessionMessage: vi.fn()
+      } as never,
+      getPreferredModelId: () => null,
+      getWorkspaceRoot: () => '/unused'
+    })
+
+    await expect(executor.execute('继续')).rejects.toThrow('请先在“模型服务”中启用')
+  })
+})

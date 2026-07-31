@@ -1,5 +1,6 @@
 import type { Tab } from '@renderer/hooks/useTabs'
 import {
+  BrainCircuit,
   FileSearch,
   Folder,
   Globe,
@@ -41,6 +42,7 @@ describe('getTabIcon', () => {
     ['/app/files', Folder],
     ['/app/notes', NotepadText],
     ['/app/openclaw', OpenClawSidebarIcon],
+    ['/app/cybercolleague', BrainCircuit],
     ['/app/library', Library],
     ['/app/mini-app', LayoutGrid]
   ])('returns the shared app icon for %s', (url, Icon) => {

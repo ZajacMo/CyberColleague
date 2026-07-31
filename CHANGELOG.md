@@ -7,6 +7,7 @@
 - `BrainSession`, `BrainPhase`, and `BrainMemoryLayer` for a shared three-phase task brain.
 - `BrainSession.build_brain_handoff()` so Cherry/Hermes execution agents can consume shared memory instead of a one-off final prompt.
 - Service, HTTP API, CLI, and JSON-RPC bridge entry points for starting a brain, switching phase, writing memory, and reading brain handoff.
+- Cherry Studio MCP `health_check` tool for bridge availability and cwd/python diagnostics.
 - Cherry Studio MCP `brain_start` tool that initializes the shared brain and first-phase checklist together.
 - Cherry Studio MCP tools for brain handoff, phase switching, and shared memory writes.
 - Cherry Studio MCP `brain_recall_long_term` tool that recalls workspace `agent-memory` into the shared brain `long_term` layer.

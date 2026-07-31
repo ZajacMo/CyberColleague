@@ -4883,6 +4883,53 @@
       },
       "title": "開發環境元件測試"
     },
+    "cyberColleague": {
+      "checking": "正在檢查執行環境",
+      "continueAutomatically": "自動繼續",
+      "currentTask": "目前任務",
+      "description": "告訴同事你要的結果，它會持續了解內容、推進工作、驗證並交付。",
+      "goalHint": "先寫清楚結果；CyberColleague 會在同一工作階段保留階段、進度和必要內容。",
+      "goalLabel": "你希望同事完成什麼？",
+      "goalPlaceholder": "例如：整理本週會議資料，完成產品週報並檢查資料來源",
+      "latestResult": "最近結果",
+      "newTask": "開始新任務",
+      "nextAction": "下一步",
+      "nextActions": {
+        "complete": "任務已交付",
+        "deep_research": "深入閱讀資料並補齊關鍵事實",
+        "execution": "執行計畫並驗證結果",
+        "quick_intake": "收集目前工作區與必要內容"
+      },
+      "noTask": "目前沒有進行中的任務，可以從下方開始第一項工作。",
+      "operationFailed": "這輪工作沒有完成",
+      "orchestrationDescription": "系統會按需安排研究、執行和複核，無需手動設定。",
+      "phase": "階段",
+      "phaseNames": {
+        "deep_research": "深入研究",
+        "execution": "執行與驗證",
+        "quick_intake": "快速了解"
+      },
+      "progress": "進度",
+      "progressValue": "已完成 {{completed}} · 待處理 {{pending}}",
+      "readinessDescription": "工作階段狀態會儲存在本機；安裝包使用內建橋接執行環境，無需另裝 Python。",
+      "ready": "執行正常",
+      "resume": "恢復並重新整理任務",
+      "retry": "重試",
+      "sidebarLabel": "賽博同事",
+      "start": "交給同事",
+      "status": {
+        "ACTING": "執行中",
+        "DELIVERED": "已交付",
+        "DONE": "已完成",
+        "NEEDS_REVIEW": "需要複核",
+        "NEW": "準備中",
+        "READY_TO_ACT": "可以執行",
+        "VERIFYING": "驗證中",
+        "WAITING_FOR_USER": "等待補充"
+      },
+      "title": "CyberColleague 工作台",
+      "unavailable": "執行環境不可用"
+    },
     "data": {
       "app_data": {
         "copy_data_option": "複製資料，會在重新啟動後將原始目錄的資料複製到新目錄",
