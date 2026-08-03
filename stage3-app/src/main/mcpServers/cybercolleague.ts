@@ -1,10 +1,6 @@
+import { application } from '@application'
 import { loggerService } from '@logger'
-import {
-  cyberColleagueService,
-  resolveBridgeCwd,
-  resolveBridgeStateDir,
-  resolvePythonPath
-} from '@main/services/CyberColleagueService'
+import { resolveBridgeCwd, resolveBridgeStateDir, resolvePythonPath } from '@main/services/CyberColleagueService'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
@@ -95,6 +91,25 @@ const INGEST_INFO_TOOL: Tool = {
       }
     },
     required: ['text']
+  }
+}
+
+const ANSWER_CHECKLIST_TOOL: Tool = {
+  name: 'answer_checklist',
+  description: '把已经明确的信息写入指定清单项；适合从用户目标或材料中整理出确定事实后使用',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      slot_key: {
+        type: 'string',
+        description: 'Checklist slot key returned by get_checklist'
+      },
+      text: {
+        type: 'string',
+        description: 'Specific, confirmed information for this checklist slot'
+      }
+    },
+    required: ['slot_key', 'text']
   }
 }
 
@@ -390,6 +405,7 @@ const TOOLS: Tool[] = [
   START_TASK_TOOL,
   BRAIN_START_TOOL,
   INGEST_INFO_TOOL,
+  ANSWER_CHECKLIST_TOOL,
   OBSERVE_CONTEXT_TOOL,
   CAPTURE_SCREEN_TOOL,
   PLAN_UPDATE_TOOL,
@@ -411,9 +427,9 @@ class CyberColleagueServer {
   private agentId?: string
   private sessionKey?: string
 
-  constructor(agentId?: string, sessionId?: string) {
+  constructor(agentId?: string, sessionId?: string, sessionKeyOverride?: string) {
     this.agentId = agentId
-    this.sessionKey = sessionId ? `${agentId || 'agent'}:${sessionId}` : agentId
+    this.sessionKey = sessionKeyOverride || (sessionId ? `${agentId || 'agent'}:${sessionId}` : agentId)
     this.mcpServer = new McpServer(
       {
         name: 'cybercolleague',
@@ -478,6 +494,11 @@ class CyberColleagueServer {
         return await this.requestBridge('brain_start', { goal: requiredString(args, 'goal') })
       case 'ingest_info':
         return await this.requestBridge('ingest', { text: requiredString(args, 'text') })
+      case 'answer_checklist':
+        return await this.requestBridge('answer_checklist', {
+          slot_key: requiredString(args, 'slot_key'),
+          text: requiredString(args, 'text')
+        })
       case 'observe_context':
         assertContextProvided(args)
         {
@@ -585,7 +606,7 @@ class CyberColleagueServer {
     const workspace = await getPrimaryAgentWorkspace(this.agentId)
     const capture = await capturePrimaryDesktop(workspace)
     const observed = await this.requestBridge('observe_context', {
-      content: `Cherry Studio captured the primary desktop (${capture.width}x${capture.height}).`,
+      content: `CyberColleague captured the primary desktop (${capture.width}x${capture.height}).`,
       title: 'Current desktop',
       uri_or_path: capture.path,
       source: 'screen',
@@ -631,9 +652,8 @@ class CyberColleagueServer {
   }
 
   private requestBridge(method: string, params: JsonRecord): Promise<unknown> {
-    return this.sessionKey
-      ? cyberColleagueService.request(method, params, this.sessionKey)
-      : cyberColleagueService.request(method, params)
+    const service = application.get('CyberColleagueService')
+    return this.sessionKey ? service.request(method, params, this.sessionKey) : service.request(method, params)
   }
 }
 

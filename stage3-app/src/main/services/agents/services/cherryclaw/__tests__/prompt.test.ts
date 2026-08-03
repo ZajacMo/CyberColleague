@@ -312,6 +312,16 @@ describe('PromptBuilder', () => {
       expect(result).toMatch(/6 months|durable/i)
     })
 
+    it('continues the shared desktop brain before starting a replacement goal', () => {
+      const result = builder.buildToolGuidance()
+      const tickInstruction = result.indexOf('mcp__cybercolleague__collaboration_tick')
+      const startInstruction = result.indexOf('mcp__cybercolleague__brain_start')
+
+      expect(tickInstruction).toBeGreaterThanOrEqual(0)
+      expect(startInstruction).toBeGreaterThan(tickInstruction)
+      expect(result).toMatch(/active desktop task|shared desktop task/i)
+    })
+
     it('returns the same content soul-mode buildSystemPrompt embeds (with claw)', async () => {
       setupFiles({})
       const soulPrompt = await builder.buildSystemPrompt('/workspace')

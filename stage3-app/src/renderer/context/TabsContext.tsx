@@ -442,6 +442,24 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     return removeAttachRequest
   }, [attachTab])
 
+  // Navigate the main window to a local app route requested by the main process.
+  useEffect(() => {
+    if (!window.electron?.ipcRenderer) return
+
+    const removeNavigateRequest = window.electron.ipcRenderer.on(
+      IpcChannel.Tab_Navigate,
+      (_event: unknown, url: unknown) => {
+        if (typeof url !== 'string' || !url.startsWith('/app/')) {
+          logger.warn('Ignored unsafe tab navigation request', { url })
+          return
+        }
+        openTab(url)
+      }
+    )
+
+    return removeNavigateRequest
+  }, [openTab])
+
   /**
    * Get the currently active tab
    */

@@ -93,6 +93,11 @@ export function buildPathRegistry() {
     // MCP memory server's knowledge-graph JSON for the built-in MCP server
     'feature.mcp.memory_file': path.join(CHERRY_HOME, 'config', 'memory.json'),
 
+    // CyberColleague
+    'feature.cybercolleague.runtime': path.join(appExtraResources, 'cybercolleague-runtime'),
+    'feature.cybercolleague.state': path.join(appUserDataData, 'CyberColleague', 'sessions'),
+    'feature.cybercolleague.captures': path.join(appUserDataData, 'CyberColleague', 'captures'),
+
     // Copilot token
     'feature.copilot.token_file': path.join(CHERRY_HOME, 'config', '.copilot_token'),
 
@@ -187,6 +192,7 @@ const NO_ENSURE = [
   'app.root.resources.binaries',
   'app.database.migrations',
   'feature.provider_registry.data',
+  'feature.cybercolleague.runtime',
   'feature.agents.builtin',
   'feature.agents.skills.builtin'
 ] as const satisfies readonly NoEnsureEntry[]

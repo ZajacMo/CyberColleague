@@ -67,6 +67,7 @@
 
 | Tool | 用途 |
 |---|---|
+| `health_check` | 检查 CyberColleague Python bridge 是否在线，并返回 cwd/python 诊断信息 |
 | `brain_start` | 初始化同一个三阶段共享大脑，并建立第一阶段信息清单 |
 | `start_task` | 开始任务并生成第一层信息清单 |
 | `ingest_info` | 将用户说明/材料填入清单 |

@@ -9,6 +9,15 @@ const mockRealpath = vi.fn()
 const mockCapturePrimaryDesktop = vi.fn()
 const mockCheckReadiness = vi.fn()
 
+vi.mock('@application', () => ({
+  application: {
+    get: (name: string) => {
+      if (name === 'CyberColleagueService') return { request: mockRequest }
+      throw new Error(`Unexpected service: ${name}`)
+    }
+  }
+}))
+
 vi.mock('node:fs/promises', () => ({
   readFile: (...args: unknown[]) => mockReadFile(...args),
   readdir: (...args: unknown[]) => mockReaddir(...args),
@@ -23,9 +32,6 @@ vi.mock('@data/services/AgentService', () => ({
 }))
 
 vi.mock('@main/services/CyberColleagueService', () => ({
-  cyberColleagueService: {
-    request: mockRequest
-  },
   resolveBridgeCwd: () => '/repo/CyberColleague',
   resolveBridgeStateDir: () => '/user-data/CyberColleague/sessions',
   resolvePythonPath: () => '/repo/CyberColleague/.venv/bin/python'
@@ -42,8 +48,8 @@ vi.mock('../cybercolleagueReadiness', () => ({
 const { default: CyberColleagueServer } = await import('../cybercolleague')
 type CyberColleagueServerInstance = InstanceType<typeof CyberColleagueServer>
 
-function createServer(agentId?: string) {
-  return new CyberColleagueServer(agentId)
+function createServer(agentId?: string, sessionId?: string, sessionKeyOverride?: string) {
+  return new CyberColleagueServer(agentId, sessionId, sessionKeyOverride)
 }
 
 async function callTool(server: CyberColleagueServerInstance, name: string, args: Record<string, unknown> = {}) {
@@ -84,6 +90,18 @@ describe('CyberColleagueServer', () => {
     mockCheckReadiness.mockResolvedValue({ ready: true, blocking_checks: [] })
   })
 
+  it('can join the persistent desktop task brain from an agent session', async () => {
+    const server = createServer('agent_1', 'session_1', 'desktop:primary')
+
+    await callTool(server, 'brain_start', { goal: 'Ship the desktop test release' })
+
+    expect(mockRequest).toHaveBeenCalledWith(
+      'brain_start',
+      { goal: 'Ship the desktop test release' },
+      'desktop:primary'
+    )
+  })
+
   it('exposes shared brain tools', async () => {
     const server = createServer()
 
@@ -94,6 +112,7 @@ describe('CyberColleagueServer', () => {
     expect(names).toContain('readiness_check')
     expect(names).toContain('collaboration_tick')
     expect(names).toContain('brain_start')
+    expect(names).toContain('answer_checklist')
     expect(names).toContain('observe_context')
     expect(names).toContain('capture_screen')
     expect(names).toContain('plan_update')
@@ -241,6 +260,21 @@ describe('CyberColleagueServer', () => {
     expect(result.content[0].text).toContain('Execution contract')
   })
 
+  it('writes a confirmed fact to one visible checklist slot', async () => {
+    const server = createServer()
+    mockRequest.mockResolvedValue({ progress: { filled: 2, total: 6 } })
+
+    await callTool(server, 'answer_checklist', {
+      slot_key: 'constraint',
+      text: 'Ask before any paid experiment.'
+    })
+
+    expect(mockRequest).toHaveBeenCalledWith('answer_checklist', {
+      slot_key: 'constraint',
+      text: 'Ask before any paid experiment.'
+    })
+  })
+
   it('records observed work context with provenance', async () => {
     const server = createServer('agent_1')
     mockRequest.mockResolvedValue({
@@ -337,7 +371,7 @@ describe('CyberColleagueServer', () => {
     expect(mockRequest).toHaveBeenCalledWith(
       'observe_context',
       {
-        content: 'Cherry Studio captured the primary desktop (1920x1080).',
+        content: 'CyberColleague captured the primary desktop (1920x1080).',
         title: 'Current desktop',
         uri_or_path: '/workspace/test/.cybercolleague/captures/desktop/current.png',
         source: 'screen',

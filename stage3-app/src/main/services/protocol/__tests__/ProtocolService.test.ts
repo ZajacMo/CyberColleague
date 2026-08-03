@@ -113,11 +113,12 @@ describe('ProtocolService', () => {
 
   it('registers the packaged protocol handler without dev arguments', async () => {
     setDefaultApp(false)
-    process.argv = ['Cherry Studio.exe']
+    process.argv = ['CyberColleague.exe']
 
     await (service as any).onInit()
 
-    expect(appMock.setAsDefaultProtocolClient).toHaveBeenCalledTimes(1)
+    expect(appMock.setAsDefaultProtocolClient).toHaveBeenCalledTimes(2)
+    expect(appMock.setAsDefaultProtocolClient).toHaveBeenCalledWith('cybercolleague')
     expect(appMock.setAsDefaultProtocolClient).toHaveBeenCalledWith('cherrystudio')
   })
 
@@ -127,7 +128,10 @@ describe('ProtocolService', () => {
 
     await (service as any).onInit()
 
-    expect(appMock.setAsDefaultProtocolClient).toHaveBeenCalledTimes(1)
+    expect(appMock.setAsDefaultProtocolClient).toHaveBeenCalledTimes(2)
+    expect(appMock.setAsDefaultProtocolClient).toHaveBeenCalledWith('cybercolleague', process.execPath, [
+      path.resolve(process.cwd(), '.')
+    ])
     expect(appMock.setAsDefaultProtocolClient).toHaveBeenCalledWith('cherrystudio', process.execPath, [
       path.resolve(process.cwd(), '.')
     ])
@@ -160,16 +164,16 @@ describe('ProtocolService', () => {
       return call[1] as (event: unknown, argv: string[]) => void
     }
 
-    it('dispatches the URL when argv carries a cherrystudio:// deep link', async () => {
+    it('dispatches the URL when argv carries a cybercolleague:// deep link', async () => {
       await (service as any).onInit()
       const handler = getSecondInstanceHandler()
 
-      handler({}, ['/path/to/electron', '.', 'cherrystudio://oauth/callback?code=abc'])
+      handler({}, ['/path/to/electron', '.', 'cybercolleague://oauth/callback?code=abc'])
 
       expect(mainWindowServiceMock.showMainWindow).not.toHaveBeenCalled()
       expect(cherryInOauthServiceMock.handleOAuthCallback).toHaveBeenCalledTimes(1)
       const url = cherryInOauthServiceMock.handleOAuthCallback.mock.calls[0][0] as URL
-      expect(url.href).toBe('cherrystudio://oauth/callback?code=abc')
+      expect(url.href).toBe('cybercolleague://oauth/callback?code=abc')
       expect(windowManagerMock.broadcast).not.toHaveBeenCalled()
     })
 

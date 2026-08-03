@@ -14,6 +14,34 @@ import { withoutTrailingApiVersion } from '@shared/utils/api'
 import type { Provider } from '@types'
 
 const logger = loggerService.withContext('anthropic-sdk')
+const DEEPSEEK_ANTHROPIC_PATH = '/anthropic'
+
+/**
+ * Resolve an Anthropic-compatible endpoint without requiring users to maintain
+ * a second host field for providers whose official API exposes both protocols.
+ *
+ * Older CyberColleague profiles may predate `anthropicApiHost`, so the official
+ * DeepSeek host is upgraded in memory instead of forcing a manual provider edit.
+ */
+export function resolveAnthropicApiHost(provider: Provider): string | undefined {
+  const configuredHost = provider.anthropicApiHost?.trim()
+  if (configuredHost) return configuredHost
+  if (provider.type === 'anthropic') return provider.apiHost
+
+  const apiHost = provider.apiHost?.trim()
+  if (!apiHost) return undefined
+
+  try {
+    const url = new URL(apiHost)
+    if (url.hostname !== 'api.deepseek.com') return undefined
+    url.pathname = DEEPSEEK_ANTHROPIC_PATH
+    url.search = ''
+    url.hash = ''
+    return url.toString().replace(/\/$/, '')
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * Creates and configures an Anthropic SDK client for API-key authenticated
@@ -21,10 +49,7 @@ const logger = loggerService.withContext('anthropic-sdk')
  * pass the same `apiHost` they store for OpenAI-shaped requests.
  */
 export function getSdkClient(provider: Provider, extraHeaders?: Record<string, string | string[]>): Anthropic {
-  const rawBaseURL =
-    provider.type === 'anthropic'
-      ? provider.apiHost
-      : (provider.anthropicApiHost && provider.anthropicApiHost.trim()) || provider.apiHost
+  const rawBaseURL = resolveAnthropicApiHost(provider) || provider.apiHost
   const baseURL = withoutTrailingApiVersion(rawBaseURL)
 
   logger.debug('Anthropic API baseURL', { baseURL, providerId: provider.id })

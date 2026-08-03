@@ -12,6 +12,7 @@ import { AppMenuService } from '@main/services/AppMenuService'
 import { AppUpdaterService } from '@main/services/AppUpdaterService'
 import { CherryInOauthService } from '@main/services/CherryInOauthService'
 import { CodeCliService } from '@main/services/CodeCliService'
+import { CyberColleagueService } from '@main/services/CyberColleagueService'
 import { FileManager } from '@main/services/file/FileManager'
 import { DirectoryTreeManager } from '@main/services/file/tree/DirectoryTreeManager'
 import { FileProcessingOrchestrationService, TesseractRuntimeService } from '@main/services/fileProcessing'
@@ -76,6 +77,7 @@ export const services = {
   AnalyticsService,
   AppMenuService,
   CodeCliService,
+  CyberColleagueService,
   LanTransferService,
   FileManager,
   DirectoryTreeManager,

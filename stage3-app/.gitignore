@@ -39,6 +39,7 @@ mcp_server
 stats.html
 .eslintcache
 resources/binaries/
+build/cybercolleague-runtime/
 
 # ENV
 .env

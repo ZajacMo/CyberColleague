@@ -94,6 +94,7 @@ export enum IpcChannel {
   Python_ExecutionResponse = 'python:execution-response',
 
   // CyberColleague
+  CyberColleague_Execute = 'cybercolleague:execute',
   CyberColleague_Request = 'cybercolleague:request',
   CyberColleague_StreamChat = 'cybercolleague:stream-chat',
 
@@ -178,6 +179,7 @@ export enum IpcChannel {
   // Tab
   Tab_Attach = 'tab:attach',
   Tab_Detach = 'tab:detach',
+  Tab_Navigate = 'tab:navigate',
   Tab_MoveWindow = 'tab:move-window',
   Tab_TryAttach = 'tab:try-attach',
   Tab_DragEnd = 'tab:drag-end',

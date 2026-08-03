@@ -11,6 +11,9 @@ from typing import Any
 
 from .intake import ContextSource
 
+DEFAULT_MAX_CAPTURE_RECORDS = 200
+DEFAULT_MAX_CAPTURE_BYTES = 256 * 1024 * 1024
+
 
 @dataclass
 class CaptureRecord:
@@ -55,6 +58,8 @@ class CaptureStore:
     """Store screen frames and extraction records under a local directory."""
 
     root: Path
+    max_records: int | None = DEFAULT_MAX_CAPTURE_RECORDS
+    max_bytes: int | None = DEFAULT_MAX_CAPTURE_BYTES
     records: list[CaptureRecord] = field(default_factory=list)
 
     def add(self, record: CaptureRecord, image_bytes: bytes | None = None) -> CaptureRecord:
@@ -70,6 +75,8 @@ class CaptureStore:
         with (self.root / "records.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record.to_dict(), ensure_ascii=False) + "\n")
         self.records.append(record)
+        if self._enforce_retention():
+            self._rewrite_records()
         return record
 
     def all(self) -> list[CaptureRecord]:
@@ -87,3 +94,52 @@ class CaptureStore:
             for line in handle:
                 if line.strip():
                     self.records.append(CaptureRecord.from_dict(json.loads(line)))
+        if self._enforce_retention():
+            self._rewrite_records()
+
+    def _enforce_retention(self) -> bool:
+        removed: list[CaptureRecord] = []
+
+        if self.max_records is not None:
+            while len(self.records) > max(1, self.max_records):
+                removed.append(self.records.pop(0))
+
+        if self.max_bytes is not None:
+            frame_bytes = sum(self._frame_size(record) for record in self.records)
+            while frame_bytes > max(0, self.max_bytes) and len(self.records) > 1:
+                record = self.records.pop(0)
+                frame_bytes -= self._frame_size(record)
+                removed.append(record)
+
+        for record in removed:
+            frame_path = self._frame_path(record)
+            if frame_path is not None:
+                frame_path.unlink(missing_ok=True)
+        return bool(removed)
+
+    def _frame_size(self, record: CaptureRecord) -> int:
+        frame_path = self._frame_path(record)
+        if frame_path is None:
+            return 0
+        try:
+            return frame_path.stat().st_size
+        except OSError:
+            return 0
+
+    def _frame_path(self, record: CaptureRecord) -> Path | None:
+        if not record.image_path:
+            return None
+        root = self.root.resolve()
+        candidate = (root / record.image_path).resolve()
+        if not candidate.is_relative_to(root):
+            return None
+        return candidate
+
+    def _rewrite_records(self) -> None:
+        records_path = self.root / "records.jsonl"
+        temporary_path = self.root / "records.jsonl.tmp"
+        contents = "".join(
+            json.dumps(record.to_dict(), ensure_ascii=False) + "\n" for record in self.records
+        )
+        temporary_path.write_text(contents, encoding="utf-8")
+        temporary_path.replace(records_path)

@@ -181,6 +181,37 @@ class TestCaptureStore:
         assert (tmp_path / "frames" / "frame1.png").read_bytes() == image_bytes
         assert restored_store.all() == [stored]
 
+    def test_add_prunes_oldest_records_and_frames(self, tmp_path: Path):
+        """Test capture retention keeps the newest records and removes old PNG files."""
+        store = CaptureStore(tmp_path, max_records=2, max_bytes=None)
+
+        store.add(CaptureRecord(id="frame1"), image_bytes=png_bytes("black"))
+        store.add(CaptureRecord(id="frame2"), image_bytes=png_bytes("green"))
+        store.add(CaptureRecord(id="frame3"), image_bytes=png_bytes("blue"))
+
+        assert [record.id for record in store.all()] == ["frame2", "frame3"]
+        assert not (tmp_path / "frames" / "frame1.png").exists()
+        assert (tmp_path / "frames" / "frame2.png").exists()
+        assert (tmp_path / "frames" / "frame3.png").exists()
+
+        restored_store = CaptureStore(tmp_path, max_records=2, max_bytes=None)
+        restored_store.load()
+        assert [record.id for record in restored_store.all()] == ["frame2", "frame3"]
+
+    def test_load_prunes_existing_store_to_byte_budget(self, tmp_path: Path):
+        """Test loading an older store compacts it to the configured byte budget."""
+        unlimited_store = CaptureStore(tmp_path, max_records=None, max_bytes=None)
+        unlimited_store.add(CaptureRecord(id="frame1"), image_bytes=b"a" * 8)
+        unlimited_store.add(CaptureRecord(id="frame2"), image_bytes=b"b" * 8)
+        unlimited_store.add(CaptureRecord(id="frame3"), image_bytes=b"c" * 8)
+
+        bounded_store = CaptureStore(tmp_path, max_records=None, max_bytes=16)
+        bounded_store.load()
+
+        assert [record.id for record in bounded_store.all()] == ["frame2", "frame3"]
+        assert not (tmp_path / "frames" / "frame1.png").exists()
+        assert (tmp_path / "records.jsonl").read_text(encoding="utf-8").count("\n") == 2
+
 
 class TestScreenObserver:
     """Test screen observer capture, diffing, and workflow ingestion."""

@@ -17,6 +17,7 @@ vi.mock('@renderer/i18n', () => ({
         'title.code': 'Code',
         'title.notes': '笔记',
         'title.openclaw': 'OpenClaw',
+        'settings.cyberColleague.sidebarLabel': '赛博同事',
         'title.settings': '设置'
       }
       return translations[key] || key
@@ -47,6 +48,7 @@ describe('routeTitle', () => {
         ['/app/code', 'Code'],
         ['/app/notes', '笔记'],
         ['/app/openclaw', 'OpenClaw'],
+        ['/app/cybercolleague', '赛博同事'],
         ['/settings', '设置']
       ])('should return correct title for %s', (url, expectedTitle) => {
         expect(getDefaultRouteTitle(url)).toBe(expectedTitle)

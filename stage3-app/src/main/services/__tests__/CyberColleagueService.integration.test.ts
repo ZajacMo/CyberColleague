@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { CyberColleagueService } from '../CyberColleagueService'
 
@@ -22,6 +22,10 @@ const originalEnvironment = {
 describe('CyberColleagueService real bridge', () => {
   let service: CyberColleagueService | undefined
   let stateDirectory: string | undefined
+
+  beforeEach(() => {
+    CyberColleagueService.resetInstances()
+  })
 
   afterEach(() => {
     service?.stop()
@@ -67,6 +71,7 @@ describe('CyberColleagueService real bridge', () => {
       'agent:resume-test'
     )
     service.stop()
+    CyberColleagueService.resetInstances()
     service = new CyberColleagueService(5_000)
 
     const restored = (await service.request('brain_handoff', {}, 'agent:resume-test')) as {
@@ -113,6 +118,7 @@ describe('CyberColleagueService real bridge', () => {
 
     await service.request('plan_update', { steps: ['Run and verify the baseline'] }, sessionKey)
     service.stop()
+    CyberColleagueService.resetInstances()
     service = new CyberColleagueService(5_000)
 
     directive = (await service.request('collaboration_tick', {}, sessionKey)) as CollaborationDirective

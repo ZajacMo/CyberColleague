@@ -46,7 +46,7 @@ describe('checkCyberColleagueReadiness', () => {
     expect(result.ready).toBe(false)
     expect(result.blocking_checks).toContain('screen_capture')
     expect(result.actions).toContain(
-      'Enable Screen Recording for Cherry Studio in System Settings, then restart the app.'
+      'Enable Screen Recording for CyberColleague in System Settings, then restart the app.'
     )
   })
 

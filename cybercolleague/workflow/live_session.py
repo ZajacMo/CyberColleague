@@ -11,7 +11,7 @@ from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
 
 from .deep_reading import DeepReader, DeepReadResult
 from .digestion import ClarificationStyle
-from .information_checklist import ChecklistEngine, InformationChecklist, IntakeDelta
+from .information_checklist import ChecklistEngine, InformationChecklist, IntakeDelta, SlotStatus
 from .intake_queue import IntakeQueue
 from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
@@ -111,8 +111,49 @@ class LiveSession:
             if local
             else engine.build_checklist(resolved_goal)
         )
+        if resolved_goal:
+            goal_slot = next(
+                (slot for slot in self.checklist.slots if slot.key == ContextRole.GOAL.value),
+                None,
+            )
+            if goal_slot is not None:
+                goal_slot.status = SlotStatus.FILLED
+                goal_slot.value = resolved_goal
         self.intake_queue = IntakeQueue(engine=engine, checklist=self.checklist)
         return self.checklist
+
+    def answer_checklist_slot(self, slot_key: str, text: str) -> InformationChecklist:
+        """Record a precise user answer for one visible checklist slot."""
+        normalized_key = slot_key.strip()
+        normalized_text = text.strip()
+        if not normalized_key or not normalized_text:
+            raise ValueError("slot_key and text are required")
+        if self.checklist is None:
+            self.start_task_local(self.session.work.goal)
+        checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
+        slot = next((item for item in checklist.slots if item.key == normalized_key), None)
+        if slot is None:
+            raise ValueError(f"unknown checklist slot: {normalized_key}")
+
+        self._checklist_engine().apply_delta(
+            checklist,
+            IntakeDelta(
+                filled=[{"key": normalized_key, "value": normalized_text}],
+                summary=normalized_text,
+            ),
+        )
+        try:
+            role = ContextRole(normalized_key)
+        except ValueError:
+            role = ContextRole.IMPORTANT_NOTE
+        self.session.add_user_context(
+            normalized_text,
+            title=slot.description,
+            role=role,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+        )
+        return checklist
 
     def ingest(
         self,
@@ -249,6 +290,21 @@ class LiveSession:
                 for existing in raw_questions
                 if str(existing).strip() != normalized
             ]
+
+    def answer_deep_question(self, question: str, text: str) -> None:
+        """Store a user's research clarification and close the matching question."""
+        normalized_question = question.strip()
+        normalized_text = text.strip()
+        if not normalized_question or not normalized_text:
+            raise ValueError("question and text are required")
+        self.session.add_user_context(
+            normalized_text,
+            title=normalized_question,
+            role=ContextRole.IMPORTANT_NOTE,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+        )
+        self.mark_deep_question_answered(normalized_question)
 
     def _remember_deep_questions(self, results: list[DeepReadResult]) -> None:
         questions = list(self._deep_questions)
