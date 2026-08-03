@@ -145,7 +145,7 @@ def test_start_task_then_get_checklist_returns_checklist():
     assert started["ok"] is True
     assert started["result"]["checklist"]["goal"] == "测试任务"
     assert bridge.live.session.work.goal == "测试任务"
-    assert started["result"]["progress"] == {"filled": 0, "total": 2}
+    assert started["result"]["progress"] == {"filled": 1, "total": 2}
     assert fetched["result"]["checklist"] is not None
     assert fetched["result"]["checklist"]["slots"][0]["key"] == "goal"
 
@@ -168,7 +168,107 @@ def test_brain_start_initializes_goal_phase_and_checklist():
     assert result["goal"] == "Build the shared brain MVP"
     assert result["current_phase"] == "quick_intake"
     assert result["checklist"]["goal"] == "Build the shared brain MVP"
-    assert result["progress"] == {"filled": 0, "total": 6}
+    assert result["progress"] == {"filled": 1, "total": 6}
+    assert result["checklist"]["slots"][0]["value"] == "Build the shared brain MVP"
+
+
+def test_project_overview_combines_intake_materials_and_research():
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Reproduce a paper baseline"}},
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "observe_context",
+            "params": {
+                "title": "paper.pdf",
+                "uri_or_path": "/tmp/paper.pdf",
+                "content": "The baseline paper supplied by the user.",
+                "source": "pdf",
+                "role": "reference",
+            },
+        },
+    )
+    item = bridge.live.session.context.items[-1]
+    item.metadata["deep_summary"] = "The paper reports an accuracy of 91.2%."
+    item.metadata["deep_questions"] = ["Which split produced 91.2%?"]
+
+    response = handle_request(
+        bridge,
+        {"id": 3, "method": "project_overview", "params": {}},
+    )
+
+    assert response["ok"] is True
+    overview = response["result"]
+    assert overview["goal"] == "Reproduce a paper baseline"
+    assert overview["progress"] == {"filled": 2, "total": 6}
+    assert overview["missing_questions"]
+    assert overview["materials"][0]["title"] == "paper.pdf"
+    assert overview["research_findings"][0]["summary"] == (
+        "The paper reports an accuracy of 91.2%."
+    )
+    assert overview["deep_questions"] == ["Which split produced 91.2%?"]
+
+
+def test_answer_checklist_slot_records_a_precise_user_correction():
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Reproduce a paper baseline"}},
+    )
+
+    response = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "answer_checklist",
+            "params": {
+                "slot_key": "constraint",
+                "text": "Use the paper's public test split and ask before spending money.",
+            },
+        },
+    )
+
+    assert response["ok"] is True
+    assert response["result"]["progress"] == {"filled": 2, "total": 6}
+    constraint = next(
+        slot
+        for slot in response["result"]["checklist"]["slots"]
+        if slot["key"] == "constraint"
+    )
+    assert constraint["status"] == "filled"
+    assert "public test split" in constraint["value"]
+    assert bridge.live.session.context.items[-1].role.value == "constraint"
+
+
+def test_answer_deep_question_records_context_and_closes_question():
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Reproduce a baseline"}},
+    )
+    bridge.live._deep_questions = ["Which test split should be used?"]
+
+    response = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "answer_deep_question",
+            "params": {
+                "question": "Which test split should be used?",
+                "text": "Use the public split from the paper repository.",
+            },
+        },
+    )
+
+    assert response["ok"] is True
+    assert response["result"]["deep_questions"] == []
+    assert bridge.live.session.context.items[-1].content == (
+        "Use the public split from the paper repository."
+    )
 
 
 def test_brain_start_does_not_wait_for_a_model_generated_checklist():
@@ -195,7 +295,7 @@ def test_ingest_returns_updated_checklist_with_progress():
     )
 
     assert response["ok"] is True
-    assert response["result"]["progress"] == {"filled": 1, "total": 2}
+    assert response["result"]["progress"] == {"filled": 2, "total": 2}
     assert response["result"]["checklist"]["slots"][1]["value"] == "Friday"
 
 

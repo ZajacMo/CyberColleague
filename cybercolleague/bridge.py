@@ -182,6 +182,12 @@ def _dispatch(
     if method == "ingest":
         checklist = live.ingest(text=_param_text(params, "text"))
         return _checklist_result(checklist)
+    if method == "answer_checklist":
+        checklist = live.answer_checklist_slot(
+            _param_text(params, "slot_key"),
+            _param_text(params, "text"),
+        )
+        return _project_overview(live, checklist=checklist)
     if method == "get_checklist":
         return _checklist_result(getattr(live, "checklist", None))
     if method == "ask_missing":
@@ -214,8 +220,16 @@ def _dispatch(
         return payload
     if method == "deep_questions":
         return {"questions": list(live.deep_questions())}
+    if method == "answer_deep_question":
+        live.answer_deep_question(
+            _param_text(params, "question"),
+            _param_text(params, "text"),
+        )
+        return _project_overview(live)
     if method == "brain_handoff":
         return _brain_session(live).build_brain_handoff()
+    if method == "project_overview":
+        return _project_overview(live)
     if method == "brain_phase":
         from cybercolleague.workflow import BrainPhase
 
@@ -529,6 +543,68 @@ def _checklist_progress(checklist: Any | None) -> dict[str, int]:
         return {"filled": 0, "total": 0}
     slots = list(getattr(checklist, "slots", []))
     return {"filled": len(checklist.filled()), "total": len(slots)}
+
+
+def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, Any]:
+    """Build one UI-ready view of intake and research without mutating the session."""
+    brain = _brain_session(live)
+    active_checklist = checklist if checklist is not None else getattr(live, "checklist", None)
+    overview = brain.build_brain_handoff()
+    overview.update(_checklist_result(active_checklist))
+    overview["missing_questions"] = list(live.ask_missing_local())
+    overview["deep_questions"] = list(live.deep_questions())
+
+    materials = []
+    research_findings = []
+    for item in brain.context.items:
+        source = item.source.value
+        if item.uri_or_path or source not in {"user_speech", "user_text", "unknown"}:
+            materials.append(
+                {
+                    "id": item.id,
+                    "title": item.title or item.uri_or_path or item.id,
+                    "source": source,
+                    "role": item.role.value,
+                    "uri_or_path": item.uri_or_path,
+                    "depth": item.depth.value,
+                    "pinned": item.pinned,
+                }
+            )
+        deep_summary = str(item.metadata.get("deep_summary", "")).strip()
+        if deep_summary:
+            research_findings.append(
+                {
+                    "item_id": item.id,
+                    "title": item.title or item.uri_or_path or item.id,
+                    "summary": deep_summary,
+                    "source": source,
+                    "uri_or_path": item.uri_or_path,
+                    "read_ok": item.depth.value == "studied",
+                }
+            )
+
+    known_finding_ids = {finding["item_id"] for finding in research_findings}
+    for memory in overview.get("memory_by_layer", {}).get("research", []):
+        memory_id = str(memory.get("id", ""))
+        if memory_id in known_finding_ids:
+            continue
+        content = str(memory.get("content", "")).strip()
+        if not content:
+            continue
+        research_findings.append(
+            {
+                "item_id": memory_id,
+                "title": str(memory.get("title", "")) or "Research note",
+                "summary": content,
+                "source": str(memory.get("source", "")),
+                "uri_or_path": "",
+                "read_ok": True,
+            }
+        )
+
+    overview["materials"] = materials[-20:]
+    overview["research_findings"] = research_findings[-20:]
+    return overview
 
 
 def _deep_read_result(result: Any) -> dict[str, Any]:

@@ -94,6 +94,25 @@ const INGEST_INFO_TOOL: Tool = {
   }
 }
 
+const ANSWER_CHECKLIST_TOOL: Tool = {
+  name: 'answer_checklist',
+  description: '把已经明确的信息写入指定清单项；适合从用户目标或材料中整理出确定事实后使用',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      slot_key: {
+        type: 'string',
+        description: 'Checklist slot key returned by get_checklist'
+      },
+      text: {
+        type: 'string',
+        description: 'Specific, confirmed information for this checklist slot'
+      }
+    },
+    required: ['slot_key', 'text']
+  }
+}
+
 const OBSERVE_CONTEXT_TOOL: Tool = {
   name: 'observe_context',
   description: '把用户当前展示、打开或附加的工作材料连同来源信息写入共享大脑，供后续精读和执行引用',
@@ -386,6 +405,7 @@ const TOOLS: Tool[] = [
   START_TASK_TOOL,
   BRAIN_START_TOOL,
   INGEST_INFO_TOOL,
+  ANSWER_CHECKLIST_TOOL,
   OBSERVE_CONTEXT_TOOL,
   CAPTURE_SCREEN_TOOL,
   PLAN_UPDATE_TOOL,
@@ -474,6 +494,11 @@ class CyberColleagueServer {
         return await this.requestBridge('brain_start', { goal: requiredString(args, 'goal') })
       case 'ingest_info':
         return await this.requestBridge('ingest', { text: requiredString(args, 'text') })
+      case 'answer_checklist':
+        return await this.requestBridge('answer_checklist', {
+          slot_key: requiredString(args, 'slot_key'),
+          text: requiredString(args, 'text')
+        })
       case 'observe_context':
         assertContextProvided(args)
         {

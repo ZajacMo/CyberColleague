@@ -112,6 +112,7 @@ describe('CyberColleagueServer', () => {
     expect(names).toContain('readiness_check')
     expect(names).toContain('collaboration_tick')
     expect(names).toContain('brain_start')
+    expect(names).toContain('answer_checklist')
     expect(names).toContain('observe_context')
     expect(names).toContain('capture_screen')
     expect(names).toContain('plan_update')
@@ -257,6 +258,21 @@ describe('CyberColleagueServer', () => {
     })
     expect(result.content[0].text).toContain('Raw JSON')
     expect(result.content[0].text).toContain('Execution contract')
+  })
+
+  it('writes a confirmed fact to one visible checklist slot', async () => {
+    const server = createServer()
+    mockRequest.mockResolvedValue({ progress: { filled: 2, total: 6 } })
+
+    await callTool(server, 'answer_checklist', {
+      slot_key: 'constraint',
+      text: 'Ask before any paid experiment.'
+    })
+
+    expect(mockRequest).toHaveBeenCalledWith('answer_checklist', {
+      slot_key: 'constraint',
+      text: 'Ask before any paid experiment.'
+    })
   })
 
   it('records observed work context with provenance', async () => {

@@ -676,6 +676,7 @@ class ClaudeCodeService implements AgentServiceInterface {
     autoAllowTools.add('mcp__cybercolleague__start_task')
     autoAllowTools.add('mcp__cybercolleague__brain_start')
     autoAllowTools.add('mcp__cybercolleague__ingest_info')
+    autoAllowTools.add('mcp__cybercolleague__answer_checklist')
     autoAllowTools.add('mcp__cybercolleague__observe_context')
     autoAllowTools.add('mcp__cybercolleague__capture_screen')
     autoAllowTools.add('mcp__cybercolleague__plan_update')
