@@ -351,7 +351,7 @@ describe('WebSearchSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'settings.tool.websearch.check' }))
 
     await waitFor(() => {
-      expect(searchKeywordsMock).toHaveBeenCalledWith({ providerId: 'tavily', keywords: ['Cherry Studio'] })
+      expect(searchKeywordsMock).toHaveBeenCalledWith({ providerId: 'tavily', keywords: ['CyberColleague'] })
     })
     expect(MockUsePreferenceUtils.getPreferenceValue('chat.web_search.provider_overrides')).toMatchObject({
       tavily: { apiKeys: ['tavily-key'] }

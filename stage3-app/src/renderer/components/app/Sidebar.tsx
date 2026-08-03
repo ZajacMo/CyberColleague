@@ -79,7 +79,6 @@ function resolveActiveItem(pathname: string): SidebarIconType | '' {
 export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
   const { t } = useTranslation()
   const [userName] = usePreference('app.user.name')
-  const [visibleSidebarIcons] = usePreference('ui.sidebar.icons.visible')
   const { activeTab, updateTab, openTab } = useTabs()
 
   // Sidebar width — persisted across restarts
@@ -112,7 +111,7 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
 
   const items = useMemo<SidebarMenuItem[]>(
     () =>
-      withCyberColleagueSidebarEntry(visibleSidebarIcons).flatMap((icon) => {
+      withCyberColleagueSidebarEntry([]).flatMap((icon) => {
         const path = getMenuPath(icon)
         const Icon = iconMap[icon]
         if (!path || !Icon) {
@@ -126,7 +125,7 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
           }
         ]
       }),
-    [visibleSidebarIcons]
+    []
   )
 
   const activeItem = resolveActiveItem(pathname)

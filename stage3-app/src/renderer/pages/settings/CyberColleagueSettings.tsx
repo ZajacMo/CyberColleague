@@ -5,14 +5,19 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
   FilePlus2,
   FileText,
+  PencilLine,
   Play,
   Plus,
   RotateCcw,
   Search,
   Send,
+  Settings2,
+  TriangleAlert,
   Workflow
 } from 'lucide-react'
 import { type FC, useCallback, useEffect, useMemo, useState } from 'react'
@@ -87,6 +92,8 @@ type Material = {
   uri_or_path: string
   depth: string
   pinned: boolean
+  read_status: 'pending' | 'studied' | 'failed'
+  read_note: string
 }
 
 type ResearchFinding = {
@@ -96,6 +103,9 @@ type ResearchFinding = {
   source: string
   uri_or_path: string
   read_ok: boolean
+  read_note: string
+  evidence_excerpt: string
+  analysis_ok: boolean
 }
 
 type ProjectOverview = {
@@ -142,6 +152,7 @@ const CyberColleagueSettings: FC = () => {
   const [selectedDeepQuestion, setSelectedDeepQuestion] = useState('')
   const [researchAnswer, setResearchAnswer] = useState('')
   const [showNewTask, setShowNewTask] = useState(false)
+  const [expandedFindingIds, setExpandedFindingIds] = useState<string[]>([])
 
   const loadOverview = useCallback(async () => {
     const restored = await window.api.cyberColleague.request(
@@ -182,11 +193,12 @@ const CyberColleagueSettings: FC = () => {
   )
 
   useEffect(() => {
-    if (!missingSlots.some((slot) => slot.key === selectedSlotKey)) {
+    const slots = overview.checklist?.slots || []
+    if (!slots.some((slot) => slot.key === selectedSlotKey)) {
       setSelectedSlotKey(missingSlots[0]?.key || '')
       setSlotAnswer('')
     }
-  }, [missingSlots, selectedSlotKey])
+  }, [missingSlots, overview.checklist?.slots, selectedSlotKey])
 
   useEffect(() => {
     if (!overview.deep_questions.includes(selectedDeepQuestion)) {
@@ -239,7 +251,7 @@ const CyberColleagueSettings: FC = () => {
       )
       const result = toExecutionResult(
         await window.api.cyberColleague.execute(
-          '现在只推进“深入研究”阶段：阅读已收集材料，核对关键事实、证据、约束和风险，把结论与待确认问题写回共享项目大脑。不要开始执行项目。'
+          '现在只推进“深入研究”阶段。第一步必须调用赛博同事的材料精读工具，阅读全部待处理材料；然后核对关键事实、证据、约束和风险，把可追溯结论与待确认问题写回共享项目大脑。不要开始执行项目。'
         )
       )
       if (result.reply) setLatestResult(result.reply)
@@ -263,7 +275,9 @@ const CyberColleagueSettings: FC = () => {
         { slot_key: selectedSlotKey, text },
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )
-      setOverview(toOverview(next))
+      const nextOverview = toOverview(next)
+      setOverview(nextOverview)
+      setSelectedSlotKey(nextOverview.checklist?.slots.find((slot) => slot.status === 'empty')?.key || '')
       setSlotAnswer('')
     } catch (caught) {
       setError(toMessage(caught))
@@ -319,7 +333,18 @@ const CyberColleagueSettings: FC = () => {
     }
   }
 
-  const selectedSlot = missingSlots.find((slot) => slot.key === selectedSlotKey)
+  const selectSlot = (slot: ChecklistSlot) => {
+    setSelectedSlotKey(slot.key)
+    setSlotAnswer(slot.status === 'filled' ? slot.value : '')
+  }
+
+  const toggleFindingEvidence = (findingId: string) => {
+    setExpandedFindingIds((current) =>
+      current.includes(findingId) ? current.filter((id) => id !== findingId) : [...current, findingId]
+    )
+  }
+
+  const selectedSlot = overview.checklist?.slots.find((slot) => slot.key === selectedSlotKey)
   const selectedSlotIndex = missingSlots.findIndex((slot) => slot.key === selectedSlotKey)
   const selectedSlotQuestion =
     (selectedSlot ? t(SLOT_QUESTION_KEYS[selectedSlot.key] || '') : '') ||
@@ -363,9 +388,17 @@ const CyberColleagueSettings: FC = () => {
           message={t('settings.cyberColleague.operationFailed')}
           description={error}
           action={
-            <Button variant="outline" size="sm" onClick={() => void refresh()} loading={loading}>
-              {t('settings.cyberColleague.retry')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {isModelConfigurationError(error) && (
+                <Button variant="outline" size="sm" onClick={() => void window.navigate({ to: '/settings/provider' })}>
+                  <Settings2 />
+                  {t('settings.cyberColleague.configureModel')}
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => void refresh()} loading={loading}>
+                {t('settings.cyberColleague.retry')}
+              </Button>
+            </div>
           }
         />
       )}
@@ -470,7 +503,7 @@ const CyberColleagueSettings: FC = () => {
                 style={{ width: `${checklistPercent(overview.progress)}%` }}
               />
             </div>
-            <ul className="divide-y divide-border/60 rounded-xl border border-border/70">
+            <ul className="divide-y divide-border-muted rounded-xl border border-border">
               {(overview.checklist?.slots || []).map((slot) => (
                 <li key={slot.key} className="flex items-start gap-3 px-3 py-3">
                   {slot.status === 'filled' ? (
@@ -484,15 +517,18 @@ const CyberColleagueSettings: FC = () => {
                       {slot.status === 'filled' ? slot.value : t('settings.cyberColleague.notYetKnown')}
                     </p>
                   </div>
-                  {slot.status === 'empty' && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSelectedSlotKey(slot.key)}
-                      aria-pressed={selectedSlotKey === slot.key}>
-                      {t('settings.cyberColleague.answerThis')}
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => selectSlot(slot)}
+                    aria-pressed={selectedSlotKey === slot.key}>
+                    {slot.status === 'filled' && <PencilLine />}
+                    {t(
+                      slot.status === 'filled'
+                        ? 'settings.cyberColleague.correctThis'
+                        : 'settings.cyberColleague.answerThis'
+                    )}
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -501,7 +537,13 @@ const CyberColleagueSettings: FC = () => {
               <div className="space-y-3 rounded-xl bg-background-subtle p-3">
                 <div>
                   <div className="font-medium text-foreground text-sm">{selectedSlotQuestion}</div>
-                  <p className="mt-1 text-foreground-muted text-xs">{t('settings.cyberColleague.answerHint')}</p>
+                  <p className="mt-1 text-foreground-muted text-xs">
+                    {t(
+                      selectedSlot.status === 'filled'
+                        ? 'settings.cyberColleague.correctionHint'
+                        : 'settings.cyberColleague.answerHint'
+                    )}
+                  </p>
                 </div>
                 <Textarea.Input
                   aria-label={t('settings.cyberColleague.slotAnswerLabel')}
@@ -512,8 +554,12 @@ const CyberColleagueSettings: FC = () => {
                   maxLength={4000}
                 />
                 <Button size="sm" onClick={() => void saveSlotAnswer()} disabled={!slotAnswer.trim()} loading={loading}>
-                  <Send />
-                  {t('settings.cyberColleague.saveAnswer')}
+                  {selectedSlot.status === 'filled' ? <PencilLine /> : <Send />}
+                  {t(
+                    selectedSlot.status === 'filled'
+                      ? 'settings.cyberColleague.saveCorrection'
+                      : 'settings.cyberColleague.saveAnswer'
+                  )}
                 </Button>
               </div>
             )}
@@ -539,21 +585,34 @@ const CyberColleagueSettings: FC = () => {
               }
             />
             {overview.materials.length > 0 ? (
-              <ul className="divide-y divide-border/60 rounded-xl border border-border/70">
+              <ul className="divide-y divide-border-muted rounded-xl border border-border">
                 {overview.materials.map((material) => (
-                  <li key={material.id} className="flex items-center gap-3 px-3 py-3">
-                    <FileText className="size-4 shrink-0 text-foreground-muted" aria-hidden="true" />
+                  <li key={material.id} className="flex items-start gap-3 px-3 py-3">
+                    {material.read_status === 'failed' ? (
+                      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+                    ) : (
+                      <FileText className="mt-0.5 size-4 shrink-0 text-foreground-muted" aria-hidden="true" />
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-foreground text-sm">{material.title}</div>
                       <div className="mt-1 truncate text-foreground-muted text-xs">
                         {material.uri_or_path ||
                           t(SOURCE_KEYS[material.source] || 'settings.cyberColleague.sources.file')}
                       </div>
+                      {material.read_status === 'failed' && (
+                        <p className="mt-1 text-warning text-xs leading-5">
+                          {material.read_note || t('settings.cyberColleague.materialReadFailedHint')}
+                        </p>
+                      )}
                     </div>
                     <Badge variant="outline" className="shrink-0">
-                      {material.depth === 'studied'
-                        ? t('settings.cyberColleague.studied')
-                        : t('settings.cyberColleague.toStudy')}
+                      {t(
+                        material.read_status === 'studied'
+                          ? 'settings.cyberColleague.materialStudied'
+                          : material.read_status === 'failed'
+                            ? 'settings.cyberColleague.materialReadFailed'
+                            : 'settings.cyberColleague.materialPending'
+                      )}
                     </Badge>
                   </li>
                 ))}
@@ -573,14 +632,66 @@ const CyberColleagueSettings: FC = () => {
 
             {overview.research_findings.length > 0 ? (
               <ul className="space-y-4">
-                {overview.research_findings.map((finding) => (
-                  <li key={finding.item_id} className="border-border/60 border-l-2 pl-3">
-                    <div className="font-medium text-foreground text-sm">{finding.title}</div>
-                    <p className="mt-1 whitespace-pre-wrap text-foreground-muted text-sm leading-6">
-                      {finding.summary}
-                    </p>
-                  </li>
-                ))}
+                {overview.research_findings.map((finding) => {
+                  const evidenceExpanded = expandedFindingIds.includes(finding.item_id)
+                  return (
+                    <li key={finding.item_id} className="space-y-3 rounded-xl border border-border p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-foreground text-sm">{finding.title}</div>
+                          {finding.uri_or_path && (
+                            <div className="mt-1 truncate text-foreground-muted text-xs">{finding.uri_or_path}</div>
+                          )}
+                        </div>
+                        <Badge variant="outline" className="shrink-0">
+                          {t(
+                            !finding.read_ok
+                              ? 'settings.cyberColleague.findingReadFailed'
+                              : finding.analysis_ok
+                                ? 'settings.cyberColleague.findingAnalyzed'
+                                : 'settings.cyberColleague.findingAnalysisPending'
+                          )}
+                        </Badge>
+                      </div>
+
+                      {finding.read_ok ? (
+                        <p className="whitespace-pre-wrap text-foreground-muted text-sm leading-6">{finding.summary}</p>
+                      ) : (
+                        <div className="flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2 text-warning-text text-xs leading-5">
+                          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                          <span>{finding.read_note || t('settings.cyberColleague.findingReadFailedDescription')}</span>
+                        </div>
+                      )}
+
+                      {finding.evidence_excerpt && (
+                        <div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => toggleFindingEvidence(finding.item_id)}
+                            aria-expanded={evidenceExpanded}>
+                            {evidenceExpanded ? <ChevronUp /> : <ChevronDown />}
+                            {t(
+                              evidenceExpanded
+                                ? 'settings.cyberColleague.hideEvidence'
+                                : 'settings.cyberColleague.showEvidence'
+                            )}
+                          </Button>
+                          {evidenceExpanded && (
+                            <div className="mt-2 rounded-lg border border-border-muted bg-background-subtle p-3">
+                              <div className="font-medium text-foreground text-xs">
+                                {t('settings.cyberColleague.evidenceExcerpt')}
+                              </div>
+                              <p className="mt-1 whitespace-pre-wrap text-foreground-muted text-xs leading-5">
+                                {finding.evidence_excerpt}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             ) : (
               <EmptyLine text={t('settings.cyberColleague.noFindings')} />
@@ -792,14 +903,24 @@ function toChecklistSlot(record: Record<string, unknown>): ChecklistSlot {
 }
 
 function toMaterial(record: Record<string, unknown>): Material {
+  const depth = textValue(record.depth)
+  const rawReadStatus = textValue(record.read_status)
+  const readStatus =
+    rawReadStatus === 'failed' || rawReadStatus === 'studied'
+      ? rawReadStatus
+      : depth === 'studied'
+        ? 'studied'
+        : 'pending'
   return {
     id: textValue(record.id),
     title: textValue(record.title),
     source: textValue(record.source),
     role: textValue(record.role),
     uri_or_path: textValue(record.uri_or_path),
-    depth: textValue(record.depth),
-    pinned: record.pinned === true
+    depth,
+    pinned: record.pinned === true,
+    read_status: readStatus,
+    read_note: textValue(record.read_note)
   }
 }
 
@@ -810,7 +931,10 @@ function toResearchFinding(record: Record<string, unknown>): ResearchFinding {
     summary: textValue(record.summary),
     source: textValue(record.source),
     uri_or_path: textValue(record.uri_or_path),
-    read_ok: record.read_ok === true
+    read_ok: record.read_ok === true,
+    read_note: textValue(record.read_note),
+    evidence_excerpt: textValue(record.evidence_excerpt),
+    analysis_ok: record.analysis_ok !== false
   }
 }
 
@@ -848,6 +972,10 @@ function stringList(value: unknown): string[] {
 function toMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
   return message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')
+}
+
+function isModelConfigurationError(message: string): boolean {
+  return /模型服务|可用于自动执行的模型|model.+(?:available|configured|enabled)/i.test(message)
 }
 
 export default CyberColleagueSettings

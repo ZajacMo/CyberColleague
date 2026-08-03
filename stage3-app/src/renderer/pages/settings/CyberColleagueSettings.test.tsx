@@ -1,12 +1,14 @@
 import '@testing-library/jest-dom/vitest'
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import type * as ReactI18nextModule from 'react-i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const request = vi.fn()
 const execute = vi.fn()
 const selectFiles = vi.fn()
+const navigate = vi.fn()
 let activeOverview: Record<string, unknown>
 
 vi.mock('@renderer/context/ThemeProvider', () => ({
@@ -17,12 +19,28 @@ vi.mock('@renderer/utils', () => ({
   cn: (...values: Array<string | undefined>) => values.filter(Boolean).join(' ')
 }))
 
+vi.mock('@cherrystudio/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@cherrystudio/ui')>()
+  return {
+    ...actual,
+    Alert: ({ action, description, message }: { action?: ReactNode; description?: ReactNode; message?: ReactNode }) => (
+      <div role="alert">
+        {message}
+        {description}
+        {action}
+      </div>
+    )
+  }
+})
+
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactI18nextModule>()
   const messages: Record<string, string> = {
     'settings.cyberColleague.addMaterial': '添加材料',
     'settings.cyberColleague.answerThis': '回答',
     'settings.cyberColleague.beginResearch': '开始深入研究',
+    'settings.cyberColleague.configureModel': '配置模型服务',
+    'settings.cyberColleague.correctThis': '修正',
     'settings.cyberColleague.continueAutomatically': '自动继续',
     'settings.cyberColleague.continueResearch': '继续深入研究',
     'settings.cyberColleague.goalLabel': '你希望同事完成什么？',
@@ -41,6 +59,8 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.researchTitle': '深入研究',
     'settings.cyberColleague.resume': '恢复并刷新任务',
     'settings.cyberColleague.saveAnswer': '保存补充',
+    'settings.cyberColleague.saveCorrection': '保存修正',
+    'settings.cyberColleague.showEvidence': '查看原文依据',
     'settings.cyberColleague.slotAnswerLabel': '补充项目信息',
     'settings.cyberColleague.slotQuestions.constraint': '这项工作有哪些要求、限制或预算边界？',
     'settings.cyberColleague.slots.constraint': '要求与约束',
@@ -103,7 +123,9 @@ function populatedOverview() {
         role: 'reference',
         uri_or_path: '/tmp/paper.pdf',
         depth: 'studied',
-        pinned: true
+        pinned: true,
+        read_status: 'studied',
+        read_note: ''
       }
     ],
     research_findings: [
@@ -113,7 +135,10 @@ function populatedOverview() {
         summary: '论文报告的主要指标是 91.2%。',
         source: 'pdf',
         uri_or_path: '/tmp/paper.pdf',
-        read_ok: true
+        read_ok: true,
+        read_note: '',
+        evidence_excerpt: '论文正文：相同测试集上的 accuracy 为 91.2%。',
+        analysis_ok: true
       }
     ]
   }
@@ -124,6 +149,7 @@ describe('CyberColleagueSettings', () => {
     request.mockReset()
     execute.mockReset()
     selectFiles.mockReset()
+    navigate.mockReset()
     activeOverview = emptyOverview()
     request.mockImplementation((method: string, params?: Record<string, string>) => {
       if (method === 'ping') return Promise.resolve({ pong: true })
@@ -160,6 +186,10 @@ describe('CyberColleagueSettings', () => {
         cyberColleague: { execute, request },
         file: { select: selectFiles }
       }
+    })
+    Object.defineProperty(window, 'navigate', {
+      configurable: true,
+      value: navigate
     })
   })
 
@@ -206,6 +236,34 @@ describe('CyberColleagueSettings', () => {
     expect(await screen.findByText('使用论文公开测试集，花钱前先询问我。')).toBeInTheDocument()
   })
 
+  it('lets the user correct a fact that was already understood', async () => {
+    activeOverview = populatedOverview()
+    render(<CyberColleagueSettings />)
+
+    fireEvent.click((await screen.findAllByRole('button', { name: '修正' }))[0])
+    const answer = screen.getByLabelText('补充项目信息')
+    expect(answer).toHaveValue('复现论文 baseline')
+    fireEvent.change(answer, { target: { value: '复现 Knapsack 论文的完整 baseline' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存修正' }))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'answer_checklist',
+        { slot_key: 'goal', text: '复现 Knapsack 论文的完整 baseline' },
+        'desktop:primary'
+      )
+    )
+  })
+
+  it('shows the source excerpt behind a research finding', async () => {
+    activeOverview = populatedOverview()
+    render(<CyberColleagueSettings />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看原文依据' }))
+
+    expect(screen.getByText('论文正文：相同测试集上的 accuracy 为 91.2%。')).toBeInTheDocument()
+  })
+
   it('can replace a restored task without exposing internal session management', async () => {
     activeOverview = populatedOverview()
     render(<CyberColleagueSettings />)
@@ -248,5 +306,7 @@ describe('CyberColleagueSettings', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('还没有可用于自动执行的模型。请先启用一个模型。')
     expect(screen.getByRole('alert')).not.toHaveTextContent('Error invoking remote method')
+    fireEvent.click(screen.getByRole('button', { name: '配置模型服务' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings/provider' })
   })
 })

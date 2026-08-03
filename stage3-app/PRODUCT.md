@@ -28,6 +28,7 @@ CyberColleague should feel like a capable colleague who notices context, explain
 
 ## Anti-references
 
+- A CyberColleague feature embedded inside a visibly separate upstream product.
 - A separate chatbot that waits for the user to restate all context.
 - A surveillance product that reads screens, conversations, or files without clear user awareness and control.
 - A dense enterprise dashboard that exposes internal implementation details instead of the task.
@@ -36,11 +37,12 @@ CyberColleague should feel like a capable colleague who notices context, explain
 
 ## Design Principles
 
-1. **Stay in the work.** Capture context from the current task surface and return the user to their work quickly.
-2. **Show the contract.** Always make the current task, phase, next action, permissions, and captured context inspectable.
-3. **Earn autonomy.** Routine reversible work can proceed; paid, external, destructive, or irreversible actions require explicit approval.
-4. **Finish with evidence.** A task is not done until the result is verified, delivered, and ready for user review.
-5. **Recover gracefully.** Restarts, model failures, missing permissions, and partial work should produce a clear recovery path instead of a dead end.
+1. **Own the product shell.** Cherry Studio may remain an internal engineering foundation, but users install, open, and navigate one product named CyberColleague. Upstream brands, marketplaces, and manual agent management do not appear in the primary experience.
+2. **Stay in the work.** Capture context from the current task surface and return the user to their work quickly.
+3. **Show the contract.** Always make the current task, phase, next action, permissions, and captured context inspectable.
+4. **Earn autonomy.** Routine reversible work can proceed; paid, external, destructive, or irreversible actions require explicit approval.
+5. **Finish with evidence.** A task is not done until the result is verified, delivered, and ready for user review.
+6. **Recover gracefully.** Restarts, model failures, missing permissions, and partial work should produce a clear recovery path instead of a dead end.
 
 ## Accessibility & Inclusion
 

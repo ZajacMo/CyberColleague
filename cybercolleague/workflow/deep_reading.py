@@ -32,6 +32,9 @@ class DeepReadResult:
     read_ok: bool
     source: str = ""
     uri_or_path: str = ""
+    read_note: str = ""
+    evidence_excerpt: str = ""
+    analysis_ok: bool = True
 
 
 @dataclass
@@ -76,6 +79,7 @@ class DeepReader:
         )
         parsed = _parse_json_block(reply)
         summary = str(parsed.get("summary", "")).strip()
+        analysis_ok = bool(summary)
         questions = _questions_from_json(parsed)
         if not summary:
             summary = _fallback_summary(item, material_text, read_result.note)
@@ -89,6 +93,9 @@ class DeepReader:
             read_ok=read_result.ok,
             source=item.source.value,
             uri_or_path=item.uri_or_path,
+            read_note=read_result.note,
+            evidence_excerpt=_evidence_excerpt(material_text) if read_result.ok else "",
+            analysis_ok=analysis_ok,
         )
 
     def study_session(self, session: WorkflowSession) -> list[DeepReadResult]:
@@ -100,6 +107,11 @@ class DeepReader:
             results.append(result)
             if result.read_ok:
                 item.mark_studied()
+            item.metadata["deep_read_attempted"] = True
+            item.metadata["deep_read_ok"] = result.read_ok
+            item.metadata["deep_read_note"] = result.read_note
+            item.metadata["deep_evidence_excerpt"] = result.evidence_excerpt
+            item.metadata["deep_analysis_ok"] = result.analysis_ok
             item.metadata["deep_summary"] = result.summary
             item.metadata["deep_questions"] = list(result.questions)
             if session.events is not None:
@@ -114,6 +126,8 @@ class DeepReader:
                     payload={
                         "phase": "deep_reading",
                         "read_ok": result.read_ok,
+                        "read_note": result.read_note,
+                        "analysis_ok": result.analysis_ok,
                         "summary": result.summary,
                         "questions": result.questions,
                     },
@@ -188,6 +202,14 @@ def _fallback_summary(item: ContextItem, text: str, note: str = "") -> str:
 def _fallback_question(item: ContextItem) -> str:
     title = item.title or item.uri_or_path or "这个材料"
     return f"关于{title}，还有哪些关键假设、风险或下一步需要确认？"
+
+
+def _evidence_excerpt(text: str, max_chars: int = 600) -> str:
+    """Keep a compact source excerpt so users can inspect what a finding used."""
+    normalized = re.sub(r"\s+", " ", text).strip()
+    if len(normalized) <= max_chars:
+        return normalized
+    return normalized[:max_chars].rstrip() + "..."
 
 
 __all__ = [

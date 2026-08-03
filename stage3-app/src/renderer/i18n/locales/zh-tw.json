@@ -795,7 +795,7 @@
     },
     "authHeaderText": "在授權標頭中使用：",
     "configuration": "設定",
-    "description": "透過 OpenAI 相容的 HTTP API 公開 Cherry Studio 的 AI 功能",
+    "description": "透過 OpenAI 相容的 HTTP API 公開 CyberColleague 的 AI 功能",
     "documentation": {
       "title": "API 文件"
     },
@@ -3636,12 +3636,12 @@
       "select_other_provider": "選擇其他供應商",
       "setup_hint": "請至少設定一個提供者以獲得最佳體驗",
       "subtitle": "享受頂尖 AI 服務，盡在 CherryIN",
-      "title": "歡迎來到 Cherry Studio"
+      "title": "歡迎來到 CyberColleague"
     }
   },
   "openclaw": {
     "checking_installation": "正在檢查 OpenClaw 安裝狀態...",
-    "description": "使用 Cherry Studio 服務商為 OpenClaw 提供支援，OpenClaw 是您的個人 AI 助手，可在 WhatsApp、Telegram、Slack、Discord 等平台上使用。",
+    "description": "使用 CyberColleague 服務商為 OpenClaw 提供支援，OpenClaw 是您的個人 AI 助手，可在 WhatsApp、Telegram、Slack、Discord 等平台上使用。",
     "error": {
       "select_provider_model": "請先選擇服務商和模型"
     },
@@ -3662,7 +3662,7 @@
     "install_progress": "安裝進度",
     "installed_at": "OpenClaw 安裝路徑",
     "migration": {
-      "description": "偵測到 PATH 中存在外部 OpenClaw 安裝，但 Cherry Studio 只使用受管理的 OpenClaw 二進位檔。請安裝受管理版本後繼續。",
+      "description": "偵測到 PATH 中存在外部 OpenClaw 安裝，但 CyberColleague 只使用受管理的 OpenClaw 二進位檔。請安裝受管理版本後繼續。",
       "install_button": "重新安裝 OpenClaw",
       "title": "OpenClaw 需要更新"
     },
@@ -3679,7 +3679,7 @@
       "title": "模型設定"
     },
     "node_missing": {
-      "description": "OpenClaw 需要 Node.js/npm。請先安裝 Node.js，然後重新啟動 Cherry Studio。",
+      "description": "OpenClaw 需要 Node.js/npm。請先安裝 Node.js，然後重新啟動 CyberColleague。",
       "download_button": "下載 Node.js",
       "hint": "macOS：brew install node | Windows：從 nodejs.org 下載 LTS 版本",
       "title": "需要 Node.js"
@@ -4548,7 +4548,7 @@
           },
           "description": {
             "0": "劃詞助手需「<strong>輔助使用權限</strong>」才能正常工作。",
-            "1": "請點選「<strong>前往設定</strong>」，並在稍後出現的權限請求對話框中點選「<strong>開啟系統設定</strong>」按鈕，接著在應用程式清單中找到「<strong>Cherry Studio</strong>」，並開啟權限開關。",
+            "1": "請點選「<strong>前往設定</strong>」，並在稍後出現的權限請求對話框中點選「<strong>開啟系統設定</strong>」按鈕，接著在應用程式清單中找到「<strong>CyberColleague</strong>」，並開啟權限開關。",
             "2": "完成設定後，請再次開啟劃詞助手。"
           },
           "title": "輔助使用權限"
@@ -4560,7 +4560,7 @@
         "title": "應用篩選名單",
         "user_tips": {
           "mac": "請輸入應用程式的 Bundle ID（每行一個、不區分大小寫，可模糊比對）。例如：com.google.Chrome、com.apple.mail 等",
-          "windows": "請輸入應用程式的執行檔名稱（每行一個、不區分大小寫，可模糊比對）。例如：chrome.exe、weixin.exe、CherryStudio.exe 等"
+          "windows": "請輸入應用程式的執行檔名稱（每行一個、不區分大小寫，可模糊比對）。例如：chrome.exe、weixin.exe、CyberColleague.exe 等"
         }
       },
       "linux": {
@@ -4572,7 +4572,7 @@
         "wayland_checklist_subtitle": "確認以下條件已滿足，以盡可能優化 Wayland 下的體驗：",
         "wayland_description": "目前為 Wayland 模式，受系統限制，部分桌面環境下工具列只能顯示在螢幕中央，無法跟隨選取文字定位。建議切換到 X11 模式以獲得完整體驗。",
         "wayland_title": "Wayland 模式提示",
-        "xwayland_fail": "未啟用，請使用 `--ozone-platform=x11` 參數啟動 Cherry Studio",
+        "xwayland_fail": "未啟用，請使用 `--ozone-platform=x11` 參數啟動 CyberColleague",
         "xwayland_label": "XWayland 模式：",
         "xwayland_pass": "已啟用"
       },
@@ -4725,7 +4725,7 @@
         "open": "開啟",
         "title": "除錯面板"
       },
-      "description": "一款為創作者而生的強大 AI 助手",
+      "description": "能持續理解專案、深入研究並推進交付的桌面同事",
       "downloading": "正在下載...",
       "enterprise": {
         "title": "企業版"
@@ -4734,7 +4734,10 @@
         "button": "回饋",
         "title": "回饋"
       },
-      "label": "關於與回饋",
+      "label": "關於賽博同事",
+      "project": {
+        "title": "專案與使用說明"
+      },
       "releases": {
         "button": "檢視",
         "title": "更新日誌"
@@ -4742,10 +4745,14 @@
       "social": {
         "title": "社交帳號"
       },
-      "title": "關於我們",
+      "title": "關於賽博同事",
       "updateAvailable": "發現新版本 {{version}}",
       "updateError": "更新錯誤",
       "updateNotAvailable": "您正在使用最新版本",
+      "upstream": {
+        "button": "查看來源",
+        "title": "開源基礎與授權條款"
+      },
       "website": {
         "button": "網站",
         "title": "官方網站"
@@ -4890,19 +4897,32 @@
       "answerThis": "回答",
       "beginResearch": "開始深入研究",
       "checking": "正在檢查執行環境",
+      "configureModel": "設定模型服務",
       "continueAutomatically": "自動繼續",
       "continueResearch": "繼續深入研究",
+      "correctThis": "修正",
+      "correctionHint": "這是賽博同事目前儲存的理解。修改後將以你的內容為準。",
       "currentTask": "目前任務",
       "description": "告訴同事你要的結果，它會先理解專案、深入研究，再推進執行與驗證。",
+      "evidenceExcerpt": "本條結論使用的正文摘錄",
+      "findingAnalysisPending": "正文已讀取，待分析",
+      "findingAnalyzed": "已依據正文分析",
       "findingCount": "{{count}} 條研究結論",
+      "findingReadFailed": "正文讀取失敗",
+      "findingReadFailedDescription": "賽博同事尚未讀取到這份材料的正文，不能把它作為可靠結論。",
       "goalHint": "先寫清楚想交付的結果；系統會把它分成專案理解、深入研究和執行驗證三個階段。",
       "goalLabel": "你希望同事完成什麼？",
       "goalPlaceholder": "例如：重現這篇論文的 baseline，並判斷結果是否與原文一致",
+      "hideEvidence": "收起依據",
       "intakeComplete": "第一輪資訊已經齊全，可以進入深入研究。",
       "intakeDescription": "先確認目標、現況、限制和參考材料。你可以隨時修正它的理解。",
       "intakeTitle": "快速了解",
       "latestResult": "最近結果",
       "materialAddedByUser": "使用者為目前專案新增的材料。",
+      "materialPending": "待讀取",
+      "materialReadFailed": "讀取失敗",
+      "materialReadFailedHint": "沒有讀取到正文，請檢查檔案格式或權限後重試。",
+      "materialStudied": "正文已讀取",
       "materialsDescription": "論文、程式碼、資料集和其他專案檔案會在兩個階段共用。",
       "materialsTitle": "專案材料",
       "newTask": "開始新任務",
@@ -4941,6 +4961,9 @@
       "resume": "恢復並重新整理任務",
       "retry": "重試",
       "saveAnswer": "儲存補充",
+      "saveCorrection": "儲存修正",
+      "settingsTitle": "賽博同事設定",
+      "showEvidence": "查看原文依據",
       "sidebarLabel": "賽博同事",
       "slotAnswerLabel": "補充專案資訊",
       "slotAnswerPlaceholder": "寫下你已經確定的資訊…",
@@ -4986,7 +5009,7 @@
         "WAITING_FOR_USER": "等待補充"
       },
       "studied": "已精讀",
-      "title": "CyberColleague 工作台",
+      "title": "賽博同事",
       "toStudy": "待精讀",
       "unavailable": "執行環境不可用",
       "understoodProgress": "已掌握 {{filled}} / {{total}}"
@@ -5100,14 +5123,14 @@
             "test_message_received": "收到來自 {{device}} 的 pong",
             "test_message_sent": "已送出 hello world 測試封包"
           },
-          "idle_hint": "掃描已暫停。開始掃描以尋找區域網路中的 Cherry Studio 裝置。",
+          "idle_hint": "掃描已暫停。開始掃描以尋找區域網路中的 CyberColleague 裝置。",
           "ip_addresses": "IP 位址",
           "last_seen": "上次看到：{{time}}",
           "metadata": "中繼資料",
-          "no_connection_warning": "請在 Cherry Studio 行動裝置開啟區域網路傳輸",
+          "no_connection_warning": "請在 CyberColleague 行動裝置開啟區域網路傳輸",
           "no_devices": "尚未找到區域網路節點",
           "scan_devices": "掃描裝置",
-          "scanning_hint": "正在掃描區域網路中的 Cherry Studio 裝置...",
+          "scanning_hint": "正在掃描區域網路中的 CyberColleague 裝置...",
           "send_file": "傳送檔案",
           "status": {
             "completed": "傳輸完成",
@@ -5493,7 +5516,7 @@
           "title": "連線檢查"
         },
         "root_path": "思源筆記根路徑",
-        "root_path_placeholder": "例如：/CherryStudio",
+        "root_path_placeholder": "例如：/CyberColleague",
         "title": "思源筆記設定",
         "token": {
           "help": "在思源筆記 → 設定 → 關於中取得",
@@ -5907,7 +5930,7 @@
       },
       "oauth": {
         "callback": {
-          "message": "關閉此頁面後即可回到 Cherry Studio",
+          "message": "關閉此頁面後即可回到 CyberColleague",
           "title": "認證成功"
         }
       },

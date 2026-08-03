@@ -58,7 +58,7 @@ export function isPerplexityProvider(provider: Provider): boolean {
 }
 
 export function isProviderSettingsListVisibleProvider(provider: Provider): boolean {
-  return !isCherryAIProvider(provider)
+  return !['cherryai', 'cherryin'].includes(provider.id)
 }
 
 export function isNewApiProvider(provider: Provider): boolean {

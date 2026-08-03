@@ -559,6 +559,14 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
     for item in brain.context.items:
         source = item.source.value
         if item.uri_or_path or source not in {"user_speech", "user_text", "unknown"}:
+            read_attempted = bool(item.metadata.get("deep_read_attempted", False))
+            read_ok = bool(item.metadata.get("deep_read_ok", item.depth.value == "studied"))
+            if item.depth.value == "studied":
+                read_status = "studied"
+            elif read_attempted and not read_ok:
+                read_status = "failed"
+            else:
+                read_status = "pending"
             materials.append(
                 {
                     "id": item.id,
@@ -568,6 +576,8 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
                     "uri_or_path": item.uri_or_path,
                     "depth": item.depth.value,
                     "pinned": item.pinned,
+                    "read_status": read_status,
+                    "read_note": str(item.metadata.get("deep_read_note", "")),
                 }
             )
         deep_summary = str(item.metadata.get("deep_summary", "")).strip()
@@ -579,7 +589,14 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
                     "summary": deep_summary,
                     "source": source,
                     "uri_or_path": item.uri_or_path,
-                    "read_ok": item.depth.value == "studied",
+                    "read_ok": bool(
+                        item.metadata.get("deep_read_ok", item.depth.value == "studied")
+                    ),
+                    "read_note": str(item.metadata.get("deep_read_note", "")),
+                    "evidence_excerpt": str(
+                        item.metadata.get("deep_evidence_excerpt", "")
+                    ),
+                    "analysis_ok": bool(item.metadata.get("deep_analysis_ok", True)),
                 }
             )
 
@@ -599,6 +616,9 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
                 "source": str(memory.get("source", "")),
                 "uri_or_path": "",
                 "read_ok": True,
+                "read_note": "",
+                "evidence_excerpt": "",
+                "analysis_ok": True,
             }
         )
 
@@ -616,6 +636,9 @@ def _deep_read_result(result: Any) -> dict[str, Any]:
         "read_ok": bool(getattr(result, "read_ok", False)),
         "source": str(getattr(result, "source", "")),
         "uri_or_path": str(getattr(result, "uri_or_path", "")),
+        "read_note": str(getattr(result, "read_note", "")),
+        "evidence_excerpt": str(getattr(result, "evidence_excerpt", "")),
+        "analysis_ok": bool(getattr(result, "analysis_ok", True)),
     }
 
 

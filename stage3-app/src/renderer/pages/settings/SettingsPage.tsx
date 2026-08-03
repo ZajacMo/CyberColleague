@@ -1,29 +1,10 @@
 import { MenuDivider, MenuItem, MenuList, PageHeader } from '@cherrystudio/ui'
-import { McpLogo } from '@renderer/components/Icons'
 import Scrollbar from '@renderer/components/Scrollbar'
 import { isDev } from '@renderer/config/constant'
 import useMacTransparentWindow from '@renderer/hooks/useMacTransparentWindow'
 import { cn } from '@renderer/utils/style'
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router'
-import {
-  Blocks,
-  BrainCircuit,
-  CalendarClock,
-  Cloud,
-  Command,
-  FileCode,
-  FlaskConical,
-  HardDrive,
-  Info,
-  Package,
-  PackageCheck,
-  PictureInPicture2,
-  Radio,
-  Search,
-  Server,
-  Settings2,
-  TextCursorInput
-} from 'lucide-react'
+import { BrainCircuit, Cloud, Command, FileCode, FlaskConical, HardDrive, Info, Search, Settings2 } from 'lucide-react'
 import type { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -57,7 +38,7 @@ const SettingsPage: FC = () => {
             'flex min-h-0 w-(--settings-width) min-w-(--settings-width) flex-col',
             isMacTransparentWindow ? 'bg-transparent' : 'bg-white dark:bg-background'
           )}>
-          <PageHeader title={t('settings.menuGroups.appSettings')} />
+          <PageHeader title={t('settings.cyberColleague.settingsTitle')} />
           <Scrollbar className="min-h-0 flex-1 select-none">
             <MenuList className={settingsSubmenuListClassName}>
               <div className={settingsSubmenuSectionTitleClassName}>{t('settings.menuGroups.integrations')}</div>
@@ -69,22 +50,6 @@ const SettingsPage: FC = () => {
                 active={isActive('/settings/provider')}
                 onClick={() => go('/settings/provider')}
               />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<Package />}
-                label={t('settings.model')}
-                active={isActive('/settings/model')}
-                onClick={() => go('/settings/model')}
-              />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<Server />}
-                label={t('apiServer.title')}
-                active={isActive('/settings/api-server')}
-                onClick={() => go('/settings/api-server')}
-              />
               <MenuDivider className={settingsSubmenuDividerClassName} />
               <div className={settingsSubmenuSectionTitleClassName}>{t('settings.menuGroups.services')}</div>
               <MenuItem
@@ -94,14 +59,6 @@ const SettingsPage: FC = () => {
                 label={t('settings.cyberColleague.title')}
                 active={isActive('/settings/cybercolleague')}
                 onClick={() => go('/settings/cybercolleague')}
-              />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<McpLogo width={16} height={16} className="text-foreground" />}
-                label={t('agent.settings.toolsMcp.mcp.tab')}
-                active={isActive('/settings/mcp')}
-                onClick={() => go('/settings/mcp')}
               />
               <MenuItem
                 className={settingsSubmenuItemClassName}
@@ -118,22 +75,6 @@ const SettingsPage: FC = () => {
                 label={t('settings.tool.file_processing.title')}
                 active={isActive('/settings/file-processing')}
                 onClick={() => go('/settings/file-processing')}
-              />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<Blocks />}
-                label={t('settings.integrations.title')}
-                active={isActive('/settings/integrations')}
-                onClick={() => go('/settings/integrations')}
-              />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<PackageCheck />}
-                label={t('settings.plugins.title')}
-                active={isActive('/settings/plugins')}
-                onClick={() => go('/settings/plugins')}
               />
               <MenuDivider className={settingsSubmenuDividerClassName} />
               <div className={settingsSubmenuSectionTitleClassName}>{t('settings.menuGroups.appSettings')}</div>
@@ -158,42 +99,10 @@ const SettingsPage: FC = () => {
               <MenuItem
                 className={settingsSubmenuItemClassName}
                 labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<Radio />}
-                label={t('settings.channels.title')}
-                active={isActive('/settings/channels')}
-                onClick={() => go('/settings/channels')}
-              />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<CalendarClock />}
-                label={t('settings.scheduledTasks.title')}
-                active={isActive('/settings/scheduled-tasks')}
-                onClick={() => go('/settings/scheduled-tasks')}
-              />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
                 icon={<Command />}
                 label={t('settings.shortcuts.title')}
                 active={isActive('/settings/shortcut')}
                 onClick={() => go('/settings/shortcut')}
-              />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<PictureInPicture2 />}
-                label={t('settings.quickAssistant.title')}
-                active={isActive('/settings/quick-assistant')}
-                onClick={() => go('/settings/quick-assistant')}
-              />
-              <MenuItem
-                className={settingsSubmenuItemClassName}
-                labelClassName={settingsSubmenuItemLabelClassName}
-                icon={<TextCursorInput />}
-                label={t('selection.name')}
-                active={isActive('/settings/selection-assistant')}
-                onClick={() => go('/settings/selection-assistant')}
               />
               <MenuDivider className={settingsSubmenuDividerClassName} />
               <div className={settingsSubmenuSectionTitleClassName}>{t('settings.menuGroups.system')}</div>
@@ -219,7 +128,7 @@ const SettingsPage: FC = () => {
           </Scrollbar>
         </div>
         <div className="flex h-full min-h-0 flex-1">
-          <div className="flex min-h-0 flex-1 overflow-hidden border-border/40 border-l bg-white text-foreground dark:bg-background">
+          <div className="flex min-h-0 flex-1 overflow-hidden border-border-muted border-l bg-white text-foreground dark:bg-background">
             <Outlet />
           </div>
         </div>

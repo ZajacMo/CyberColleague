@@ -6,18 +6,19 @@ import UpdateDialogPopup from '@renderer/components/Popups/UpdateDialogPopup'
 import { APP_NAME, AppLogo } from '@renderer/config/env'
 import { useTheme } from '@renderer/context/ThemeProvider'
 import { useAppUpdateState } from '@renderer/hooks/useAppUpdate'
-import { useMiniAppPopup } from '@renderer/hooks/useMiniAppPopup'
-import i18n from '@renderer/i18n'
 import { runAsyncFunction } from '@renderer/utils'
-import { ThemeMode, UpgradeChannel } from '@shared/data/preference/preferenceTypes'
+import { UpgradeChannel } from '@shared/data/preference/preferenceTypes'
 import { debounce } from 'lodash'
-import { BadgeQuestionMark, Briefcase, Bug, Building2, Github, Globe, Mail, Rss } from 'lucide-react'
+import { BadgeQuestionMark, Bug, Github, Rss, Scale } from 'lucide-react'
 import type { FC, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Markdown from 'react-markdown'
 
 import { SettingGroup, SettingRow, SettingRowTitle, SettingsContentColumn, SettingTitle } from '.'
+
+const PROJECT_REPOSITORY = 'https://github.com/ZajacMo/CyberColleague'
+const UPSTREAM_REPOSITORY = 'https://github.com/CherryHQ/cherry-studio'
 
 const AboutSettings: FC = () => {
   const [autoCheckUpdate, setAutoCheckUpdate] = usePreference('app.dist.auto_update.enabled')
@@ -28,7 +29,6 @@ const AboutSettings: FC = () => {
   const [isPortable, setIsPortable] = useState(false)
   const { t } = useTranslation()
   const { theme } = useTheme()
-  const { openSmartMiniApp } = useMiniAppPopup()
 
   const { appUpdateState, updateAppUpdateState } = useAppUpdateState()
 
@@ -62,31 +62,12 @@ const AboutSettings: FC = () => {
     void window.api.openWebsite(url)
   }
 
-  const mailto = async () => {
-    const email = 'support@cherry-ai.com'
-    const subject = `${APP_NAME} Feedback`
-    const version = (await window.api.getAppInfo()).version
-    const platform = window.electron.process.platform
-    const url = `mailto:${email}?subject=${subject}&body=%0A%0AVersion: ${version} | Platform: ${platform}`
-    onOpenWebsite(url)
-  }
-
   const debug = async () => {
     await window.api.devTools.toggle()
   }
 
-  const showEnterprise = async () => {
-    onOpenWebsite('https://enterprise.cherry-ai.com')
-  }
-
   const showReleases = async () => {
-    const { appPath } = await window.api.getAppInfo()
-    openSmartMiniApp({
-      appId: 'cherrystudio-releases',
-      name: t('settings.about.releases.title'),
-      url: `file://${appPath}/resources/cherry-studio/releases.html?theme=${theme === ThemeMode.dark ? 'dark' : 'light'}`,
-      logo: AppLogo
-    })
+    onOpenWebsite(`${PROJECT_REPOSITORY}/releases`)
   }
 
   const currentChannelByVersion =
@@ -158,8 +139,7 @@ const AboutSettings: FC = () => {
   }, [autoCheckUpdate, setAutoCheckUpdate])
 
   const onOpenDocs = () => {
-    const isChinese = i18n.language.startsWith('zh')
-    void window.api.openWebsite(isChinese ? 'https://docs.cherry-ai.com/' : 'https://docs.cherry-ai.com/docs/en-us')
+    void window.api.openWebsite(PROJECT_REPOSITORY)
   }
 
   const testChannels = getAvailableTestChannels()
@@ -171,7 +151,7 @@ const AboutSettings: FC = () => {
           <span className="font-semibold text-[15px]">{t('settings.about.title')}</span>
           <button
             type="button"
-            onClick={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio')}
+            onClick={() => onOpenWebsite(PROJECT_REPOSITORY)}
             className="inline-flex items-center justify-center rounded-md p-1 text-(--color-foreground) transition-colors hover:bg-(--color-muted)">
             <Github className="size-5" />
           </button>
@@ -181,10 +161,7 @@ const AboutSettings: FC = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-3 py-1">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio')}
-              className="relative cursor-pointer">
+            <button type="button" onClick={() => onOpenWebsite(PROJECT_REPOSITORY)} className="relative cursor-pointer">
               {appUpdateState.downloadProgress > 0 && (
                 <div className="-top-0.5 -left-0.5 pointer-events-none absolute">
                   <CircularProgress
@@ -203,10 +180,7 @@ const AboutSettings: FC = () => {
             <div className="flex min-h-[72px] flex-col items-start justify-center">
               <div className="mb-1 font-bold text-(--color-foreground) text-lg">{APP_NAME}</div>
               <div className="text-(--color-foreground-secondary) text-sm">{t('settings.about.description')}</div>
-              <button
-                type="button"
-                onClick={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio/releases')}
-                className="mt-1.5">
+              <button type="button" onClick={() => onOpenWebsite(`${PROJECT_REPOSITORY}/releases`)} className="mt-1.5">
                 <Badge className="cursor-pointer rounded-md border-primary/20 bg-primary/10 px-1.5 py-0 font-medium text-[11px] text-primary leading-4 transition-colors hover:bg-primary/15">
                   v{version}
                 </Badge>
@@ -295,7 +269,7 @@ const AboutSettings: FC = () => {
       <SettingGroup theme={theme}>
         <AboutActionRow
           icon={<BadgeQuestionMark className="size-4.5" />}
-          title={t('docs.title')}
+          title={t('settings.about.project.title')}
           actionLabel={t('settings.about.website.button')}
           onAction={onOpenDocs}
         />
@@ -308,38 +282,17 @@ const AboutSettings: FC = () => {
         />
         <Divider className="my-3" />
         <AboutActionRow
-          icon={<Globe className="size-4.5" />}
-          title={t('settings.about.website.title')}
-          actionLabel={t('settings.about.website.button')}
-          onAction={() => onOpenWebsite('https://cherry-ai.com')}
-        />
-        <Divider className="my-3" />
-        <AboutActionRow
           icon={<Github className="size-4.5" />}
           title={t('settings.about.feedback.title')}
           actionLabel={t('settings.about.feedback.button')}
-          onAction={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio/issues/new/choose')}
+          onAction={() => onOpenWebsite(`${PROJECT_REPOSITORY}/issues/new/choose`)}
         />
         <Divider className="my-3" />
         <AboutActionRow
-          icon={<Building2 className="size-4.5" />}
-          title={t('settings.about.enterprise.title')}
-          actionLabel={t('settings.about.website.button')}
-          onAction={showEnterprise}
-        />
-        <Divider className="my-3" />
-        <AboutActionRow
-          icon={<Mail className="size-4.5" />}
-          title={t('settings.about.contact.title')}
-          actionLabel={t('settings.about.contact.button')}
-          onAction={mailto}
-        />
-        <Divider className="my-3" />
-        <AboutActionRow
-          icon={<Briefcase className="size-4.5" />}
-          title={t('settings.about.careers.title')}
-          actionLabel={t('settings.about.careers.button')}
-          onAction={() => onOpenWebsite('https://www.cherry-ai.com/careers')}
+          icon={<Scale className="size-4.5" />}
+          title={t('settings.about.upstream.title')}
+          actionLabel={t('settings.about.upstream.button')}
+          onAction={() => onOpenWebsite(UPSTREAM_REPOSITORY)}
         />
         <Divider className="my-3" />
         <AboutActionRow
