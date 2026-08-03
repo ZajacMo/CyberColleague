@@ -9,6 +9,7 @@ import {
   FilePlus2,
   FileText,
   Play,
+  Plus,
   RotateCcw,
   Search,
   Send,
@@ -140,6 +141,7 @@ const CyberColleagueSettings: FC = () => {
   const [slotAnswer, setSlotAnswer] = useState('')
   const [selectedDeepQuestion, setSelectedDeepQuestion] = useState('')
   const [researchAnswer, setResearchAnswer] = useState('')
+  const [showNewTask, setShowNewTask] = useState(false)
 
   const loadOverview = useCallback(async () => {
     const restored = await window.api.cyberColleague.request(
@@ -204,6 +206,7 @@ const CyberColleagueSettings: FC = () => {
       setReady(true)
       setGoal('')
       setLatestResult('')
+      setShowNewTask(false)
     } catch (caught) {
       setError(toMessage(caught))
     } finally {
@@ -406,9 +409,13 @@ const CyberColleagueSettings: FC = () => {
                 <div className="text-foreground-muted text-xs">{t('settings.cyberColleague.currentTask')}</div>
                 <h2 className="mt-1 break-words font-semibold text-base text-foreground leading-6">{overview.goal}</h2>
               </div>
-              <Badge variant="outline" className="shrink-0">
-                {t(STATUS_KEYS[overview.task_status] || STATUS_KEYS.NEW)}
-              </Badge>
+              <div className="flex shrink-0 items-center gap-2">
+                <Badge variant="outline">{t(STATUS_KEYS[overview.task_status] || STATUS_KEYS.NEW)}</Badge>
+                <Button variant="ghost" size="sm" onClick={() => setShowNewTask((visible) => !visible)}>
+                  <Plus />
+                  {t('settings.cyberColleague.newTask')}
+                </Button>
+              </div>
             </div>
             <PhaseTracker currentPhase={overview.current_phase} />
             <div className="grid gap-3 text-sm sm:grid-cols-2">
@@ -421,6 +428,33 @@ const CyberColleagueSettings: FC = () => {
                 })}
               />
             </div>
+            {showNewTask && (
+              <div className="space-y-3 border-border/60 border-t pt-4">
+                <div>
+                  <div className="font-medium text-foreground text-sm">{t('settings.cyberColleague.newTask')}</div>
+                  <p className="mt-1 text-foreground-muted text-xs leading-5">
+                    {t('settings.cyberColleague.replaceTaskHint')}
+                  </p>
+                </div>
+                <Textarea.Input
+                  aria-label={t('settings.cyberColleague.goalLabel')}
+                  value={goal}
+                  onValueChange={setGoal}
+                  placeholder={t('settings.cyberColleague.goalPlaceholder')}
+                  className="min-h-24 resize-none text-sm"
+                  maxLength={2000}
+                />
+                <div className="flex gap-2">
+                  <Button onClick={() => void startTask()} disabled={!goal.trim()} loading={loading}>
+                    <Play />
+                    {t('settings.cyberColleague.replaceTask')}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setShowNewTask(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              </div>
+            )}
           </SettingGroup>
 
           <SettingGroup theme={theme} className="space-y-4">

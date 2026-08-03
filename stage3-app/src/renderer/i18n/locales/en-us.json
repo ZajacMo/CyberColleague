@@ -4931,6 +4931,8 @@
       "progressValue": "{{completed}} completed · {{pending}} pending",
       "readinessDescription": "Session state stays on this device. Packaged apps include the bridge runtime and do not require Python.",
       "ready": "Runtime ready",
+      "replaceTask": "Confirm new task",
+      "replaceTaskHint": "The workspace will switch to the new task. Confirm that the current task does not need to continue.",
       "researchAnswerLabel": "Research clarification",
       "researchAnswerPlaceholder": "Add your judgment, definition, or supporting fact…",
       "researchDescription": "The system reads materials deeply, extracts evidence and risks, and keeps unresolved questions visible.",

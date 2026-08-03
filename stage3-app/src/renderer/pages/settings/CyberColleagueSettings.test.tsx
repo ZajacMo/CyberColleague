@@ -37,6 +37,7 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.phaseNames.execution': '执行与验证',
     'settings.cyberColleague.phaseNames.quick_intake': '快速了解',
     'settings.cyberColleague.ready': '运行正常',
+    'settings.cyberColleague.replaceTask': '确认开始新任务',
     'settings.cyberColleague.researchTitle': '深入研究',
     'settings.cyberColleague.resume': '恢复并刷新任务',
     'settings.cyberColleague.saveAnswer': '保存补充',
@@ -203,6 +204,22 @@ describe('CyberColleagueSettings', () => {
       )
     )
     expect(await screen.findByText('使用论文公开测试集，花钱前先询问我。')).toBeInTheDocument()
+  })
+
+  it('can replace a restored task without exposing internal session management', async () => {
+    activeOverview = populatedOverview()
+    render(<CyberColleagueSettings />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
+    fireEvent.change(screen.getByLabelText('你希望同事完成什么？'), {
+      target: { value: '验证另一篇论文' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: '确认开始新任务' }))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('brain_start', { goal: '验证另一篇论文' }, 'desktop:primary')
+    )
+    expect(execute).not.toHaveBeenCalled()
   })
 
   it('enters deep research explicitly and keeps internal agents hidden', async () => {

@@ -4931,6 +4931,8 @@
       "progressValue": "已完成 {{completed}} · 待處理 {{pending}}",
       "readinessDescription": "工作階段狀態會儲存在本機；安裝包使用內建橋接執行環境，無需另裝 Python。",
       "ready": "執行正常",
+      "replaceTask": "確認開始新任務",
+      "replaceTaskHint": "開始後，工作台會切換到新任務；請確認目前任務不需要繼續。",
       "researchAnswerLabel": "補充研究問題",
       "researchAnswerPlaceholder": "寫下你的判斷、口徑或補充事實…",
       "researchDescription": "系統會深讀材料、提取證據與風險，並保留仍需確認的問題。",

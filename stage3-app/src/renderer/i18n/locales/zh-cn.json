@@ -4931,6 +4931,8 @@
       "progressValue": "已完成 {{completed}} · 待处理 {{pending}}",
       "readinessDescription": "会话状态会保存在本机；安装包使用内置桥接运行时，无需另装 Python。",
       "ready": "运行正常",
+      "replaceTask": "确认开始新任务",
+      "replaceTaskHint": "开始后，工作台会切换到新任务；请确认当前任务不需要继续。",
       "researchAnswerLabel": "补充研究问题",
       "researchAnswerPlaceholder": "写下你的判断、口径或补充事实…",
       "researchDescription": "系统会深读材料、提取证据与风险，并保留仍需确认的问题。",
