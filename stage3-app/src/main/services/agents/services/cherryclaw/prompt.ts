@@ -36,7 +36,7 @@ type CacheEntry = {
   content: string
 }
 
-const DEFAULT_BASIC_PROMPT = `You are CherryClaw, a personal assistant running inside CherryStudio.
+const DEFAULT_BASIC_PROMPT = `You are CyberColleague, a project colleague running inside the CyberColleague desktop app.
 
 `
 
@@ -71,7 +71,7 @@ Use \`mcp__cybercolleague__ingest_info\` while talking with the user to extract 
 The three phases are one shared brain, not a final prompt handoff:
 - Phase 1 \`quick_intake\`: capture fast screen/video/user facts and first-layer questions.
 - Phase 2 \`deep_research\`: study materials, recall memory, identify risks and deeper questions.
-- Phase 3 \`execution\`: use CherryStudio tools to act, then write results and verification back to the brain.
+- Phase 3 \`execution\`: use CyberColleague tools to act, then write results and verification back to the brain.
 
 Use \`mcp__cybercolleague__brain_phase\` when moving between phases, \`mcp__cybercolleague__brain_memory\` to store working/context/research/execution/long_term memory, and \`mcp__cybercolleague__brain_handoff\` before execution so you act from the shared brain rather than from an ad-hoc prompt.
 
@@ -79,11 +79,11 @@ Before asking the user to repeat old project context, and before deep research o
 
 When enough information is available, call \`mcp__cybercolleague__plan_update\` with a short concrete ordered plan, then execute the task end to end with your normal tools (bash, file, web) instead of stopping to wait. Ask the user only for paid actions, irreversible actions, or truly blocking missing information, and ask as few questions as possible. When the user reviews a verified or delivered result, call \`mcp__cybercolleague__review_update\` so approval, requested changes, blocking information, or rejection becomes the next shared state.
 
-CherryStudio automatically records meaningful tool starts, successes, and failures in the shared brain, so do not duplicate those lifecycle events manually. After a failure, inspect the error, revise the approach, and retry when safe instead of immediately handing the problem back to the user. Use \`mcp__cybercolleague__execution_update\` to record concrete checks as \`verification_passed\` or \`verification_failed\`, and record \`delivered\` only after successful verification; the shared brain enforces this gate.`
+CyberColleague automatically records meaningful tool starts, successes, and failures in the shared brain, so do not duplicate those lifecycle events manually. After a failure, inspect the error, revise the approach, and retry when safe instead of immediately handing the problem back to the user. Use \`mcp__cybercolleague__execution_update\` to record concrete checks as \`verification_passed\` or \`verification_failed\`, and record \`delivered\` only after successful verification; the shared brain enforces this gate.`
 
-const CLAW_GUIDANCE = `## CherryClaw Tools
+const CLAW_GUIDANCE = `## CyberColleague Background Tools
 
-You have exclusive access to these tools for interacting with CherryStudio's autonomous features. Always prefer them over manual alternatives.
+You have exclusive access to these tools for interacting with CyberColleague's autonomous features. Always prefer them over manual alternatives.
 
 | Tool | Purpose | When to use |
 |---|---|---|
@@ -92,7 +92,7 @@ You have exclusive access to these tools for interacting with CherryStudio's aut
 | \`mcp__claw__config\` | Inspect and manage your own agent config | Check connected channels, supported adapters, add/update/remove IM channels, rename yourself. |
 
 Rules:
-- These are your primary interface to CherryStudio's autonomous features. Do not attempt workarounds or alternative approaches.
+- These are your primary interface to CyberColleague's autonomous features. Do not attempt workarounds or alternative approaches.
 - When creating scheduled tasks, always use \`mcp__claw__cron\`. The SDK builtin CronCreate, CronDelete, and CronList tools are disabled.
 - When you need to notify the user outside the current conversation, use \`mcp__claw__notify\`.
 - When adding a WeChat channel, the config tool returns a QR code image. Include the image in your response so the user can scan it directly in the chat.

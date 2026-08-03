@@ -795,7 +795,7 @@
     },
     "authHeaderText": "Use in Authorization header:",
     "configuration": "Configuration",
-    "description": "Expose Cherry Studio's AI capabilities through OpenAI-compatible HTTP APIs",
+    "description": "Expose CyberColleague's AI capabilities through OpenAI-compatible HTTP APIs",
     "documentation": {
       "title": "API Documentation"
     },
@@ -3636,12 +3636,12 @@
       "select_other_provider": "Select Other Provider",
       "setup_hint": "Please configure at least one provider for the best experience",
       "subtitle": "Enjoy top-tier AI services with CherryIN",
-      "title": "Welcome to Cherry Studio"
+      "title": "Welcome to CyberColleague"
     }
   },
   "openclaw": {
     "checking_installation": "Checking OpenClaw installation...",
-    "description": "Use Cherry Studio providers to power OpenClaw, your personal AI assistant that works across WhatsApp, Telegram, Slack, Discord and more.",
+    "description": "Use CyberColleague providers to power OpenClaw, your personal AI assistant that works across WhatsApp, Telegram, Slack, Discord and more.",
     "error": {
       "select_provider_model": "Please select a provider and model first"
     },
@@ -3662,7 +3662,7 @@
     "install_progress": "Install Progress",
     "installed_at": "OpenClaw installed at",
     "migration": {
-      "description": "An external OpenClaw installation was detected in PATH, but Cherry Studio uses its managed OpenClaw binary. Install the managed version to continue.",
+      "description": "An external OpenClaw installation was detected in PATH, but CyberColleague uses its managed OpenClaw binary. Install the managed version to continue.",
       "install_button": "Reinstall OpenClaw",
       "title": "OpenClaw Needs Update"
     },
@@ -4548,7 +4548,7 @@
           },
           "description": {
             "0": "Selection Assistant requires <strong>Accessibility Permission</strong> to work properly.",
-            "1": "Please click \"<strong>Go to Settings</strong>\" and click the \"<strong>Open System Settings</strong>\" button in the permission request popup that appears later. Then find \"<strong>Cherry Studio</strong>\" in the application list that appears later and turn on the permission switch.",
+            "1": "Please click \"<strong>Go to Settings</strong>\" and click the \"<strong>Open System Settings</strong>\" button in the permission request popup that appears later. Then find \"<strong>CyberColleague</strong>\" in the application list that appears later and turn on the permission switch.",
             "2": "After completing the settings, please reopen the selection assistant."
           },
           "title": "Accessibility Permission"
@@ -4560,7 +4560,7 @@
         "title": "Application Filter List",
         "user_tips": {
           "mac": "Please enter the Bundle ID of the application, one per line, case insensitive, can be fuzzy matched. For example: com.google.Chrome, com.apple.mail, etc.",
-          "windows": "Please enter the executable file name of the application, one per line, case insensitive, can be fuzzy matched. For example: chrome.exe, weixin.exe, CherryStudio.exe, etc."
+          "windows": "Please enter the executable file name of the application, one per line, case insensitive, can be fuzzy matched. For example: chrome.exe, weixin.exe, CyberColleague.exe, etc."
         }
       },
       "linux": {
@@ -4572,7 +4572,7 @@
         "wayland_checklist_subtitle": "Ensure the following conditions are met to optimize the Wayland experience:",
         "wayland_description": "You are in a Wayland session. Due to system limitations, the toolbar may only appear at the center of the screen instead of following the selected text on some desktop environments. It is recommended to switch to an X11 session for the full experience.",
         "wayland_title": "Wayland Session Notice",
-        "xwayland_fail": "Not enabled, please launch Cherry Studio with the `--ozone-platform=x11` flag",
+        "xwayland_fail": "Not enabled, please launch CyberColleague with the `--ozone-platform=x11` flag",
         "xwayland_label": "XWayland mode: ",
         "xwayland_pass": "Enabled"
       },
@@ -4725,7 +4725,7 @@
         "open": "Open",
         "title": "Debug"
       },
-      "description": "A powerful AI assistant for producer",
+      "description": "A desktop colleague that keeps project context, researches deeply, and moves work toward delivery",
       "downloading": "Downloading...",
       "enterprise": {
         "title": "Enterprise"
@@ -4734,7 +4734,10 @@
         "button": "Feedback",
         "title": "Feedback"
       },
-      "label": "About & Feedback",
+      "label": "About CyberColleague",
+      "project": {
+        "title": "Project and usage guide"
+      },
       "releases": {
         "button": "Releases",
         "title": "Release Notes"
@@ -4742,10 +4745,14 @@
       "social": {
         "title": "Social Accounts"
       },
-      "title": "About",
+      "title": "About CyberColleague",
       "updateAvailable": "Found new version {{version}}",
       "updateError": "Update error",
       "updateNotAvailable": "You are using the latest version",
+      "upstream": {
+        "button": "View source",
+        "title": "Open-source foundation and licenses"
+      },
       "website": {
         "button": "Website",
         "title": "Official Website"
@@ -4890,19 +4897,32 @@
       "answerThis": "Answer",
       "beginResearch": "Begin deep research",
       "checking": "Checking runtime",
+      "configureModel": "Configure model service",
       "continueAutomatically": "Continue automatically",
       "continueResearch": "Continue deep research",
+      "correctThis": "Correct",
+      "correctionHint": "This is CyberColleague's saved understanding. Your correction becomes the source of truth.",
       "currentTask": "Current task",
       "description": "Describe the outcome. Your colleague understands the project, researches it deeply, then executes and verifies.",
+      "evidenceExcerpt": "Source excerpt used for this finding",
+      "findingAnalysisPending": "Source read, analysis pending",
+      "findingAnalyzed": "Analyzed from source",
       "findingCount": "{{count}} research findings",
+      "findingReadFailed": "Source read failed",
+      "findingReadFailedDescription": "CyberColleague has not read this material's contents, so it cannot support a reliable conclusion yet.",
       "goalHint": "Describe the desired delivery first. The system separates project understanding, deep research, and verified execution.",
       "goalLabel": "What should your colleague complete?",
       "goalPlaceholder": "For example: reproduce this paper's baseline and determine whether the result matches the paper",
+      "hideEvidence": "Hide evidence",
       "intakeComplete": "The first-round brief is complete and ready for deep research.",
       "intakeDescription": "Confirm the goal, current state, constraints, and references first. You can correct its understanding at any time.",
       "intakeTitle": "Quick intake",
       "latestResult": "Latest result",
       "materialAddedByUser": "Material added by the user for the current project.",
+      "materialPending": "Pending read",
+      "materialReadFailed": "Read failed",
+      "materialReadFailedHint": "The contents could not be read. Check the file format or permissions, then retry.",
+      "materialStudied": "Source read",
       "materialsDescription": "Papers, code, datasets, and other project files stay available across both phases.",
       "materialsTitle": "Project materials",
       "newTask": "Start a new task",
@@ -4941,6 +4961,9 @@
       "resume": "Resume and refresh",
       "retry": "Retry",
       "saveAnswer": "Save detail",
+      "saveCorrection": "Save correction",
+      "settingsTitle": "CyberColleague settings",
+      "showEvidence": "View source evidence",
       "sidebarLabel": "CyberColleague",
       "slotAnswerLabel": "Project detail",
       "slotAnswerPlaceholder": "Enter the information you have confirmed…",
@@ -4986,7 +5009,7 @@
         "WAITING_FOR_USER": "Waiting for input"
       },
       "studied": "Studied",
-      "title": "CyberColleague workspace",
+      "title": "CyberColleague",
       "toStudy": "To study",
       "unavailable": "Runtime unavailable",
       "understoodProgress": "{{filled}} / {{total}} understood"
@@ -5100,14 +5123,14 @@
             "test_message_received": "Received pong from {{device}}",
             "test_message_sent": "Sent hello world test payload"
           },
-          "idle_hint": "Scan paused. Start scanning to find Cherry Studio peers on your LAN.",
+          "idle_hint": "Scan paused. Start scanning to find CyberColleague peers on your LAN.",
           "ip_addresses": "IP addresses",
           "last_seen": "Last seen at {{time}}",
           "metadata": "Metadata",
-          "no_connection_warning": "Please open LAN Transfer on Cherry Studio mobile",
+          "no_connection_warning": "Please open LAN Transfer on CyberColleague mobile",
           "no_devices": "No LAN peers found yet",
           "scan_devices": "Scan devices",
-          "scanning_hint": "Scanning your local network for Cherry Studio peers...",
+          "scanning_hint": "Scanning your local network for CyberColleague peers...",
           "send_file": "Send File",
           "status": {
             "completed": "Transfer completed",
@@ -5493,7 +5516,7 @@
           "title": "Connection Check"
         },
         "root_path": "Siyuan Note Root Path",
-        "root_path_placeholder": "e.g.: /CherryStudio",
+        "root_path_placeholder": "e.g.: /CyberColleague",
         "title": "Siyuan Note Configuration",
         "token": {
           "help": "Get Siyuan Note Token",
@@ -5907,7 +5930,7 @@
       },
       "oauth": {
         "callback": {
-          "message": "You can close this page and return to Cherry Studio",
+          "message": "You can close this page and return to CyberColleague",
           "title": "Authentication Successful"
         }
       },

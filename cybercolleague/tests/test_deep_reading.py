@@ -46,6 +46,9 @@ def test_study_item_returns_summary_and_questions(monkeypatch):
     result = reader.study_item(item, goal="理解模块")
 
     assert result.read_ok is True
+    assert result.read_note == ""
+    assert result.evidence_excerpt == "full material text"
+    assert result.analysis_ok is True
     assert result.source == "code"
     assert result.uri_or_path == "/tmp/module.py"
     assert result.summary == "深度总结"
@@ -73,6 +76,10 @@ def test_study_session_marks_read_material_and_writes_summary(monkeypatch):
     assert item.depth == IntakeDepth.STUDIED
     assert item.metadata["deep_summary"] == "总结"
     assert item.metadata["deep_questions"] == ["问题？"]
+    assert item.metadata["deep_read_attempted"] is True
+    assert item.metadata["deep_read_ok"] is True
+    assert item.metadata["deep_evidence_excerpt"] == "full material text"
+    assert item.metadata["deep_analysis_ok"] is True
     assert session.events.events[-1].payload["phase"] == "deep_reading"
 
 
@@ -94,6 +101,9 @@ def test_study_item_falls_back_when_model_empty(monkeypatch):
     result = reader.study_item(item)
 
     assert result.read_ok is False
+    assert result.read_note == "no reader"
+    assert result.evidence_excerpt == ""
+    assert result.analysis_ok is False
     assert "用户说方法部分重要" in result.summary
     assert result.questions
 

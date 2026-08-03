@@ -1248,7 +1248,7 @@
                   "properties": {
                     "name": {
                       "type": "string",
-                      "example": "Cherry Studio API"
+                      "example": "CyberColleague API"
                     },
                     "version": {
                       "type": "string",

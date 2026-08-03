@@ -795,7 +795,7 @@
     },
     "authHeaderText": "Sử dụng trong tiêu đề Ủy quyền:",
     "configuration": "Konfiguracja",
-    "description": "Phơi bày khả năng AI của Cherry Studio qua các API HTTP tương thích với OpenAI",
+    "description": "Phơi bày khả năng AI của CyberColleague qua các API HTTP tương thích với OpenAI",
     "documentation": {
       "title": "API Documentación"
     },
@@ -1778,7 +1778,6 @@
     "on": "On",
     "open": "Abierto",
     "open_in": "Mở trong {{name}}",
-    "parameter": "Tham số",
     "paste": "Pasta",
     "placeholders": {
       "select": {
@@ -3637,12 +3636,12 @@
       "select_other_provider": "Chọn Nhà Cung Cấp Khác",
       "setup_hint": "Vui lòng cấu hình ít nhất một nhà cung cấp để có trải nghiệm tốt nhất",
       "subtitle": "Tận hưởng các dịch vụ AI hàng đầu với CherryIN",
-      "title": "Chào mừng bạn đến với Cherry Studio"
+      "title": "Chào mừng bạn đến với CyberColleague"
     }
   },
   "openclaw": {
     "checking_installation": "Đang kiểm tra cài đặt OpenClaw...",
-    "description": "Sử dụng các nhà cung cấp Cherry Studio để cấp nguồn cho OpenClaw, trợ lý AI cá nhân của bạn hoạt động trên WhatsApp, Telegram, Slack, Discord và nhiều nền tảng khác.",
+    "description": "Sử dụng các nhà cung cấp CyberColleague để cấp nguồn cho OpenClaw, trợ lý AI cá nhân của bạn hoạt động trên WhatsApp, Telegram, Slack, Discord và nhiều nền tảng khác.",
     "error": {
       "select_provider_model": "Vui lòng chọn nhà cung cấp và mô hình trước"
     },
@@ -3927,7 +3926,6 @@
     "number_images_tip": "Số lượng hình ảnh cần tạo (1-4)",
     "operation_failed": "Thao tác thất bại, vui lòng thử lại sau",
     "paint_course": "hướng dẫn",
-    "parameters": "Tham số",
     "per_image": "mỗi hình ảnh",
     "per_images": "per immagini",
     "person_generation": "[to be translated]:Generate people",
@@ -4550,7 +4548,7 @@
           },
           "description": {
             "0": "Trợ lý Lựa chọn yêu cầu <strong>Quyền Trợ năng</strong> để hoạt động bình thường.",
-            "1": "Vui lòng nhấp vào \"<strong>Đi tới Cài đặt</strong>\" và nhấp vào nút \"<strong>Mở Cài đặt Hệ thống</strong>\" trong cửa sổ yêu cầu quyền xuất hiện sau đó. Sau đó, tìm \"<strong>Cherry Studio</strong>\" trong danh sách ứng dụng xuất hiện và bật công tắc quyền.",
+            "1": "Vui lòng nhấp vào \"<strong>Đi tới Cài đặt</strong>\" và nhấp vào nút \"<strong>Mở Cài đặt Hệ thống</strong>\" trong cửa sổ yêu cầu quyền xuất hiện sau đó. Sau đó, tìm \"<strong>CyberColleague</strong>\" trong danh sách ứng dụng xuất hiện và bật công tắc quyền.",
             "2": "Sau khi hoàn tất cài đặt, vui lòng mở lại trợ lý lựa chọn."
           },
           "title": "Quyền truy cập"
@@ -4562,7 +4560,7 @@
         "title": "Danh sách Bộ lọc Ứng dụng",
         "user_tips": {
           "mac": "Vui lòng nhập Bundle ID của ứng dụng, mỗi dòng một cái, không phân biệt chữ hoa chữ thường, có thể khớp mờ. Ví dụ: com.google.Chrome, com.apple.mail, v.v.",
-          "windows": "Vui lòng nhập tên tệp thực thi của ứng dụng, mỗi dòng một cái, không phân biệt chữ hoa chữ thường, có thể khớp mờ. Ví dụ: chrome.exe, weixin.exe, CherryStudio.exe, v.v."
+          "windows": "Vui lòng nhập tên tệp thực thi của ứng dụng, mỗi dòng một cái, không phân biệt chữ hoa chữ thường, có thể khớp mờ. Ví dụ: chrome.exe, weixin.exe, CyberColleague.exe, v.v."
         }
       },
       "linux": {
@@ -4574,7 +4572,7 @@
         "wayland_checklist_subtitle": "Đảm bảo các điều kiện sau được thỏa mãn để tối ưu hóa trải nghiệm Wayland:",
         "wayland_description": "Bạn đang ở trong phiên Wayland. Do giới hạn của hệ thống, thanh công cụ có thể chỉ xuất hiện ở giữa màn hình thay vì theo văn bản được chọn trên một số môi trường máy tính để bàn. Khuyến nghị chuyển sang phiên X11 để có trải nghiệm đầy đủ.",
         "wayland_title": "Thông báo phiên Wayland",
-        "xwayland_fail": "Chưa được kích hoạt, vui lòng khởi chạy Cherry Studio với cờ `--ozone-platform=x11`",
+        "xwayland_fail": "Chưa được kích hoạt, vui lòng khởi chạy CyberColleague với cờ `--ozone-platform=x11`",
         "xwayland_label": "Chế độ XWayland:",
         "xwayland_pass": "Đã bật"
       },
@@ -4737,6 +4735,9 @@
         "title": "Phản hồi"
       },
       "label": "Giới thiệu & Phản hồi",
+      "project": {
+        "title": "[to be translated]:Project and usage guide"
+      },
       "releases": {
         "button": "Bản phát hành",
         "title": "Ghi chú phát hành"
@@ -4748,6 +4749,10 @@
       "updateAvailable": "Đã tìm thấy phiên bản mới {{version}}",
       "updateError": "Lỗi cập nhật",
       "updateNotAvailable": "Bạn đang sử dụng phiên bản mới nhất",
+      "upstream": {
+        "button": "[to be translated]:View source",
+        "title": "[to be translated]:Open-source foundation and licenses"
+      },
       "website": {
         "button": "Trang web",
         "title": "Trang web chính thức"
@@ -4885,6 +4890,130 @@
       },
       "title": "Phòng thí nghiệm Thành phần Phát triển"
     },
+    "cyberColleague": {
+      "addDetails": "[to be translated]:Add this information",
+      "addMaterial": "[to be translated]:Add material",
+      "answerHint": "[to be translated]:Enter only what you know. Anything uncertain can stay open.",
+      "answerThis": "[to be translated]:Answer",
+      "beginResearch": "[to be translated]:Begin deep research",
+      "checking": "[to be translated]:Checking runtime",
+      "configureModel": "[to be translated]:Configure model service",
+      "continueAutomatically": "[to be translated]:Continue automatically",
+      "continueResearch": "[to be translated]:Continue deep research",
+      "correctThis": "[to be translated]:Correct",
+      "correctionHint": "[to be translated]:This is CyberColleague's saved understanding. Your correction becomes the source of truth.",
+      "currentTask": "[to be translated]:Current task",
+      "description": "[to be translated]:Describe the outcome. Your colleague understands the project, researches it deeply, then executes and verifies.",
+      "evidenceExcerpt": "[to be translated]:Source excerpt used for this finding",
+      "findingAnalysisPending": "[to be translated]:Source read, analysis pending",
+      "findingAnalyzed": "[to be translated]:Analyzed from source",
+      "findingCount": "[to be translated]:{{count}} research findings",
+      "findingReadFailed": "[to be translated]:Source read failed",
+      "findingReadFailedDescription": "[to be translated]:CyberColleague has not read this material's contents, so it cannot support a reliable conclusion yet.",
+      "goalHint": "[to be translated]:Describe the desired delivery first. The system separates project understanding, deep research, and verified execution.",
+      "goalLabel": "[to be translated]:What should your colleague complete?",
+      "goalPlaceholder": "[to be translated]:For example: reproduce this paper's baseline and determine whether the result matches the paper",
+      "hideEvidence": "[to be translated]:Hide evidence",
+      "intakeComplete": "[to be translated]:The first-round brief is complete and ready for deep research.",
+      "intakeDescription": "[to be translated]:Confirm the goal, current state, constraints, and references first. You can correct its understanding at any time.",
+      "intakeTitle": "[to be translated]:Quick intake",
+      "latestResult": "[to be translated]:Latest result",
+      "materialAddedByUser": "[to be translated]:Material added by the user for the current project.",
+      "materialPending": "[to be translated]:Pending read",
+      "materialReadFailed": "[to be translated]:Read failed",
+      "materialReadFailedHint": "[to be translated]:The contents could not be read. Check the file format or permissions, then retry.",
+      "materialStudied": "[to be translated]:Source read",
+      "materialsDescription": "[to be translated]:Papers, code, datasets, and other project files stay available across both phases.",
+      "materialsTitle": "[to be translated]:Project materials",
+      "newTask": "[to be translated]:Start a new task",
+      "nextAction": "[to be translated]:Next action",
+      "nextActions": {
+        "complete": "[to be translated]:The task has been delivered",
+        "deep_research": "[to be translated]:Read the materials deeply and fill key facts",
+        "execution": "[to be translated]:Execute the plan and verify the result",
+        "quick_intake": "[to be translated]:Collect the current workspace and essential context"
+      },
+      "noFindings": "[to be translated]:No research findings yet. Add material, then begin deep research.",
+      "noMaterials": "[to be translated]:No project materials yet. Add a paper, codebase, or dataset.",
+      "noTask": "[to be translated]:No active task. Start the first piece of work below.",
+      "notYetKnown": "[to be translated]:Not confirmed yet",
+      "operationFailed": "[to be translated]:This work cycle did not finish",
+      "orchestrationDescription": "[to be translated]:Collaboration happens in the background. There are no agents for you to create or configure.",
+      "organizeUnderstanding": "[to be translated]:Organize current understanding",
+      "phase": "[to be translated]:Phase",
+      "phaseNames": {
+        "deep_research": "[to be translated]:Deep research",
+        "execution": "[to be translated]:Execution and verification",
+        "quick_intake": "[to be translated]:Quick intake"
+      },
+      "phaseProgress": "[to be translated]:Project phases",
+      "progress": "[to be translated]:Progress",
+      "progressValue": "[to be translated]:{{completed}} completed · {{pending}} pending",
+      "readinessDescription": "[to be translated]:Session state stays on this device. Packaged apps include the bridge runtime and do not require Python.",
+      "ready": "[to be translated]:Runtime ready",
+      "replaceTask": "[to be translated]:Confirm new task",
+      "replaceTaskHint": "[to be translated]:The workspace will switch to the new task. Confirm that the current task does not need to continue.",
+      "researchAnswerLabel": "[to be translated]:Research clarification",
+      "researchAnswerPlaceholder": "[to be translated]:Add your judgment, definition, or supporting fact…",
+      "researchDescription": "[to be translated]:The system reads materials deeply, extracts evidence and risks, and keeps unresolved questions visible.",
+      "researchQuestions": "[to be translated]:Still to confirm",
+      "researchTitle": "[to be translated]:Deep research",
+      "resume": "[to be translated]:Resume and refresh",
+      "retry": "[to be translated]:Retry",
+      "saveAnswer": "[to be translated]:Save detail",
+      "saveCorrection": "[to be translated]:Save correction",
+      "settingsTitle": "[to be translated]:CyberColleague settings",
+      "showEvidence": "[to be translated]:View source evidence",
+      "sidebarLabel": "[to be translated]:CyberColleague",
+      "slotAnswerLabel": "[to be translated]:Project detail",
+      "slotAnswerPlaceholder": "[to be translated]:Enter the information you have confirmed…",
+      "slotQuestions": {
+        "background": "[to be translated]:What background information could affect this work?",
+        "constraint": "[to be translated]:What requirements, limits, or budget boundaries apply?",
+        "current_state": "[to be translated]:What is the project's current state and where should work begin?",
+        "goal": "[to be translated]:What result should ultimately be delivered?",
+        "problem": "[to be translated]:What is the main problem or blocker to solve?",
+        "reference": "[to be translated]:Which papers, code, data, or links should be used as evidence?"
+      },
+      "slots": {
+        "background": "[to be translated]:Background",
+        "constraint": "[to be translated]:Requirements and constraints",
+        "current_state": "[to be translated]:Current state",
+        "goal": "[to be translated]:Target outcome",
+        "problem": "[to be translated]:Problems and blockers",
+        "reference": "[to be translated]:Reference materials"
+      },
+      "sources": {
+        "code": "[to be translated]:Code",
+        "dataset": "[to be translated]:Dataset",
+        "document": "[to be translated]:Document",
+        "file": "[to be translated]:File",
+        "image": "[to be translated]:Image",
+        "pdf": "[to be translated]:PDF",
+        "presentation": "[to be translated]:Presentation",
+        "screen": "[to be translated]:Screen capture",
+        "spreadsheet": "[to be translated]:Spreadsheet",
+        "webpage": "[to be translated]:Webpage"
+      },
+      "start": "[to be translated]:Hand off task",
+      "status": {
+        "ACTING": "[to be translated]:Acting",
+        "DELIVERED": "[to be translated]:Delivered",
+        "DONE": "[to be translated]:Done",
+        "NEEDS_CLARIFICATION": "[to be translated]:Needs input",
+        "NEEDS_REVIEW": "[to be translated]:Needs review",
+        "NEW": "[to be translated]:Preparing",
+        "READY_TO_ACT": "[to be translated]:Ready to act",
+        "UNDERSTANDING": "[to be translated]:Understanding",
+        "VERIFYING": "[to be translated]:Verifying",
+        "WAITING_FOR_USER": "[to be translated]:Waiting for input"
+      },
+      "studied": "[to be translated]:Studied",
+      "title": "[to be translated]:CyberColleague",
+      "toStudy": "[to be translated]:To study",
+      "unavailable": "[to be translated]:Runtime unavailable",
+      "understoodProgress": "[to be translated]:{{filled}} / {{total}} understood"
+    },
     "data": {
       "app_data": {
         "copy_data_option": "Sao chép dữ liệu, sẽ tự động khởi động lại sau khi sao chép dữ liệu thư mục gốc vào thư mục mới",
@@ -4994,14 +5123,14 @@
             "test_message_received": "Đã nhận pong từ {{device}}",
             "test_message_sent": "Gửi tải trọng kiểm tra hello world"
           },
-          "idle_hint": "Quét đã tạm dừng. Bắt đầu quét để tìm các máy ngang hàng Cherry Studio trong mạng LAN của bạn.",
+          "idle_hint": "Quét đã tạm dừng. Bắt đầu quét để tìm các máy ngang hàng CyberColleague trong mạng LAN của bạn.",
           "ip_addresses": "Địa chỉ IP",
           "last_seen": "Lần cuối thấy tại {{time}}",
           "metadata": "Siêu dữ liệu",
-          "no_connection_warning": "Vui lòng mở LAN Transfer trên ứng dụng Cherry Studio di động",
+          "no_connection_warning": "Vui lòng mở LAN Transfer trên ứng dụng CyberColleague di động",
           "no_devices": "Chưa tìm thấy thiết bị LAN nào",
           "scan_devices": "Quét thiết bị",
-          "scanning_hint": "Đang quét mạng cục bộ của bạn để tìm các máy ngang hàng Cherry Studio...",
+          "scanning_hint": "Đang quét mạng cục bộ của bạn để tìm các máy ngang hàng CyberColleague...",
           "send_file": "Gửi tệp",
           "status": {
             "completed": "Chuyển khoản hoàn tất",
@@ -5387,7 +5516,7 @@
           "title": "Kiểm tra kết nối"
         },
         "root_path": "Đường dẫn gốc của Siyuan Note",
-        "root_path_placeholder": "ví dụ: /CherryStudio",
+        "root_path_placeholder": "ví dụ: /CyberColleague",
         "title": "Cấu hình Siyuan Note",
         "token": {
           "help": "Lấy mã thông báo Siyuan Note",
@@ -5801,7 +5930,7 @@
       },
       "oauth": {
         "callback": {
-          "message": "Bạn có thể đóng trang này và quay lại Cherry Studio",
+          "message": "Bạn có thể đóng trang này và quay lại CyberColleague",
           "title": "Autenticación exitosa"
         }
       },

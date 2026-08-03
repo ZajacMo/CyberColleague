@@ -5,6 +5,7 @@ import { uuid } from '@renderer/utils'
 import { getDefaultRouteTitle, isTopLevelRoute } from '@renderer/utils/routeTitle'
 import type { Tab, TabSavedState, TabType } from '@shared/data/cache/cacheValueTypes'
 import { IpcChannel } from '@shared/IpcChannel'
+import { CYBERCOLLEAGUE_WORKSPACE_ROUTE } from '@shared/cybercolleague'
 import type { ReactNode } from 'react'
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -13,7 +14,7 @@ const logger = loggerService.withContext('TabsContext')
 const DEFAULT_TAB: Tab = {
   id: 'home',
   type: 'route',
-  url: '/home',
+  url: CYBERCOLLEAGUE_WORKSPACE_ROUTE,
   title: '',
   lastAccessTime: Date.now(),
   isDormant: false

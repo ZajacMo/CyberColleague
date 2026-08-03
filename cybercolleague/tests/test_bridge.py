@@ -193,6 +193,12 @@ def test_project_overview_combines_intake_materials_and_research():
         },
     )
     item = bridge.live.session.context.items[-1]
+    item.mark_studied()
+    item.metadata["deep_read_attempted"] = True
+    item.metadata["deep_read_ok"] = True
+    item.metadata["deep_read_note"] = ""
+    item.metadata["deep_evidence_excerpt"] = "The paper reports an accuracy of 91.2%."
+    item.metadata["deep_analysis_ok"] = True
     item.metadata["deep_summary"] = "The paper reports an accuracy of 91.2%."
     item.metadata["deep_questions"] = ["Which split produced 91.2%?"]
 
@@ -207,10 +213,60 @@ def test_project_overview_combines_intake_materials_and_research():
     assert overview["progress"] == {"filled": 2, "total": 6}
     assert overview["missing_questions"]
     assert overview["materials"][0]["title"] == "paper.pdf"
+    assert overview["materials"][0]["read_status"] == "studied"
     assert overview["research_findings"][0]["summary"] == (
         "The paper reports an accuracy of 91.2%."
     )
+    assert overview["research_findings"][0]["read_ok"] is True
+    assert overview["research_findings"][0]["analysis_ok"] is True
+    assert overview["research_findings"][0]["evidence_excerpt"].startswith(
+        "The paper reports"
+    )
     assert overview["deep_questions"] == ["Which split produced 91.2%?"]
+
+
+def test_project_overview_marks_failed_reads_without_presenting_fallback_as_evidence():
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Read a paper"}},
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "observe_context",
+            "params": {
+                "title": "missing.pdf",
+                "uri_or_path": "/tmp/missing.pdf",
+                "content": "User-provided fallback description.",
+                "source": "pdf",
+            },
+        },
+    )
+    item = bridge.live.session.context.items[-1]
+    item.metadata.update(
+        {
+            "deep_read_attempted": True,
+            "deep_read_ok": False,
+            "deep_read_note": "file not found",
+            "deep_evidence_excerpt": "",
+            "deep_analysis_ok": False,
+            "deep_summary": "Fallback description only.",
+        }
+    )
+
+    overview = handle_request(
+        bridge,
+        {"id": 3, "method": "project_overview", "params": {}},
+    )["result"]
+
+    assert overview["materials"][0]["read_status"] == "failed"
+    finding = overview["research_findings"][0]
+    assert finding["read_ok"] is False
+    assert finding["analysis_ok"] is False
+    assert finding["read_note"] == "file not found"
+    assert finding["evidence_excerpt"] == ""
 
 
 def test_answer_checklist_slot_records_a_precise_user_correction():

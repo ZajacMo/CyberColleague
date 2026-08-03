@@ -143,13 +143,19 @@ describe('ProviderList', () => {
     expect(onSelectProvider).toHaveBeenCalledWith('anthropic')
   })
 
-  it('hides CherryAI from the provider list', () => {
+  it('hides upstream Cherry providers from the product provider list', () => {
     useProvidersMock.mockReturnValue({
       providers: [
         ...providers,
         {
           id: 'cherryai',
           name: 'CherryAI',
+          defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS,
+          isEnabled: true
+        },
+        {
+          id: 'cherryin',
+          name: 'CherryIN',
           defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS,
           isEnabled: true
         }
@@ -161,7 +167,9 @@ describe('ProviderList', () => {
 
     expect(screen.getByText('OpenAI')).toBeInTheDocument()
     expect(screen.queryByText('CherryAI')).not.toBeInTheDocument()
+    expect(screen.queryByText('CherryIN')).not.toBeInTheDocument()
     expect(screen.queryByTestId('provider-list-item-cherryai')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('provider-list-item-cherryin')).not.toBeInTheDocument()
   })
 
   it('triggers add and reorder actions', () => {

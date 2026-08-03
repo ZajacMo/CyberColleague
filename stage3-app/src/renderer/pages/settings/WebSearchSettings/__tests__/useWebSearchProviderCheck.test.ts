@@ -71,7 +71,7 @@ describe('useWebSearchProviderCheck', () => {
       await result.current.checkProvider()
     })
 
-    expect(searchKeywordsMock).toHaveBeenCalledWith({ providerId: 'tavily', keywords: ['Cherry Studio'] })
+    expect(searchKeywordsMock).toHaveBeenCalledWith({ providerId: 'tavily', keywords: ['CyberColleague'] })
     expect(toastSuccessMock).toHaveBeenCalledWith('settings.tool.websearch.check_success')
   })
 

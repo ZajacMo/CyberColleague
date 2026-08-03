@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">CyberColleague</title>
+  <description id="description">A connected C mark representing durable context and collaboration.</description>
+  <rect x="40" y="40" width="944" height="944" rx="224" fill="#1f4b45"/>
+  <rect x="72" y="72" width="880" height="880" rx="196" fill="none" stroke="#37665f" stroke-width="12"/>
+  <path
+    d="M 690 286 A 286 286 0 1 0 690 738"
+    fill="none"
+    stroke="#f4efe6"
+    stroke-width="132"
+    stroke-linecap="round"
+  />
+  <path d="M 520 512 H 760" fill="none" stroke="#e6a85c" stroke-width="48" stroke-linecap="round"/>
+  <circle cx="520" cy="512" r="48" fill="#e6a85c"/>
+  <circle cx="760" cy="512" r="62" fill="#f4efe6"/>
+  <circle cx="760" cy="512" r="28" fill="#e6a85c"/>
+</svg>

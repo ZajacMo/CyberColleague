@@ -795,7 +795,7 @@
     },
     "authHeaderText": "在授权标头中使用：",
     "configuration": "配置",
-    "description": "通过 OpenAI 兼容的 HTTP API 暴露 Cherry Studio 的 AI 功能",
+    "description": "通过 OpenAI 兼容的 HTTP API 暴露 CyberColleague 的 AI 功能",
     "documentation": {
       "title": "API 文档"
     },
@@ -3636,12 +3636,12 @@
       "select_other_provider": "选择其他服务商",
       "setup_hint": "请您先至少配置一个服务商，以获得最佳使用体验",
       "subtitle": "使用 CherryIN 服务商可畅享顶级 AI 服务",
-      "title": "欢迎使用 Cherry Studio"
+      "title": "欢迎使用 CyberColleague"
     }
   },
   "openclaw": {
     "checking_installation": "正在检查 OpenClaw 安装状态...",
-    "description": "使用 Cherry Studio 服务商为 OpenClaw 提供支持，OpenClaw 是您的个人 AI 助手，可在 WhatsApp、Telegram、Slack、Discord 等平台上使用。",
+    "description": "使用 CyberColleague 服务商为 OpenClaw 提供支持，OpenClaw 是您的个人 AI 助手，可在 WhatsApp、Telegram、Slack、Discord 等平台上使用。",
     "error": {
       "select_provider_model": "请先选择服务商和模型"
     },
@@ -3662,7 +3662,7 @@
     "install_progress": "安装进度",
     "installed_at": "OpenClaw 安装路径",
     "migration": {
-      "description": "检测到 PATH 中存在外部 OpenClaw 安装，但 Cherry Studio 只使用托管的 OpenClaw 二进制文件。请安装托管版本后继续。",
+      "description": "检测到 PATH 中存在外部 OpenClaw 安装，但 CyberColleague 只使用托管的 OpenClaw 二进制文件。请安装托管版本后继续。",
       "install_button": "重新安装 OpenClaw",
       "title": "OpenClaw 需要更新"
     },
@@ -4548,7 +4548,7 @@
           },
           "description": {
             "0": "划词助手需「<strong>辅助功能权限</strong>」才能正常工作。",
-            "1": "请点击「<strong>去设置</strong>」，并在稍后弹出的权限请求弹窗中点击 「<strong>打开系统设置</strong>」 按钮，然后在之后的应用列表中找到 「<strong>Cherry Studio</strong>」，并打开权限开关。",
+            "1": "请点击「<strong>去设置</strong>」，并在稍后弹出的权限请求弹窗中点击 「<strong>打开系统设置</strong>」 按钮，然后在之后的应用列表中找到 「<strong>CyberColleague</strong>」，并打开权限开关。",
             "2": "完成设置后，请再次开启划词助手。"
           },
           "title": "辅助功能权限"
@@ -4560,7 +4560,7 @@
         "title": "应用筛选名单",
         "user_tips": {
           "mac": "请输入应用的Bundle ID，每行一个，不区分大小写，可以模糊匹配。例如：com.google.Chrome、com.apple.mail等",
-          "windows": "请输入应用的执行文件名，每行一个，不区分大小写，可以模糊匹配。例如：chrome.exe、weixin.exe、CherryStudio.exe等"
+          "windows": "请输入应用的执行文件名，每行一个，不区分大小写，可以模糊匹配。例如：chrome.exe、weixin.exe、CyberColleague.exe等"
         }
       },
       "linux": {
@@ -4572,7 +4572,7 @@
         "wayland_checklist_subtitle": "确认以下条件已满足，以尽可能优化 Wayland 下的体验：",
         "wayland_description": "当前为 Wayland 模式，受系统限制，部分桌面环境下工具栏只能显示在屏幕中央，无法跟随选中文本定位。建议切换到 X11 模式以获得完整体验。",
         "wayland_title": "Wayland 模式提示",
-        "xwayland_fail": "未启用，请使用 `--ozone-platform=x11` 参数启动 Cherry Studio",
+        "xwayland_fail": "未启用，请使用 `--ozone-platform=x11` 参数启动 CyberColleague",
         "xwayland_label": "XWayland 模式：",
         "xwayland_pass": "已启用"
       },
@@ -4725,7 +4725,7 @@
         "open": "打开",
         "title": "调试面板"
       },
-      "description": "一款为创造者而生的 AI 助手",
+      "description": "能够持续理解项目、深入研究并推进交付的桌面同事",
       "downloading": "正在下载更新...",
       "enterprise": {
         "title": "企业版"
@@ -4734,7 +4734,10 @@
         "button": "反馈",
         "title": "意见反馈"
       },
-      "label": "关于我们",
+      "label": "关于赛博同事",
+      "project": {
+        "title": "项目与使用说明"
+      },
       "releases": {
         "button": "查看",
         "title": "更新日志"
@@ -4742,10 +4745,14 @@
       "social": {
         "title": "社交账号"
       },
-      "title": "关于我们",
+      "title": "关于赛博同事",
       "updateAvailable": "发现新版本 {{version}}",
       "updateError": "更新出错",
       "updateNotAvailable": "你的软件已是最新版本",
+      "upstream": {
+        "button": "查看来源",
+        "title": "开源基础与许可证"
+      },
       "website": {
         "button": "查看",
         "title": "官方网站"
@@ -4890,19 +4897,32 @@
       "answerThis": "回答",
       "beginResearch": "开始深入研究",
       "checking": "正在检查运行环境",
+      "configureModel": "配置模型服务",
       "continueAutomatically": "自动继续",
       "continueResearch": "继续深入研究",
+      "correctThis": "修正",
+      "correctionHint": "这是赛博同事当前保存的理解。修改后将以你的内容为准。",
       "currentTask": "当前任务",
       "description": "告诉同事你要的结果，它会先理解项目、深入研究，再推进执行与验证。",
+      "evidenceExcerpt": "本条结论使用的正文摘录",
+      "findingAnalysisPending": "正文已读取，待分析",
+      "findingAnalyzed": "已基于正文分析",
       "findingCount": "{{count}} 条研究结论",
+      "findingReadFailed": "正文读取失败",
+      "findingReadFailedDescription": "赛博同事尚未读取到这份材料的正文，不能把它作为可靠结论。",
       "goalHint": "先写清楚想交付的结果；系统会把它拆成项目理解、深入研究和执行验证三个阶段。",
       "goalLabel": "你希望同事完成什么？",
       "goalPlaceholder": "例如：复现这篇论文的 baseline，并判断结果是否与原文一致",
+      "hideEvidence": "收起依据",
       "intakeComplete": "第一轮信息已经齐全，可以进入深入研究。",
       "intakeDescription": "先确认目标、现状、约束和参考材料。你可以随时纠正它的理解。",
       "intakeTitle": "快速了解",
       "latestResult": "最近结果",
       "materialAddedByUser": "用户为当前项目添加的材料。",
+      "materialPending": "待读取",
+      "materialReadFailed": "读取失败",
+      "materialReadFailedHint": "没有读取到正文，请检查文件格式或权限后重试。",
+      "materialStudied": "正文已读取",
       "materialsDescription": "论文、代码、数据集和其他项目文件会在两个阶段共用。",
       "materialsTitle": "项目材料",
       "newTask": "开始新任务",
@@ -4941,6 +4961,9 @@
       "resume": "恢复并刷新任务",
       "retry": "重试",
       "saveAnswer": "保存补充",
+      "saveCorrection": "保存修正",
+      "settingsTitle": "赛博同事设置",
+      "showEvidence": "查看原文依据",
       "sidebarLabel": "赛博同事",
       "slotAnswerLabel": "补充项目信息",
       "slotAnswerPlaceholder": "写下你已经确定的信息…",
@@ -4986,7 +5009,7 @@
         "WAITING_FOR_USER": "等待补充"
       },
       "studied": "已精读",
-      "title": "CyberColleague 工作台",
+      "title": "赛博同事",
       "toStudy": "待精读",
       "unavailable": "运行环境不可用",
       "understoodProgress": "已掌握 {{filled}} / {{total}}"
@@ -5100,14 +5123,14 @@
             "test_message_received": "已收到 {{device}} 的 pong 响应",
             "test_message_sent": "已发送 hello world 测试数据"
           },
-          "idle_hint": "扫描已暂停。开始扫描以发现局域网中的 Cherry Studio 设备。",
+          "idle_hint": "扫描已暂停。开始扫描以发现局域网中的 CyberColleague 设备。",
           "ip_addresses": "IP 地址",
           "last_seen": "最后活动：{{time}}",
           "metadata": "元数据",
-          "no_connection_warning": "请在 Cherry Studio 移动端打开局域网传输",
+          "no_connection_warning": "请在 CyberColleague 移动端打开局域网传输",
           "no_devices": "尚未发现局域网设备",
           "scan_devices": "扫描设备",
-          "scanning_hint": "正在扫描局域网中的 Cherry Studio 设备...",
+          "scanning_hint": "正在扫描局域网中的 CyberColleague 设备...",
           "send_file": "发送文件",
           "status": {
             "completed": "传输完成",
@@ -5493,7 +5516,7 @@
           "title": "连接检测"
         },
         "root_path": "文档根路径",
-        "root_path_placeholder": "例如：/CherryStudio",
+        "root_path_placeholder": "例如：/CyberColleague",
         "title": "思源笔记配置",
         "token": {
           "help": "在思源笔记 -> 设置 -> 关于中获取",
@@ -5907,7 +5930,7 @@
       },
       "oauth": {
         "callback": {
-          "message": "您可以关闭此页面并返回 Cherry Studio",
+          "message": "您可以关闭此页面并返回 CyberColleague",
           "title": "认证成功"
         }
       },
