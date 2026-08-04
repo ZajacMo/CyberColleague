@@ -225,6 +225,55 @@ def test_project_overview_combines_intake_materials_and_research():
     assert overview["deep_questions"] == ["Which split produced 91.2%?"]
 
 
+def test_project_overview_includes_the_persisted_working_conversation():
+    bridge = _bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Reproduce a paper baseline"}},
+    )
+    handle_request(
+        bridge,
+        {"id": 2, "method": "chat", "params": {"text": "先确认论文里的评估口径"}},
+    )
+
+    overview = handle_request(
+        bridge,
+        {"id": 3, "method": "project_overview", "params": {}},
+    )["result"]
+
+    assert overview["conversation"] == [
+        {"role": "user", "content": "先确认论文里的评估口径"},
+        {"role": "assistant", "content": "fixed reply"},
+    ]
+
+
+def test_project_overview_does_not_present_execution_events_as_project_materials():
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "Run the baseline"}},
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_started",
+                "summary": "Run the experiment",
+                "tool_name": "shell",
+            },
+        },
+    )
+
+    overview = handle_request(
+        bridge,
+        {"id": 3, "method": "project_overview", "params": {}},
+    )["result"]
+
+    assert overview["materials"] == []
+
+
 def test_project_overview_marks_failed_reads_without_presenting_fallback_as_evidence():
     bridge = _offline_bridge()
     handle_request(

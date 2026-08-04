@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const request = vi.fn()
 const execute = vi.fn()
+const streamChat = vi.fn()
 const selectFiles = vi.fn()
 const navigate = vi.fn()
 let activeOverview: Record<string, unknown>
@@ -40,6 +41,8 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.answerThis': '回答',
     'settings.cyberColleague.beginResearch': '开始深入研究',
     'settings.cyberColleague.configureModel': '配置模型服务',
+    'settings.cyberColleague.conversationInputLabel': '给赛博同事发送消息',
+    'settings.cyberColleague.conversationTitle': '协作对话',
     'settings.cyberColleague.correctThis': '修正',
     'settings.cyberColleague.continueAutomatically': '自动继续',
     'settings.cyberColleague.continueResearch': '继续深入研究',
@@ -66,6 +69,7 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.slots.constraint': '要求与约束',
     'settings.cyberColleague.slots.goal': '目标结果',
     'settings.cyberColleague.start': '交给同事',
+    'settings.cyberColleague.startVideoMeeting': '视频会面',
     'settings.cyberColleague.status.NEW': '准备中',
     'settings.cyberColleague.title': 'CyberColleague 工作台'
   }
@@ -92,7 +96,8 @@ function emptyOverview() {
     missing_questions: [],
     deep_questions: [],
     materials: [],
-    research_findings: []
+    research_findings: [],
+    conversation: []
   }
 }
 
@@ -140,7 +145,8 @@ function populatedOverview() {
         evidence_excerpt: '论文正文：相同测试集上的 accuracy 为 91.2%。',
         analysis_ok: true
       }
-    ]
+    ],
+    conversation: []
   }
 }
 
@@ -148,6 +154,7 @@ describe('CyberColleagueSettings', () => {
   beforeEach(() => {
     request.mockReset()
     execute.mockReset()
+    streamChat.mockReset()
     selectFiles.mockReset()
     navigate.mockReset()
     activeOverview = emptyOverview()
@@ -179,11 +186,12 @@ describe('CyberColleagueSettings', () => {
       return Promise.resolve(activeOverview)
     })
     execute.mockResolvedValue({ reply: '已整理并核对当前理解。' })
+    streamChat.mockResolvedValue({ reply: '收到，我们继续。' })
     selectFiles.mockResolvedValue(null)
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: {
-        cyberColleague: { execute, request },
+        cyberColleague: { execute, request, streamChat },
         file: { select: selectFiles }
       }
     })
@@ -234,6 +242,53 @@ describe('CyberColleagueSettings', () => {
       )
     )
     expect(await screen.findByText('使用论文公开测试集，花钱前先询问我。')).toBeInTheDocument()
+  })
+
+  it('keeps a visible streaming conversation with the colleague', async () => {
+    activeOverview = populatedOverview()
+    streamChat.mockImplementation(async (text: string, onChunk: (chunk: string) => void) => {
+      onChunk('收到，')
+      onChunk('我们先核对评估口径。')
+      activeOverview = {
+        ...activeOverview,
+        conversation: [
+          { role: 'user', content: text },
+          { role: 'assistant', content: '收到，我们先核对评估口径。' }
+        ]
+      }
+      return { reply: '收到，我们先核对评估口径。' }
+    })
+
+    render(<CyberColleagueSettings />)
+    const input = await screen.findByLabelText('给赛博同事发送消息')
+    fireEvent.change(input, { target: { value: '先确认论文里的评估设置。' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+
+    await waitFor(() =>
+      expect(streamChat).toHaveBeenCalledWith('先确认论文里的评估设置。', expect.any(Function), 'desktop:primary')
+    )
+    expect(await screen.findByText('收到，我们先核对评估口径。')).toBeInTheDocument()
+  })
+
+  it('opens an in-app video meeting and requests the local camera and microphone', async () => {
+    activeOverview = populatedOverview()
+    const stop = vi.fn()
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop }],
+      getAudioTracks: () => [{ enabled: true }],
+      getVideoTracks: () => [{ enabled: true }]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia }
+    })
+
+    const { unmount } = render(<CyberColleagueSettings />)
+    fireEvent.click((await screen.findAllByRole('button', { name: '视频会面' }))[0])
+
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: true }))
+    unmount()
+    expect(stop).toHaveBeenCalled()
   })
 
   it('lets the user correct a fact that was already understood', async () => {

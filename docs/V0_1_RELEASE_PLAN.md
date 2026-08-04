@@ -142,7 +142,7 @@ Verified on 2026-07-30:
 - Product identity, app ID, executable, icon, release metadata, and primary protocol use CyberColleague branding. The legacy `cherrystudio://` protocol remains registered for compatibility.
 - macOS package size is currently about 1.1 GB because v0.1 inherits the full desktop dependency set.
 - Internal macOS artifact: `stage3-app/dist/CyberColleague-0.1.0-arm64.dmg` (211 MB).
-- macOS artifact SHA-256: `b5b1311731ff1233af91830a4f677656d076b9bb0c07a29b60ff1b95d49450ab`.
+- macOS artifact SHA-256: `d019c53188053edf2da1b127ec2639f95690aa8d0d503da6f61cb45b311f3f74`.
 
 Remaining release checks:
 

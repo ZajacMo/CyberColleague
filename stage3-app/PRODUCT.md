@@ -17,6 +17,7 @@ CyberColleague is a context-aware desktop colleague, not another isolated chat w
 1. Understand ongoing work from explicit user input, visible desktop context, files, and meetings.
 2. Maintain one durable task brain across intake, research, execution, verification, review, and delivery.
 3. Use tools to complete work end to end while making permissions, evidence, failures, and next actions visible.
+4. Keep an ongoing conversational relationship through typed discussion and in-app video meetings, with both interaction modes contributing to the same task memory.
 
 The v0.1 release succeeds when a new tester can install the app, pass readiness checks, start or resume one task, provide context, observe progress, approve sensitive actions, and receive a verified result without using a terminal.
 
@@ -43,6 +44,7 @@ CyberColleague should feel like a capable colleague who notices context, explain
 4. **Earn autonomy.** Routine reversible work can proceed; paid, external, destructive, or irreversible actions require explicit approval.
 5. **Finish with evidence.** A task is not done until the result is verified, delivered, and ready for user review.
 6. **Recover gracefully.** Restarts, model failures, missing permissions, and partial work should produce a clear recovery path instead of a dead end.
+7. **Conversation is the workspace.** Quick intake and deep research remain visible and structured, but the user can always talk naturally instead of operating the project only through forms and buttons.
 
 ## Accessibility & Inclusion
 

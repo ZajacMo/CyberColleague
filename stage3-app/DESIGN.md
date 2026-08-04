@@ -1,10 +1,10 @@
-# Cherry Studio Design System
+# CyberColleague Design System
 
 ## 1. Visual Theme & Atmosphere
 
 > **Source of truth:** token sources live in `packages/ui/src/styles/tokens/` and Tailwind-facing aliases are generated in `packages/ui/src/styles/theme.css`. Renderer-only bridge aliases live in `src/renderer/assets/styles/tailwind.css`. This document references public aliases only when they are actually exported; for actual values open the relevant token source or generated theme alias.
 
-Cherry Studio is a shadcn/ui-based design system built for an AI conversation application. The design language follows a neutral-first approach — a restrained, systematic palette rooted in pure neutral grays where the interface itself recedes to let content take center stage. The aesthetic is utilitarian-modern: clean surfaces, subtle borders, and restrained use of the exported primary color for true primary actions, creating a tool that feels professional, focused, and endlessly customizable through its robust light/dark mode support.
+CyberColleague uses a shadcn/ui-based internal desktop design foundation. The product language follows a neutral-first approach: a restrained, systematic palette where the interface recedes so conversation and project evidence stay central. The aesthetic is utilitarian-modern, with clean surfaces, subtle borders, and restrained use of the exported primary color for true primary actions. The result should feel like one professional CyberColleague application in light and dark mode, regardless of the upstream engineering packages used internally.
 
 The typography system is single-track: `var(--font-family-body)` and `var(--font-family-heading)` currently resolve to the same primary UI font token. Code-rendering components own their mono font stack locally. This single-family approach reflects a product with a unified voice — coherent in conversation, precise in code.
 

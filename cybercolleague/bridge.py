@@ -553,12 +553,32 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
     overview.update(_checklist_result(active_checklist))
     overview["missing_questions"] = list(live.ask_missing_local())
     overview["deep_questions"] = list(live.deep_questions())
+    overview["conversation"] = [
+        {"role": str(message.role), "content": str(message.content)}
+        for message in list(getattr(live, "history", []))[-100:]
+        if str(getattr(message, "role", "")).strip()
+        and str(getattr(message, "content", "")).strip()
+    ]
 
     materials = []
     research_findings = []
     for item in brain.context.items:
         source = item.source.value
-        if item.uri_or_path or source not in {"user_speech", "user_text", "unknown"}:
+        is_execution_memory = bool(item.metadata.get("execution_kind"))
+        is_material = bool(item.uri_or_path) or source in {
+            "code",
+            "dataset",
+            "document",
+            "file",
+            "image",
+            "obsidian",
+            "pdf",
+            "presentation",
+            "screen",
+            "spreadsheet",
+            "webpage",
+        }
+        if is_material and not is_execution_memory:
             read_attempted = bool(item.metadata.get("deep_read_attempted", False))
             read_ok = bool(item.metadata.get("deep_read_ok", item.depth.value == "studied"))
             if item.depth.value == "studied":
