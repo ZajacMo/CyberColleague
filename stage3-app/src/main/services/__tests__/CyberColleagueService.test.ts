@@ -112,6 +112,51 @@ describe('CyberColleagueService', () => {
     expect(resolveBridgeStateDir()).toBe('/mock/feature.cybercolleague.state')
   })
 
+  it('tests the same Electron desktop capture backend used by the colleague', async () => {
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const desktopCapture = vi.fn().mockResolvedValue({
+      path: '/mock/captures/screen.png',
+      display_id: '1',
+      width: 1728,
+      height: 1117
+    })
+    const service = new CyberColleagueService(50, undefined, desktopCapture)
+
+    const response = service.request('desktop_capture_test', undefined, 'desktop:primary')
+    await Promise.resolve()
+    await Promise.resolve()
+    const payload = JSON.parse(bridge.stdin.write.mock.calls[0][0])
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":1,"ok":true,"result":{"captured":true,"items":[{"source":"screen"}]}}\n')
+    )
+
+    await expect(response).resolves.toEqual({
+      captured: true,
+      capture: {
+        path: '/mock/captures/screen.png',
+        display_id: '1',
+        width: 1728,
+        height: 1117
+      },
+      observation: { captured: true, items: [{ source: 'screen' }] },
+      backend: 'electron_desktopCapturer'
+    })
+    expect(desktopCapture).toHaveBeenCalledWith('/mock/feature.cybercolleague.state')
+    expect(payload).toMatchObject({
+      method: 'ingest_desktop_capture',
+      params: {
+        path: '/mock/captures/screen.png',
+        capture_dir: '/mock/feature.cybercolleague.state/conversation-captures',
+        width: 1728,
+        height: 1117
+      },
+      session_key: 'desktop:primary'
+    })
+    service.stop()
+  })
+
   it('honors explicit bridge source and Python runtime overrides', () => {
     process.env.CYBERCOLLEAGUE_DIR = '/custom/cybercolleague'
     process.env.CYBERCOLLEAGUE_PYTHON = '/custom/python'

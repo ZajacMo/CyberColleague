@@ -12,6 +12,13 @@ from typing import Any
 ChunkWriter = Callable[[dict[str, Any]], None]
 
 
+class _EmptyScreenTextExtractor:
+    """Avoid a second OCR pass when Electron already supplied the screen frame."""
+
+    def extract(self, _image_bytes: bytes) -> str:
+        return ""
+
+
 class BridgeSession:
     """Hold the reusable LiveSession behind the JSON-RPC bridge."""
 
@@ -88,7 +95,7 @@ class BridgeSession:
             chat_model=chat_model,
             checklist_engine=ChecklistEngine(chat_model=chat_model),
             scheduler=None,
-            attach_screen=False,
+            attach_screen=True,
         )
 
 
@@ -355,6 +362,39 @@ def _dispatch(
             "items": [item.to_dict() for item in items],
             **_checklist_result(getattr(live, "checklist", None)),
         }
+    if method == "ingest_desktop_capture":
+        from cybercolleague.context import CaptureStore, ScreenObserver
+        from cybercolleague.workflow import ObservationIngestor
+
+        image_path = Path(_required_param_text(params, "path")).expanduser().resolve()
+        if not image_path.is_file():
+            raise ValueError("desktop capture image does not exist")
+        configured_root = _param_text(params, "capture_dir")
+        capture_base = (
+            Path(configured_root).expanduser()
+            if configured_root
+            else image_path.parent / "conversation-captures"
+        )
+        brain = _brain_session(live)
+        capture_store = CaptureStore(capture_base.resolve() / brain.work.id)
+        observer = ScreenObserver(
+            capture_store=capture_store,
+            capture_fn=image_path.read_bytes,
+            text_extractor=_EmptyScreenTextExtractor(),
+            use_vision=False,
+        )
+        items = ObservationIngestor(session=brain, observer=observer).ingest_once()
+        for item in items:
+            live.ingest_context_item(item)
+        live.capture_store = capture_store
+        live.attach_screen = True
+        return {
+            "captured": bool(items),
+            "items": [item.to_dict() for item in items],
+            "width": int(params.get("width") or 0),
+            "height": int(params.get("height") or 0),
+            **_checklist_result(getattr(live, "checklist", None)),
+        }
     if method in {"execution_update", "automatic_execution_update"}:
         from cybercolleague.context import (
             ContextEventType,
@@ -613,9 +653,7 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
                         item.metadata.get("deep_read_ok", item.depth.value == "studied")
                     ),
                     "read_note": str(item.metadata.get("deep_read_note", "")),
-                    "evidence_excerpt": str(
-                        item.metadata.get("deep_evidence_excerpt", "")
-                    ),
+                    "evidence_excerpt": str(item.metadata.get("deep_evidence_excerpt", "")),
                     "analysis_ok": bool(item.metadata.get("deep_analysis_ok", True)),
                 }
             )

@@ -250,8 +250,8 @@ const CyberColleagueSettings: FC = () => {
     }
   }
 
-  const sendConversationMessage = async () => {
-    const message = chatInput.trim()
+  const sendConversationMessage = async (messageOverride?: string) => {
+    const message = (messageOverride ?? chatInput).trim()
     if (!message || chatLoading) return
 
     const startingTurns = overview.conversation
@@ -483,7 +483,7 @@ const CyberColleagueSettings: FC = () => {
           streamingReply={streamingReply}
           input={chatInput}
           onInputChange={setChatInput}
-          onSend={() => void sendConversationMessage()}
+          onSend={(message) => void sendConversationMessage(message)}
           sending={chatLoading}
           onClose={() => setMeetingOpen(false)}
         />

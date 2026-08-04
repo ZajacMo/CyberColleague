@@ -219,9 +219,7 @@ def test_project_overview_combines_intake_materials_and_research():
     )
     assert overview["research_findings"][0]["read_ok"] is True
     assert overview["research_findings"][0]["analysis_ok"] is True
-    assert overview["research_findings"][0]["evidence_excerpt"].startswith(
-        "The paper reports"
-    )
+    assert overview["research_findings"][0]["evidence_excerpt"].startswith("The paper reports")
     assert overview["deep_questions"] == ["Which split produced 91.2%?"]
 
 
@@ -340,9 +338,7 @@ def test_answer_checklist_slot_records_a_precise_user_correction():
     assert response["ok"] is True
     assert response["result"]["progress"] == {"filled": 2, "total": 6}
     constraint = next(
-        slot
-        for slot in response["result"]["checklist"]["slots"]
-        if slot["key"] == "constraint"
+        slot for slot in response["result"]["checklist"]["slots"] if slot["key"] == "constraint"
     )
     assert constraint["status"] == "filled"
     assert "public test split" in constraint["value"]
@@ -555,6 +551,46 @@ def test_bridge_captures_screen_into_shared_context(monkeypatch):
     assert str(observer_kwargs["capture_store"].root).startswith(
         "/workspace/.cybercolleague/captures/"
     )
+
+
+def test_bridge_attaches_an_electron_desktop_capture_to_the_next_conversation(tmp_path):
+    """A desktop test frame becomes real visual context instead of a UI-only status."""
+    from PIL import Image
+
+    capture_path = tmp_path / "electron-screen.png"
+    Image.new("RGB", (32, 20), color="navy").save(capture_path)
+    bridge = _bridge()
+
+    captured = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "ingest_desktop_capture",
+            "params": {
+                "path": str(capture_path),
+                "capture_dir": str(tmp_path / "conversation-captures"),
+                "width": 32,
+                "height": 20,
+            },
+        },
+    )
+
+    assert captured["ok"] is True
+    assert captured["result"]["captured"] is True
+    assert captured["result"]["items"][0]["source"] == "screen"
+    assert bridge.live.attach_screen is True
+
+    response = handle_request(
+        bridge,
+        {"id": 2, "method": "stream_chat", "params": {"text": "请描述你看到的屏幕。"}},
+    )
+
+    assert response["ok"] is True
+    chat = bridge.live.chat_model
+    assert isinstance(chat, FakeChat)
+    messages, _system = chat.calls[-1]
+    assert messages[-1].image_bytes is not None
+    assert messages[-1].image_bytes.startswith(b"\x89PNG")
 
 
 def test_bridge_enforces_execute_verify_deliver_lifecycle():

@@ -46,10 +46,17 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.correctThis': '修正',
     'settings.cyberColleague.continueAutomatically': '自动继续',
     'settings.cyberColleague.continueResearch': '继续深入研究',
+    'settings.cyberColleague.desktopAccess': '桌面读取',
+    'settings.cyberColleague.desktopNotTested': '尚未验证是否可以读取桌面',
+    'settings.cyberColleague.desktopReady': '已成功读取桌面',
+    'settings.cyberColleague.desktopTesting': '正在读取当前桌面',
     'settings.cyberColleague.goalLabel': '你希望同事完成什么？',
     'settings.cyberColleague.intakeTitle': '快速了解',
     'settings.cyberColleague.latestResult': '最近结果',
     'settings.cyberColleague.materialsTitle': '项目材料',
+    'settings.cyberColleague.microphone': '麦克风',
+    'settings.cyberColleague.microphoneConnected': '已连接，请说话检查音量',
+    'settings.cyberColleague.microphoneWaiting': '正在等待设备连接',
     'settings.cyberColleague.newTask': '开始新任务',
     'settings.cyberColleague.operationFailed': '这轮工作没有完成',
     'settings.cyberColleague.orchestrationDescription': '系统会在后台按需协作，无需手动创建或配置 Agent。',
@@ -58,6 +65,7 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.phaseNames.execution': '执行与验证',
     'settings.cyberColleague.phaseNames.quick_intake': '快速了解',
     'settings.cyberColleague.ready': '运行正常',
+    'settings.cyberColleague.refreshDesktopCapture': '刷新',
     'settings.cyberColleague.replaceTask': '确认开始新任务',
     'settings.cyberColleague.researchTitle': '深入研究',
     'settings.cyberColleague.resume': '恢复并刷新任务',
@@ -69,7 +77,7 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.slots.constraint': '要求与约束',
     'settings.cyberColleague.slots.goal': '目标结果',
     'settings.cyberColleague.start': '交给同事',
-    'settings.cyberColleague.startVideoMeeting': '视频会面',
+    'settings.cyberColleague.startVideoMeeting': '共享屏幕会面',
     'settings.cyberColleague.status.NEW': '准备中',
     'settings.cyberColleague.title': 'CyberColleague 工作台'
   }
@@ -160,6 +168,9 @@ describe('CyberColleagueSettings', () => {
     activeOverview = emptyOverview()
     request.mockImplementation((method: string, params?: Record<string, string>) => {
       if (method === 'ping') return Promise.resolve({ pong: true })
+      if (method === 'desktop_capture_test') {
+        return Promise.resolve({ captured: true, capture: { width: 1728, height: 1117 } })
+      }
       if (method === 'brain_start') {
         activeOverview = { ...populatedOverview(), goal: params?.goal || '' }
         return Promise.resolve(activeOverview)
@@ -270,25 +281,57 @@ describe('CyberColleagueSettings', () => {
     expect(await screen.findByText('收到，我们先核对评估口径。')).toBeInTheDocument()
   })
 
-  it('opens an in-app video meeting and requests the local camera and microphone', async () => {
+  it('opens a screen-sharing meeting and requests the desktop and microphone without the camera', async () => {
     activeOverview = populatedOverview()
-    const stop = vi.fn()
+    const audioStop = vi.fn()
+    const displayStop = vi.fn()
     const getUserMedia = vi.fn().mockResolvedValue({
-      getTracks: () => [{ stop }],
+      getTracks: () => [{ stop: audioStop }],
       getAudioTracks: () => [{ enabled: true }],
-      getVideoTracks: () => [{ enabled: true }]
+      getVideoTracks: () => []
+    })
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: displayStop }],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [{ addEventListener: vi.fn() }]
     })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getUserMedia }
+      value: { getDisplayMedia, getUserMedia }
     })
 
     const { unmount } = render(<CyberColleagueSettings />)
-    fireEvent.click((await screen.findAllByRole('button', { name: '视频会面' }))[0])
+    fireEvent.click((await screen.findAllByRole('button', { name: '共享屏幕会面' }))[0])
 
-    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: true }))
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: false }))
+    expect(getDisplayMedia).toHaveBeenCalledWith({ audio: false, video: { frameRate: 8 } })
     unmount()
-    expect(stop).toHaveBeenCalled()
+    expect(audioStop).toHaveBeenCalled()
+    expect(displayStop).toHaveBeenCalled()
+  })
+
+  it('verifies desktop capture from the floating meeting window', async () => {
+    activeOverview = populatedOverview()
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [],
+      getAudioTracks: () => [],
+      getVideoTracks: () => []
+    })
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [{ addEventListener: vi.fn() }]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click((await screen.findAllByRole('button', { name: '共享屏幕会面' }))[0])
+
+    await waitFor(() => expect(request).toHaveBeenCalledWith('desktop_capture_test', undefined, 'desktop:primary'))
+    expect(await screen.findByText('已成功读取桌面')).toBeInTheDocument()
   })
 
   it('lets the user correct a fact that was already understood', async () => {

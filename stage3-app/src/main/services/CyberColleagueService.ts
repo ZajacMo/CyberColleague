@@ -7,7 +7,9 @@ import { loggerService } from '@logger'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
 import { IpcChannel } from '@shared/IpcChannel'
+import { desktopCapturer, screen, session } from 'electron'
 
+import { capturePrimaryDesktop, type DesktopCaptureResult } from '../mcpServers/cybercolleagueScreenCapture'
 import { CyberColleagueManagedExecutor } from './cybercolleague/ManagedExecutor'
 
 const logger = loggerService.withContext('CyberColleagueService')
@@ -83,12 +85,26 @@ export class CyberColleagueService extends BaseService {
     private readonly managedExecutor: Pick<
       CyberColleagueManagedExecutor,
       'execute'
-    > = new CyberColleagueManagedExecutor()
+    > = new CyberColleagueManagedExecutor(),
+    private readonly desktopCapture: (workspace: string) => Promise<DesktopCaptureResult> = capturePrimaryDesktop
   ) {
     super()
   }
 
   protected onInit(): void {
+    session.defaultSession.setDisplayMediaRequestHandler?.((_request, callback) => {
+      void desktopCapturer
+        .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+        .then((sources) => {
+          const primaryDisplayId = String(screen.getPrimaryDisplay().id)
+          const source = sources.find((item) => item.display_id === primaryDisplayId) || sources[0]
+          callback(source ? { video: source } : {})
+        })
+        .catch((error) => {
+          logger.warn('Failed to start desktop sharing', error as Error)
+          callback({})
+        })
+    })
     this.ipcHandle(IpcChannel.CyberColleague_Execute, (_event, message: string) => this.execute(message))
     this.ipcHandle(IpcChannel.CyberColleague_Request, (_event, method: string, params: unknown, sessionKey?: string) =>
       this.request(method, params, sessionKey)
@@ -187,7 +203,29 @@ export class CyberColleagueService extends BaseService {
   }
 
   request(method: string, params?: unknown, sessionKey?: string): Promise<unknown> {
+    if (method === 'desktop_capture_test') return this.testDesktopCapture(sessionKey)
     return this.send(method, params, undefined, sessionKey)
+  }
+
+  private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
+    const capture = await this.desktopCapture(resolveBridgeStateDir())
+    const observation = await this.send(
+      'ingest_desktop_capture',
+      {
+        path: capture.path,
+        capture_dir: path.join(resolveBridgeStateDir(), 'conversation-captures'),
+        width: capture.width,
+        height: capture.height
+      },
+      undefined,
+      sessionKey
+    )
+    return {
+      captured: true,
+      capture,
+      observation,
+      backend: 'electron_desktopCapturer'
+    }
   }
 
   requestStream(
