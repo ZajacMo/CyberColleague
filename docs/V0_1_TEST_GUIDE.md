@@ -20,7 +20,7 @@
 
 SHA-256：
 
-`b5b1311731ff1233af91830a4f677656d076b9bb0c07a29b60ff1b95d49450ab`
+`d019c53188053edf2da1b127ec2639f95690aa8d0d503da6f61cb45b311f3f74`
 
 当前包尚未使用 Apple Developer ID 签名或公证，仅用于内部测试。安装方式：
 
@@ -155,7 +155,7 @@ Windows 安装包由 `.github/workflows/v0.1-desktop.yml` 在原生 Windows runn
 ## 已知限制
 
 - macOS 包尚未签名或公证。
-- macOS `.app` 约 1.1 GB，DMG 约 428 MB。
+- macOS `.app` 约 1.1 GB，DMG 约 211 MB。
 - Windows x64 仍需完成第一次原生 CI 验证。
 - 本机视频会面已经可用；自动加入外部 Zoom、Teams 或 Meet 仍依赖 MeetingBaas 凭据。
 - 语音输入依赖系统 Web Speech 支持；不支持时使用会面中的文字输入。赛博同事语音回复使用系统 TTS。
