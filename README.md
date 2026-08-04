@@ -30,13 +30,15 @@ recall until the dedicated Hermes backend is wired in.
 | **Workflow Engine** | ✅ Working | Intake, clarification, planning, execution boundary, verification, delivery, review |
 | **Workflow Persistence** | ✅ Working | Snapshots, list/status/next/handoff/resume |
 | **Desktop Workbench** | ✅ Working | Start/resume/status/recovery surface with an automatically managed execution colleague; no Agent setup |
+| **Persistent Conversation** | ✅ Working | Streaming two-way task conversation is visible in the workbench and restored after restart |
+| **In-App Video Meeting** | ✅ Internal beta | Local camera/microphone room with typed or system-dictated input and spoken colleague replies; no MeetingBaas key required |
 | **Packaged Bridge** | ✅ Working | Standalone local runtime included in desktop builds; no separate Python installation required for testers |
 | **macOS arm64 Package** | ✅ Working | Verified DMG; fresh-profile bridge, database, and rendered-window smoke test pass |
 | **Windows x64 Package** | 🚧 CI ready | Native build and launch smoke workflow is committed; CI acceptance remains |
 | **Web UI / API** | ✅ Working | FastAPI + WebSocket + workflow REST API |
 | **CLI** | ✅ Working | server, live, meeting, workflow commands |
 | **Voice Input / Reply** | ⚠️ Code ready | Optional local audio dependencies required |
-| **Meeting Join** | ❌ Blocked | Needs MeetingBaas API key |
+| **External Meeting Join** | ❌ Blocked | Automatic Zoom, Teams, and Meet joining needs a MeetingBaas API key |
 
 ## Architecture Direction
 
@@ -217,8 +219,9 @@ cybercolleague/
 9. **Workflow Service/API/CLI** — persisted snapshots plus status, next action, handoff, and resume
 10. **Live Session** — stage-1 watch-and-chat loop with checklist-driven follow-up
 11. **Desktop Workbench** — persistent start/resume/status/recovery entry point with packaged bridge runtime
-12. **macOS Packaging** — arm64 app builds and passes a fresh-profile launch smoke test
-13. **Tests** — 370 passing, 4 skipped in Python; 10,266 passing, 76 skipped in the desktop workspace
+12. **Conversation and Video Meeting** — visible streaming discussion, restored history, local camera/microphone meeting room, optional system dictation, and spoken replies
+13. **macOS Packaging** — arm64 app builds and passes a fresh-profile launch smoke test
+14. **Tests** — Python and desktop suites cover workflow, conversation, meeting entry, persistence, and packaging
 
 ### In Progress 🚧
 

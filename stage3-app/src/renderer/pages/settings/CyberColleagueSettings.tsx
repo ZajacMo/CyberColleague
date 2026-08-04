@@ -10,6 +10,7 @@ import {
   Circle,
   FilePlus2,
   FileText,
+  MessageCircle,
   PencilLine,
   Play,
   Plus,
@@ -18,12 +19,15 @@ import {
   Send,
   Settings2,
   TriangleAlert,
+  Video,
   Workflow
 } from 'lucide-react'
 import { type FC, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SettingGroup, SettingsContentColumn, SettingTitle } from '.'
+import { ConversationComposer, ConversationThread, type ConversationTurn } from './CyberColleagueConversation'
+import { CyberColleagueMeetingRoom } from './CyberColleagueMeetingRoom'
 
 const PHASES = ['quick_intake', 'deep_research', 'execution'] as const
 const PHASE_KEYS: Record<string, string> = {
@@ -121,6 +125,7 @@ type ProjectOverview = {
   deep_questions: string[]
   materials: Material[]
   research_findings: ResearchFinding[]
+  conversation: ConversationTurn[]
 }
 
 const EMPTY_OVERVIEW: ProjectOverview = {
@@ -135,7 +140,8 @@ const EMPTY_OVERVIEW: ProjectOverview = {
   missing_questions: [],
   deep_questions: [],
   materials: [],
-  research_findings: []
+  research_findings: [],
+  conversation: []
 }
 
 const CyberColleagueSettings: FC = () => {
@@ -153,6 +159,10 @@ const CyberColleagueSettings: FC = () => {
   const [researchAnswer, setResearchAnswer] = useState('')
   const [showNewTask, setShowNewTask] = useState(false)
   const [expandedFindingIds, setExpandedFindingIds] = useState<string[]>([])
+  const [chatInput, setChatInput] = useState('')
+  const [streamingReply, setStreamingReply] = useState('')
+  const [chatLoading, setChatLoading] = useState(false)
+  const [meetingOpen, setMeetingOpen] = useState(false)
 
   const loadOverview = useCallback(async () => {
     const restored = await window.api.cyberColleague.request(
@@ -237,6 +247,52 @@ const CyberColleagueSettings: FC = () => {
       setError(toMessage(caught))
     } finally {
       setLoading(false)
+    }
+  }
+
+  const sendConversationMessage = async () => {
+    const message = chatInput.trim()
+    if (!message || chatLoading) return
+
+    const startingTurns = overview.conversation
+    const optimisticTurns: ConversationTurn[] = [...startingTurns, { role: 'user', content: message }]
+    setOverview((current) => ({ ...current, conversation: optimisticTurns }))
+    setChatInput('')
+    setStreamingReply('')
+    setChatLoading(true)
+    setError('')
+
+    let streamed = ''
+    try {
+      if (!overview.goal) {
+        await window.api.cyberColleague.request('brain_start', { goal: message }, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+      }
+      const result = toExecutionResult(
+        await window.api.cyberColleague.streamChat(
+          message,
+          (chunk) => {
+            streamed += chunk
+            setStreamingReply(streamed)
+          },
+          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+        )
+      )
+      const reply = result.reply || streamed
+      const fallbackTurns: ConversationTurn[] = reply
+        ? [...optimisticTurns, { role: 'assistant', content: reply }]
+        : optimisticTurns
+      const restored = await loadOverview()
+      if (restored.conversation.length < fallbackTurns.length) {
+        setOverview({ ...restored, conversation: fallbackTurns })
+      }
+      setReady(true)
+    } catch (caught) {
+      setOverview((current) => ({ ...current, conversation: startingTurns }))
+      setChatInput(message)
+      setError(toMessage(caught))
+    } finally {
+      setStreamingReply('')
+      setChatLoading(false)
     }
   }
 
@@ -361,7 +417,7 @@ const CyberColleagueSettings: FC = () => {
         : '继续推进当前任务，并在交付前完成结果验证。'
 
   return (
-    <SettingsContentColumn theme={theme} innerClassName="space-y-5 pb-8">
+    <SettingsContentColumn theme={theme} innerClassName="max-w-5xl space-y-5 pb-8">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <SettingTitle>{t('settings.cyberColleague.title')}</SettingTitle>
@@ -371,14 +427,20 @@ const CyberColleagueSettings: FC = () => {
             <span>{t('settings.cyberColleague.orchestrationDescription')}</span>
           </div>
         </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => void refresh()}
-          loading={loading}
-          aria-label={t('settings.cyberColleague.resume')}>
-          <RotateCcw />
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button variant="outline" size="sm" onClick={() => setMeetingOpen(true)} disabled={meetingOpen}>
+            <Video />
+            {t('settings.cyberColleague.startVideoMeeting')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => void refresh()}
+            loading={loading}
+            aria-label={t('settings.cyberColleague.resume')}>
+            <RotateCcw />
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -414,6 +476,40 @@ const CyberColleagueSettings: FC = () => {
             ? t('settings.cyberColleague.ready')
             : t('settings.cyberColleague.unavailable')}
       </div>
+
+      {meetingOpen ? (
+        <CyberColleagueMeetingRoom
+          turns={overview.conversation}
+          streamingReply={streamingReply}
+          input={chatInput}
+          onInputChange={setChatInput}
+          onSend={() => void sendConversationMessage()}
+          sending={chatLoading}
+          onClose={() => setMeetingOpen(false)}
+        />
+      ) : (
+        <SettingGroup theme={theme} className="space-y-3">
+          <SectionHeading
+            icon={<MessageCircle />}
+            title={t('settings.cyberColleague.conversationTitle')}
+            description={t('settings.cyberColleague.conversationDescription')}
+            action={
+              <Button variant="outline" size="sm" onClick={() => setMeetingOpen(true)}>
+                <Video />
+                {t('settings.cyberColleague.startVideoMeeting')}
+              </Button>
+            }
+          />
+          <ConversationThread turns={overview.conversation} streamingReply={streamingReply} />
+          <ConversationComposer
+            value={chatInput}
+            onValueChange={setChatInput}
+            onSend={() => void sendConversationMessage()}
+            sending={chatLoading}
+            disabled={ready === false}
+          />
+        </SettingGroup>
+      )}
 
       {!overview.goal ? (
         <SettingGroup theme={theme} className="space-y-3">
@@ -889,7 +985,20 @@ function toOverview(value: unknown): ProjectOverview {
     materials: Array.isArray(record.materials) ? record.materials.filter(isRecord).map(toMaterial) : [],
     research_findings: Array.isArray(record.research_findings)
       ? record.research_findings.filter(isRecord).map(toResearchFinding)
+      : [],
+    conversation: Array.isArray(record.conversation)
+      ? record.conversation
+          .filter(isRecord)
+          .map(toConversationTurn)
+          .filter((turn) => turn.content)
       : []
+  }
+}
+
+function toConversationTurn(record: Record<string, unknown>): ConversationTurn {
+  return {
+    role: record.role === 'user' ? 'user' : 'assistant',
+    content: textValue(record.content)
   }
 }
 
