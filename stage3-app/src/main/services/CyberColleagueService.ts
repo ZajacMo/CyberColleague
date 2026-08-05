@@ -34,6 +34,10 @@ type BridgeMessage = {
   chunk?: string
 }
 
+type IntakeFinalizeResult = {
+  reply?: unknown
+}
+
 export function resolveBridgeCwd(): string {
   if (process.env.CYBERCOLLEAGUE_DIR) return process.env.CYBERCOLLEAGUE_DIR
   if (process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE) {
@@ -84,6 +88,9 @@ export class CyberColleagueService extends BaseService {
   private stdoutBuffer = ''
   private pending = new Map<number, PendingRequest>()
   private activeExecution: Promise<unknown> | null = null
+  private intakeAnalysisChain: Promise<void> = Promise.resolve()
+  private intakeAnalysisError: Error | null = null
+  private intakeSegmentCount = 0
 
   constructor(
     private readonly requestTimeoutMs: number = resolveRequestTimeoutMs(),
@@ -101,23 +108,20 @@ export class CyberColleagueService extends BaseService {
   }
 
   protected onInit(): void {
-    session.defaultSession.setDisplayMediaRequestHandler?.(
-      (_request, callback) => {
-        void desktopCapturer
-          .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
-          .then((sources) => {
-            const primaryDisplayId = String(screen.getPrimaryDisplay().id)
-            const source = sources.find((item) => item.display_id === primaryDisplayId) || sources[0]
-            callback(source ? { video: source } : {})
-          })
-          .catch((error) => {
-            const cause = toError(error)
-            logger.error(`Failed to start desktop sharing: ${cause.message}`, cause)
-            callback({})
-          })
-      },
-      { useSystemPicker: process.platform === 'darwin' }
-    )
+    session.defaultSession.setDisplayMediaRequestHandler?.((_request, callback) => {
+      void desktopCapturer
+        .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+        .then((sources) => {
+          const primaryDisplayId = String(screen.getPrimaryDisplay().id)
+          const source = sources.find((item) => item.display_id === primaryDisplayId) || sources[0]
+          callback(source ? { video: source } : {})
+        })
+        .catch((error) => {
+          const cause = toError(error)
+          logger.error(`Failed to start desktop sharing: ${cause.message}`, cause)
+          callback({})
+        })
+    })
     this.ipcHandle(IpcChannel.CyberColleague_Execute, (_event, message: string) => this.execute(message))
     this.ipcHandle(IpcChannel.CyberColleague_Request, (_event, method: string, params: unknown, sessionKey?: string) =>
       this.request(method, params, sessionKey)
@@ -218,7 +222,62 @@ export class CyberColleagueService extends BaseService {
   request(method: string, params?: unknown, sessionKey?: string): Promise<unknown> {
     if (method === 'desktop_capture_test') return this.testDesktopCapture(sessionKey)
     if (method === 'desktop_frame_ingest') return this.ingestSharedDesktopFrame(params, sessionKey)
+    if (method === 'voice_capture_start') return this.startLiveIntake(sessionKey)
+    if (method === 'voice_capture_poll') return this.pollLiveIntake(sessionKey)
+    if (method === 'voice_capture_stop') return this.stopLiveIntake(sessionKey)
+    if (method === 'intake_finalize') return this.finalizeLiveIntake(sessionKey)
     return this.send(method, params, undefined, sessionKey)
+  }
+
+  private async startLiveIntake(sessionKey?: string): Promise<unknown> {
+    this.intakeAnalysisChain = Promise.resolve()
+    this.intakeAnalysisError = null
+    this.intakeSegmentCount = 0
+    return await this.send('voice_capture_start', undefined, undefined, sessionKey)
+  }
+
+  private async pollLiveIntake(sessionKey?: string): Promise<unknown> {
+    const result = await this.send('voice_capture_poll', undefined, undefined, sessionKey)
+    this.enqueueIntakeSegments(result)
+    return result
+  }
+
+  private async stopLiveIntake(sessionKey?: string): Promise<unknown> {
+    const result = await this.send('voice_capture_stop', undefined, undefined, sessionKey)
+    this.enqueueIntakeSegments(result)
+    return result
+  }
+
+  private enqueueIntakeSegments(result: unknown): void {
+    const rawSegments = isRecord(result) ? result.segments : undefined
+    const segments = Array.isArray(rawSegments)
+      ? rawSegments.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+      : []
+
+    for (const segment of segments) {
+      const segmentNumber = ++this.intakeSegmentCount
+      this.intakeAnalysisChain = this.intakeAnalysisChain.then(async () => {
+        try {
+          await this.managedExecutor.execute(backgroundIntakePrompt(segmentNumber, segment.trim()))
+        } catch (error) {
+          const cause = toError(error)
+          this.intakeAnalysisError = cause
+          logger.error(`Background intake analysis failed for segment ${segmentNumber}: ${cause.message}`, cause)
+        }
+      })
+    }
+  }
+
+  private async finalizeLiveIntake(sessionKey?: string): Promise<unknown> {
+    await this.intakeAnalysisChain
+    if (this.intakeAnalysisError) throw this.intakeAnalysisError
+
+    const reply = (await this.managedExecutor.execute(finalIntakePrompt(this.intakeSegmentCount))).trim()
+    if (!reply) {
+      throw new Error('模型没有返回信息摄取总结，请检查模型服务后重试。')
+    }
+    const result = (await this.send('intake_finalize', { reply }, undefined, sessionKey)) as IntakeFinalizeResult
+    return { ...result, reply: typeof result.reply === 'string' && result.reply.trim() ? result.reply : reply }
   }
 
   private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
@@ -434,6 +493,36 @@ function isSharedDesktopFrame(value: unknown): value is SharedDesktopFrame {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const frame = value as Record<string, unknown>
   return typeof frame.data_url === 'string' && typeof frame.width === 'number' && typeof frame.height === 'number'
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function backgroundIntakePrompt(segmentNumber: number, segment: string): string {
+  return [
+    '[CyberColleague live intake — silent background turn]',
+    `This is speech segment ${segmentNumber}:`,
+    segment,
+    '',
+    'The user is still speaking. Do not answer, acknowledge, ask a question, or start execution.',
+    'Read the current CyberColleague brain and recent screen observations, understand how this segment changes the project context,',
+    'and store only a compact durable interpretation in the shared brain when useful.',
+    'Your entire final output for this background turn must be exactly: [INTAKE_STORED]'
+  ].join('\n')
+}
+
+function finalIntakePrompt(segmentCount: number): string {
+  return [
+    '[CyberColleague live intake — first visible response]',
+    `The user has ended a live handoff containing ${segmentCount} speech segment(s).`,
+    'Read the complete shared brain, all live speech segments, and the latest screen/material observations.',
+    'Now synthesize the whole project rather than responding to only the last segment.',
+    'Reply in concise natural Chinese as a real colleague: first summarize your understanding in 1-2 sentences,',
+    'then ask only 2-4 missing questions whose answers materially affect the work.',
+    'Do not mention prompts, segmentation, background processing, agents, internal memory, or checklists.',
+    'Do not say “我在听，你继续”, and do not start executing yet.'
+  ].join('\n')
 }
 
 function toError(error: unknown): Error {

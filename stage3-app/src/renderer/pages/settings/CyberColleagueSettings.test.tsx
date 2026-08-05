@@ -183,8 +183,16 @@ describe('CyberColleagueSettings', () => {
         return Promise.resolve({ captured: true, capture: { width: 1728, height: 1117 } })
       }
       if (method === 'voice_capture_start') return Promise.resolve({ started: true })
+      if (method === 'voice_capture_poll') return Promise.resolve({ segments_ingested: 0 })
       if (method === 'voice_capture_stop') {
-        return Promise.resolve({ transcript: '帮我完成数据结构课程项目，并参考我刚才打开的材料。' })
+        return Promise.resolve({ segments_ingested: 1 })
+      }
+      if (method === 'intake_finalize') {
+        activeOverview = {
+          ...activeOverview,
+          conversation: [{ role: 'assistant', content: '我已经理解了课程项目和参考材料。还需要确认截止时间。' }]
+        }
+        return Promise.resolve({ reply: '我已经理解了课程项目和参考材料。还需要确认截止时间。' })
       }
       if (method === 'brain_start') {
         activeOverview = { ...populatedOverview(), goal: params?.goal || '' }
@@ -308,18 +316,11 @@ describe('CyberColleagueSettings', () => {
 
   it('starts phase-one screen and voice intake from one button', async () => {
     activeOverview = populatedOverview()
-    const audioStop = vi.fn()
     const displayStop = vi.fn()
     const displayTrack = {
       addEventListener: vi.fn(),
       stop: displayStop
     }
-    const audioTrack = { enabled: true, stop: audioStop }
-    const getUserMedia = vi.fn().mockResolvedValue({
-      getTracks: () => [audioTrack],
-      getAudioTracks: () => [audioTrack],
-      getVideoTracks: () => []
-    })
     const getDisplayMedia = vi.fn().mockResolvedValue({
       getTracks: () => [displayTrack],
       getAudioTracks: () => [],
@@ -327,13 +328,12 @@ describe('CyberColleagueSettings', () => {
     })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getDisplayMedia, getUserMedia }
+      value: { getDisplayMedia }
     })
 
     const { unmount } = render(<CyberColleagueSettings />)
     fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
 
-    expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: false })
     expect(getDisplayMedia).toHaveBeenCalledWith({
       audio: false,
       video: { frameRate: 8, displaySurface: 'monitor' }
@@ -345,23 +345,16 @@ describe('CyberColleagueSettings', () => {
     expect(screen.getByRole('button', { name: '结束信息摄取' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '静音' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '同事语音' })).not.toBeInTheDocument()
-    expect(audioStop).toHaveBeenCalled()
     unmount()
     expect(displayStop).toHaveBeenCalled()
   })
 
-  it('ends phase one with the same button and sends the local transcript to the colleague', async () => {
+  it('ends phase one with one final reply instead of sending the whole transcript as chat', async () => {
     activeOverview = populatedOverview()
-    const audioTrack = { enabled: true, stop: vi.fn() }
     const displayTrack = {
       addEventListener: vi.fn(),
       stop: vi.fn()
     }
-    const getUserMedia = vi.fn().mockResolvedValue({
-      getTracks: () => [audioTrack],
-      getAudioTracks: () => [audioTrack],
-      getVideoTracks: () => []
-    })
     const getDisplayMedia = vi.fn().mockResolvedValue({
       getTracks: () => [displayTrack],
       getAudioTracks: () => [],
@@ -369,7 +362,7 @@ describe('CyberColleagueSettings', () => {
     })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getDisplayMedia, getUserMedia }
+      value: { getDisplayMedia }
     })
 
     render(<CyberColleagueSettings />)
@@ -377,14 +370,10 @@ describe('CyberColleagueSettings', () => {
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
     await waitFor(() => expect(request).toHaveBeenCalledWith('voice_capture_stop', undefined, 'desktop:primary'))
-    await waitFor(() =>
-      expect(streamChat).toHaveBeenCalledWith(
-        '帮我完成数据结构课程项目，并参考我刚才打开的材料。',
-        expect.any(Function),
-        'desktop:primary'
-      )
-    )
+    await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
+    expect(streamChat).not.toHaveBeenCalled()
     expect(displayTrack.stop).toHaveBeenCalled()
+    expect(await screen.findByText('我已经理解了课程项目和参考材料。还需要确认截止时间。')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: '开始信息摄取' })).toBeInTheDocument()
   })
 
@@ -395,11 +384,6 @@ describe('CyberColleagueSettings', () => {
       getSettings: () => ({ displaySurface: 'window' }),
       stop: vi.fn()
     }
-    const getUserMedia = vi.fn().mockResolvedValue({
-      getTracks: () => [],
-      getAudioTracks: () => [],
-      getVideoTracks: () => []
-    })
     const getDisplayMedia = vi.fn().mockResolvedValue({
       getTracks: () => [displayTrack],
       getAudioTracks: () => [],
@@ -407,7 +391,7 @@ describe('CyberColleagueSettings', () => {
     })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getDisplayMedia, getUserMedia }
+      value: { getDisplayMedia }
     })
 
     render(<CyberColleagueSettings />)

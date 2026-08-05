@@ -85,12 +85,17 @@ def test_desktop_voice_capture_starts_and_returns_the_transcript(monkeypatch):
     class FakeVoiceInput:
         recorder = FakeRecorder()
         stt = FakeTranscriber()
+        ready = ["  第一段项目背景  "]
 
         def start(self) -> bool:
             return True
 
-        def stop_and_transcribe(self) -> str:
-            return "  我想完成数据结构课程项目  "
+        def transcribe_ready_segments(self) -> list[str]:
+            segments, self.ready = self.ready, []
+            return segments
+
+        def stop_and_transcribe_segments(self) -> list[str]:
+            return ["  我想完成数据结构课程项目  "]
 
     voice_input = FakeVoiceInput()
     monkeypatch.setattr("cybercolleague.bridge._desktop_voice_input", lambda _live: voice_input)
@@ -100,9 +105,13 @@ def test_desktop_voice_capture_starts_and_returns_the_transcript(monkeypatch):
         bridge,
         {"id": 1, "method": "voice_capture_start", "params": {}},
     )
+    polled = handle_request(
+        bridge,
+        {"id": 2, "method": "voice_capture_poll", "params": {}},
+    )
     stopped = handle_request(
         bridge,
-        {"id": 2, "method": "voice_capture_stop", "params": {}},
+        {"id": 3, "method": "voice_capture_stop", "params": {}},
     )
 
     assert started["result"] == {
@@ -110,10 +119,23 @@ def test_desktop_voice_capture_starts_and_returns_the_transcript(monkeypatch):
         "recorder": "FakeRecorder",
         "transcriber": "FakeTranscriber",
     }
-    assert stopped["result"] == {
-        "transcript": "我想完成数据结构课程项目",
-        "transcribed": True,
-    }
+    assert polled["result"]["segments"] == ["  第一段项目背景  "]
+    assert polled["result"]["segments_ingested"] == 1
+    assert stopped["result"]["transcript"] == "我想完成数据结构课程项目"
+    assert stopped["result"]["segments"] == ["  我想完成数据结构课程项目  "]
+    assert stopped["result"]["segments_ingested"] == 1
+    assert stopped["result"]["transcribed"] is True
+
+    finalized = handle_request(
+        bridge,
+        {
+            "id": 4,
+            "method": "intake_finalize",
+            "params": {"reply": "我已经理解项目背景。还需要确认截止时间。"},
+        },
+    )
+    assert finalized["result"]["reply"] == "我已经理解项目背景。还需要确认截止时间。"
+    assert bridge.live.history[-1].content == "我已经理解项目背景。还需要确认截止时间。"
 
 
 def test_collaboration_tick_routes_the_next_active_step():

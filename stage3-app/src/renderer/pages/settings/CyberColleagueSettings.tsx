@@ -192,7 +192,10 @@ const CyberColleagueSettings: FC = () => {
             </Button>
             <CyberColleagueMeetingRoom
               disabled={ready === false || chatLoading}
-              onComplete={(transcript) => sendConversationMessage(transcript)}
+              onComplete={async () => {
+                await loadOverview()
+                setReady(true)
+              }}
               onError={setError}
             />
           </div>

@@ -105,6 +105,7 @@ import { application } from '@application'
 import { UpdateMirror } from '@shared/config/constant'
 import { MockMainPreferenceServiceUtils } from '@test-mocks/main/PreferenceService'
 import { app, net } from 'electron'
+import { autoUpdater } from 'electron-updater'
 
 import { AppUpdaterService } from '../AppUpdaterService'
 
@@ -122,6 +123,17 @@ describe('AppUpdaterService', () => {
     vi.clearAllMocks()
     MockMainPreferenceServiceUtils.resetMocks()
     appUpdater = new AppUpdaterService()
+  })
+
+  it('never checks or installs releases from the inherited Cherry Studio feed', async () => {
+    const result = await appUpdater.checkForUpdates()
+
+    expect(result).toEqual({ currentVersion: '1.0.0', updateInfo: null })
+    expect(net.fetch).not.toHaveBeenCalled()
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+
+    appUpdater.quitAndInstall()
+    expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled()
   })
 
   describe('parseMultiLangReleaseNotes', () => {

@@ -16,6 +16,11 @@ import { autoUpdater } from 'electron-updater'
 import semver from 'semver'
 
 const logger = loggerService.withContext('AppUpdaterService')
+// CyberColleague has its own product identity and release lifecycle. Keep the
+// inherited Cherry Studio feed completely disabled until our signed release
+// channel exists, otherwise a background check can replace this app with a
+// different product.
+const CYBERCOLLEAGUE_UPDATES_ENABLED = false
 
 function getCommonHeaders() {
   return {
@@ -65,6 +70,14 @@ export class AppUpdaterService extends BaseService {
   private updateCheckResult: UpdateCheckResult | null = null
 
   protected async onInit(): Promise<void> {
+    this.registerIpcHandlers()
+    if (!CYBERCOLLEAGUE_UPDATES_ENABLED) {
+      autoUpdater.autoDownload = false
+      autoUpdater.autoInstallOnAppQuit = false
+      logger.info('Built-in updates are disabled until the CyberColleague release feed is available')
+      return
+    }
+
     autoUpdater.logger = logger as Logger
     autoUpdater.forceDevUpdateConfig = !app.isPackaged
     autoUpdater.autoDownload = application.get('PreferenceService').get('app.dist.auto_update.enabled')
@@ -82,8 +95,6 @@ export class AppUpdaterService extends BaseService {
     if (isWin) {
       ;(autoUpdater as NsisUpdater).installDirectory = application.getPath('app.install')
     }
-
-    this.registerIpcHandlers()
   }
 
   protected async onAllReady(): Promise<void> {
@@ -148,7 +159,7 @@ export class AppUpdaterService extends BaseService {
   }
 
   public setAutoUpdate(isActive: boolean) {
-    autoUpdater.autoDownload = isActive
+    autoUpdater.autoDownload = CYBERCOLLEAGUE_UPDATES_ENABLED && isActive
     // autoInstallOnAppQuit is always false - user must explicitly click "Install Now"
   }
 
@@ -325,6 +336,13 @@ export class AppUpdaterService extends BaseService {
   }
 
   public async checkForUpdates() {
+    if (!CYBERCOLLEAGUE_UPDATES_ENABLED) {
+      return {
+        currentVersion: app.getVersion(),
+        updateInfo: null
+      }
+    }
+
     void application.get('AnalyticsService').trackAppUpdate()
 
     if (isWin && 'PORTABLE_EXECUTABLE_DIR' in process.env) {
@@ -363,6 +381,7 @@ export class AppUpdaterService extends BaseService {
   }
 
   public quitAndInstall() {
+    if (!CYBERCOLLEAGUE_UPDATES_ENABLED) return
     application.markQuitting()
     setImmediate(() => autoUpdater.quitAndInstall(true, true))
   }

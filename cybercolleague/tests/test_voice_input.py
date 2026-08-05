@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import importlib
+import os
 import tempfile
+from array import array
 from pathlib import Path
 
-from cybercolleague.voice.recorder import AudioRecorder, NullRecorder, default_recorder
+from cybercolleague.voice.recorder import (
+    AudioRecorder,
+    NullRecorder,
+    SoundDeviceRecorder,
+    default_recorder,
+)
 from cybercolleague.voice.stt import SpeechToText
 from cybercolleague.voice.voice_input import VoiceInput
 
@@ -65,10 +72,9 @@ class FakeSTT(SpeechToText):
 
 def test_voice_input_transcribes_and_deletes_temp_audio():
     """Test voice input returns transcript text and removes temporary audio."""
-    temp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-    temp_path = temp.name
-    temp.write(b"fake wav")
-    temp.close()
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
+        temp_path = temp.name
+        temp.write(b"fake wav")
 
     voice_input = VoiceInput(recorder=FakeRecorder(temp_path), stt=FakeSTT())
 
@@ -81,3 +87,64 @@ def test_voice_input_returns_empty_for_null_recorder():
     voice_input = VoiceInput(recorder=NullRecorder(), stt=FakeSTT())
 
     assert voice_input.stop_and_transcribe() == ""
+
+
+class FakeSegmentedRecorder(FakeRecorder):
+    """Return pause-delimited files before the final remainder."""
+
+    def __init__(self, ready_paths: list[str], final_paths: list[str]) -> None:
+        super().__init__(final_paths[0])
+        self.ready_paths = ready_paths
+        self.final_paths = final_paths
+
+    def take_segment(self) -> str | None:
+        return self.ready_paths.pop(0) if self.ready_paths else None
+
+    def stop_segments(self) -> list[str]:
+        return self.final_paths
+
+
+def _fake_audio_file() -> str:
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
+        temp.write(b"fake wav")
+        return temp.name
+
+
+def test_voice_input_transcribes_each_pause_while_recording_continues():
+    """Completed utterances are available before the user ends intake."""
+    ready_path = _fake_audio_file()
+    final_path = _fake_audio_file()
+    voice_input = VoiceInput(
+        recorder=FakeSegmentedRecorder([ready_path], [final_path]),
+        stt=FakeSTT(),
+    )
+
+    assert voice_input.start() is True
+    assert voice_input.transcribe_ready_segments() == ["你好，继续看这个页面"]
+    assert not Path(ready_path).exists()
+    assert voice_input.stop_and_transcribe_segments() == ["你好，继续看这个页面"]
+    assert not Path(final_path).exists()
+
+
+def test_sounddevice_recorder_closes_a_segment_after_a_natural_pause():
+    """Pause detection emits one WAV without stopping the recorder."""
+    recorder = SoundDeviceRecorder(
+        samplerate=1000,
+        silence_seconds=0.3,
+        min_segment_seconds=0.1,
+        voice_rms_threshold=100,
+        pre_roll_seconds=0.1,
+    )
+    voiced = array("h", [1000] * 100).tobytes()
+    silence = array("h", [0] * 100).tobytes()
+
+    with recorder._lock:
+        recorder._accept_frame(voiced, time_module=0.0)
+        recorder._accept_frame(silence, time_module=0.1)
+        recorder._accept_frame(silence, time_module=0.2)
+        recorder._accept_frame(silence, time_module=0.3)
+
+    segment_path = recorder.take_segment()
+    assert segment_path is not None
+    assert Path(segment_path).exists()
+    os.unlink(segment_path)

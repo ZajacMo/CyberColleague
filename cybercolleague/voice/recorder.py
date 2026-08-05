@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import importlib
 import logging
+import math
+import sys
 import tempfile
 import threading
+import time
 import wave
 from abc import ABC, abstractmethod
-from typing import Any, Callable
+from array import array
+from collections import deque
+from collections.abc import Callable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -26,11 +32,32 @@ class SoundDeviceRecorder(AudioRecorder):
 
     _warned = False
 
-    def __init__(self, *, samplerate: int = 16000, channels: int = 1) -> None:
+    def __init__(
+        self,
+        *,
+        samplerate: int = 16000,
+        channels: int = 1,
+        silence_seconds: float = 1.3,
+        max_segment_seconds: float = 25.0,
+        min_segment_seconds: float = 0.35,
+        voice_rms_threshold: float = 420.0,
+        pre_roll_seconds: float = 0.25,
+    ) -> None:
         self.samplerate = samplerate
         self.channels = channels
+        self.silence_seconds = max(0.2, silence_seconds)
+        self.max_segment_seconds = max(2.0, max_segment_seconds)
+        self.min_segment_seconds = max(0.1, min_segment_seconds)
+        self.voice_rms_threshold = max(1.0, voice_rms_threshold)
+        self.pre_roll_seconds = max(0.0, pre_roll_seconds)
         self._stream: Any | None = None
         self._frames: list[bytes] = []
+        self._ready_segments: deque[bytes] = deque()
+        self._pre_roll: deque[bytes] = deque()
+        self._pre_roll_bytes = 0
+        self._speech_active = False
+        self._segment_started_at: float | None = None
+        self._last_voice_at: float | None = None
         self._lock = threading.Lock()
 
     def start(self) -> bool:
@@ -40,14 +67,16 @@ class SoundDeviceRecorder(AudioRecorder):
         try:
             sd = importlib.import_module("sounddevice")
             self._ensure_input_device(sd)
-            self._frames = []
+            with self._lock:
+                self._reset_buffers()
 
             def callback(indata: Any, frames: int, time: Any, status: Any) -> None:
                 del frames, time
                 if status:
                     self._warn_once(f"sounddevice input status: {status}")
+                audio = indata.copy().tobytes()
                 with self._lock:
-                    self._frames.append(indata.copy().tobytes())
+                    self._accept_frame(audio, time_module=time_module())
 
             self._stream = sd.InputStream(
                 samplerate=self.samplerate,
@@ -74,14 +103,107 @@ class SoundDeviceRecorder(AudioRecorder):
                 self._warn_once(f"microphone stream cleanup failed: {exc}")
 
         with self._lock:
-            audio = b"".join(self._frames)
-            self._frames = []
+            self._finalize_segment(force=True)
+            audio = b"".join(self._ready_segments)
+            self._reset_buffers()
+        return self._write_wav(audio)
+
+    def take_segment(self) -> str | None:
+        """Return one utterance that ended in a natural pause, without stopping."""
+        with self._lock:
+            audio = self._ready_segments.popleft() if self._ready_segments else b""
+        return self._write_wav(audio)
+
+    def stop_segments(self) -> list[str]:
+        """Stop recording and return every not-yet-consumed utterance separately."""
+        stream = self._stream
+        self._stream = None
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception as exc:  # noqa: BLE001 - best-effort cleanup for optional device.
+                self._warn_once(f"microphone stream cleanup failed: {exc}")
+
+        with self._lock:
+            self._finalize_segment(force=True)
+            segments = list(self._ready_segments)
+            self._reset_buffers()
+        return [path for audio in segments if (path := self._write_wav(audio))]
+
+    def record_until_stop(self, *, on_started: Callable[[], None] | None = None) -> str | None:
+        """Record until the supplied callback returns, then write a temporary WAV file."""
+        if not self.start():
+            return None
+        if on_started is not None:
+            on_started()
+        return self.stop()
+
+    def _accept_frame(self, audio: bytes, *, time_module: float) -> None:
+        """Update the pause detector for one PCM frame. Caller must hold the lock."""
+        if not audio:
+            return
+        voiced = self._pcm_rms(audio) >= self.voice_rms_threshold
+        if not self._speech_active:
+            self._append_pre_roll(audio)
+            if not voiced:
+                return
+            self._speech_active = True
+            self._frames = list(self._pre_roll) or [audio]
+            self._pre_roll.clear()
+            self._pre_roll_bytes = 0
+            pre_roll_duration = self._audio_duration(b"".join(self._frames))
+            self._segment_started_at = time_module - pre_roll_duration
+            self._last_voice_at = time_module
+        else:
+            self._frames.append(audio)
+            if voiced:
+                self._last_voice_at = time_module
+
+        started_at = (
+            self._segment_started_at if self._segment_started_at is not None else time_module
+        )
+        last_voice_at = self._last_voice_at if self._last_voice_at is not None else time_module
+        segment_age = time_module - started_at
+        silence_age = time_module - last_voice_at
+        if segment_age >= self.max_segment_seconds or (
+            not voiced and silence_age >= self.silence_seconds
+        ):
+            self._finalize_segment(force=False)
+
+    def _finalize_segment(self, *, force: bool) -> None:
+        """Move the active utterance into the ready queue. Caller must hold the lock."""
+        if not self._speech_active:
+            return
+        audio = b"".join(self._frames)
+        if audio and (force or self._audio_duration(audio) >= self.min_segment_seconds):
+            self._ready_segments.append(audio)
+        self._frames = []
+        self._speech_active = False
+        self._segment_started_at = None
+        self._last_voice_at = None
+
+    def _append_pre_roll(self, audio: bytes) -> None:
+        self._pre_roll.append(audio)
+        self._pre_roll_bytes += len(audio)
+        byte_limit = int(self.samplerate * self.channels * 2 * self.pre_roll_seconds)
+        while self._pre_roll and self._pre_roll_bytes > byte_limit:
+            self._pre_roll_bytes -= len(self._pre_roll.popleft())
+
+    def _reset_buffers(self) -> None:
+        self._frames = []
+        self._ready_segments.clear()
+        self._pre_roll.clear()
+        self._pre_roll_bytes = 0
+        self._speech_active = False
+        self._segment_started_at = None
+        self._last_voice_at = None
+
+    def _write_wav(self, audio: bytes) -> str | None:
         if not audio:
             return None
-
-        temp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-        temp_path = temp.name
-        temp.close()
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
+            temp_path = temp.name
         try:
             with wave.open(temp_path, "wb") as wav_file:
                 wav_file.setnchannels(self.channels)
@@ -93,13 +215,19 @@ class SoundDeviceRecorder(AudioRecorder):
             self._warn_once(f"microphone WAV write failed: {exc}")
             return None
 
-    def record_until_stop(self, *, on_started: Callable[[], None] | None = None) -> str | None:
-        """Record until the supplied callback returns, then write a temporary WAV file."""
-        if not self.start():
-            return None
-        if on_started is not None:
-            on_started()
-        return self.stop()
+    def _audio_duration(self, audio: bytes) -> float:
+        bytes_per_second = self.samplerate * self.channels * 2
+        return len(audio) / bytes_per_second if bytes_per_second else 0.0
+
+    @staticmethod
+    def _pcm_rms(audio: bytes) -> float:
+        samples = array("h")
+        samples.frombytes(audio)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        if not samples:
+            return 0.0
+        return math.sqrt(sum(sample * sample for sample in samples) / len(samples))
 
     @staticmethod
     def _ensure_input_device(sd: Any) -> None:
@@ -126,6 +254,14 @@ class NullRecorder(AudioRecorder):
         """Return no recorded audio."""
         return None
 
+    def take_segment(self) -> str | None:
+        """Return no completed segment."""
+        return None
+
+    def stop_segments(self) -> list[str]:
+        """Return no final segments."""
+        return []
+
     def record_until_stop(self, *, on_started: Callable[[], None] | None = None) -> str | None:
         """Return no recorded audio."""
         del on_started
@@ -140,3 +276,8 @@ def default_recorder() -> AudioRecorder:
     except Exception:
         return NullRecorder()
     return SoundDeviceRecorder()
+
+
+def time_module() -> float:
+    """Small seam for deterministic pause-detector tests."""
+    return time.monotonic()

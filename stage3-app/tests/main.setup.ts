@@ -86,6 +86,9 @@ vi.mock('electron', () => {
       openExternal: vi.fn(),
       showItemInFolder: vi.fn()
     },
+    desktopCapturer: {
+      getSources: vi.fn()
+    },
     session: {
       defaultSession: {
         clearCache: vi.fn(),

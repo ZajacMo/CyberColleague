@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
@@ -19,6 +20,17 @@ class PushToTalkRecorder(Protocol):
 
     def stop(self) -> str | None:
         """Stop recording and return a WAV path."""
+
+
+@runtime_checkable
+class SegmentedRecorder(Protocol):
+    """Recorder that can emit completed utterances while capture continues."""
+
+    def take_segment(self) -> str | None:
+        """Return one completed utterance without stopping capture."""
+
+    def stop_segments(self) -> list[str]:
+        """Stop capture and return all remaining utterances."""
 
 
 @dataclass
@@ -41,27 +53,48 @@ class VoiceInput:
 
     def stop_and_transcribe(self) -> str:
         """Stop recording, transcribe the audio, and delete the temporary file."""
+        return " ".join(self.stop_and_transcribe_segments()).strip()
+
+    def transcribe_ready_segments(self) -> list[str]:
+        """Transcribe utterances closed by a pause while recording continues."""
+        if not self._started or not isinstance(self.recorder, SegmentedRecorder):
+            return []
+        paths: list[str] = []
+        while path := self.recorder.take_segment():
+            paths.append(path)
+        return self._transcribe_paths(paths)
+
+    def stop_and_transcribe_segments(self) -> list[str]:
+        """Stop recording and transcribe every remaining utterance separately."""
         if isinstance(self.recorder, NullRecorder):
             self._started = False
             self._start_attempted = False
-            return ""
+            return []
         if not isinstance(self.recorder, PushToTalkRecorder):
             self._started = False
             self._start_attempted = False
-            return ""
+            return []
         if self._start_attempted and not self._started:
             self._start_attempted = False
-            return ""
+            return []
 
-        audio_path = self.recorder.stop()
+        audio_paths = (
+            self.recorder.stop_segments()
+            if isinstance(self.recorder, SegmentedRecorder)
+            else [self.recorder.stop()]
+        )
         self._started = False
         self._start_attempted = False
-        if not audio_path:
-            return ""
-        try:
-            return self.stt.transcribe(audio_path).strip()
-        finally:
+        return self._transcribe_paths([path for path in audio_paths if path])
+
+    def _transcribe_paths(self, audio_paths: list[str]) -> list[str]:
+        transcripts: list[str] = []
+        for audio_path in audio_paths:
             try:
-                os.unlink(audio_path)
-            except FileNotFoundError:
-                pass
+                transcript = self.stt.transcribe(audio_path).strip()
+                if transcript:
+                    transcripts.append(transcript)
+            finally:
+                with suppress(FileNotFoundError):
+                    os.unlink(audio_path)
+        return transcripts

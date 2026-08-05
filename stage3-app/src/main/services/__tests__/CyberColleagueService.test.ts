@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import path from 'node:path'
 
-import { session } from 'electron'
+import { desktopCapturer, screen, session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockSpawn = vi.fn()
@@ -198,17 +198,76 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
-  it('uses the native macOS screen picker when the system provides it', async () => {
+  it('shares the primary display through a stable Electron source', async () => {
     const setDisplayMediaRequestHandler = vi.fn()
     Object.assign(session.defaultSession, { setDisplayMediaRequestHandler })
+    vi.mocked(screen.getPrimaryDisplay).mockReturnValue({ id: 22 } as Electron.Display)
+    vi.mocked(desktopCapturer.getSources).mockResolvedValue([
+      { id: 'screen:11:0', display_id: '11', name: 'Secondary' },
+      { id: 'screen:22:0', display_id: '22', name: 'Primary' }
+    ] as Electron.DesktopCapturerSource[])
     const service = new CyberColleagueService(50)
 
     await service._doInit()
 
-    expect(setDisplayMediaRequestHandler).toHaveBeenCalledWith(expect.any(Function), {
-      useSystemPicker: process.platform === 'darwin'
+    expect(setDisplayMediaRequestHandler).toHaveBeenCalledWith(expect.any(Function))
+    const handler = setDisplayMediaRequestHandler.mock.calls[0][0]
+    const callback = vi.fn()
+    handler({}, callback)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(desktopCapturer.getSources).toHaveBeenCalledWith({
+      types: ['screen'],
+      thumbnailSize: { width: 0, height: 0 }
     })
+    expect(callback).toHaveBeenCalledWith({ video: expect.objectContaining({ display_id: '22' }) })
     await service._doStop()
+  })
+
+  it('silently analyzes pause-delimited speech and replies only after intake ends', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = {
+      execute: vi
+        .fn()
+        .mockResolvedValueOnce('[INTAKE_STORED]')
+        .mockResolvedValueOnce('我理解了项目目标。还需要确认截止时间和交付格式。')
+    }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    const started = service.request('voice_capture_start', undefined, 'desktop:primary')
+    bridge.stdout.emit('data', Buffer.from('{"id":1,"ok":true,"result":{"started":true}}\n'))
+    await started
+
+    const polled = service.request('voice_capture_poll', undefined, 'desktop:primary')
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":2,"ok":true,"result":{"segments":["这是第一段项目说明。"],"segments_ingested":1}}\n')
+    )
+    await polled
+    await Promise.resolve()
+    expect(managedExecutor.execute).toHaveBeenCalledTimes(1)
+    expect(managedExecutor.execute.mock.calls[0][0]).toContain('Do not answer')
+
+    const finalized = service.request('intake_finalize', undefined, 'desktop:primary')
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(3))
+    const finalPayload = JSON.parse(bridge.stdin.write.mock.calls[2][0])
+    expect(finalPayload).toMatchObject({
+      method: 'intake_finalize',
+      params: { reply: '我理解了项目目标。还需要确认截止时间和交付格式。' },
+      session_key: 'desktop:primary'
+    })
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":3,"ok":true,"result":{"reply":"我理解了项目目标。还需要确认截止时间和交付格式。"}}\n')
+    )
+
+    await expect(finalized).resolves.toEqual({ reply: '我理解了项目目标。还需要确认截止时间和交付格式。' })
+    expect(managedExecutor.execute).toHaveBeenCalledTimes(2)
+    expect(managedExecutor.execute.mock.calls[1][0]).toContain('first visible response')
+    service.stop()
   })
 
   it('honors explicit bridge source and Python runtime overrides', () => {

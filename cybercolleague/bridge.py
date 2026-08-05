@@ -172,17 +172,52 @@ def _dispatch(
         return {"pong": True}
     if method == "voice_capture_start":
         voice_input = _desktop_voice_input(live)
+        live._intake_segment_count = 0
         return {
             "started": bool(voice_input.start()),
             "recorder": voice_input.recorder.__class__.__name__,
             "transcriber": voice_input.stt.__class__.__name__,
         }
+    if method == "voice_capture_poll":
+        voice_input = _desktop_voice_input(live)
+        transcribe_ready = getattr(voice_input, "transcribe_ready_segments", None)
+        segments = list(transcribe_ready()) if callable(transcribe_ready) else []
+        _queue_voice_segments(live, segments)
+        return {
+            "segments": segments,
+            "segments_ingested": len(segments),
+            "pending_intake": live.pending_intake(),
+        }
     if method == "voice_capture_stop":
         voice_input = _desktop_voice_input(live)
-        transcript = voice_input.stop_and_transcribe().strip()
+        stop_segmented = getattr(voice_input, "stop_and_transcribe_segments", None)
+        if callable(stop_segmented):
+            segments = list(stop_segmented())
+        else:
+            transcript = voice_input.stop_and_transcribe().strip()
+            segments = [transcript] if transcript else []
+        _queue_voice_segments(live, segments)
+        transcript = " ".join(segments).strip()
         return {
             "transcript": transcript,
+            "segments": segments,
+            "segments_ingested": len(segments),
             "transcribed": bool(transcript),
+            "pending_intake": live.pending_intake(),
+        }
+    if method == "intake_finalize":
+        drained = live.drain_intake(timeout=45.0)
+        reply = _param_text(params, "reply").strip()
+        if reply:
+            from cybercolleague.agent import ChatMessage
+
+            live.history.append(ChatMessage(role="assistant", content=reply))
+        else:
+            reply = live.finalize_live_intake()
+        return {
+            "reply": reply,
+            "drained": drained,
+            "pending_intake": live.pending_intake(),
         }
     if method == "start_task":
         checklist = live.start_task(_param_text(params, "goal"))
@@ -532,6 +567,29 @@ def _desktop_voice_input(live: Any) -> Any:
         voice_input = VoiceInput()
         live._desktop_voice_input = voice_input
     return voice_input
+
+
+def _queue_voice_segments(live: Any, segments: list[str]) -> None:
+    """Persist speech and queue model-backed understanding without a visible reply."""
+    from cybercolleague.context import ContextImportance, ContextRole
+
+    cleaned = [str(segment).strip() for segment in segments if str(segment).strip()]
+    if not cleaned:
+        return
+    if live.checklist is None:
+        live.start_task_local(live.session.work.goal)
+    segment_count = int(getattr(live, "_intake_segment_count", 0))
+    for segment in cleaned:
+        segment_count += 1
+        live.session.add_user_context(
+            segment,
+            title=f"Live intake segment {segment_count}",
+            role=ContextRole.IMPORTANT_NOTE,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+        )
+        live.ingest_async(text=segment)
+    live._intake_segment_count = segment_count
 
 
 def _brain_session(live: Any) -> Any:

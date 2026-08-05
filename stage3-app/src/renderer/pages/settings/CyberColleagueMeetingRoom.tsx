@@ -16,12 +16,16 @@ type VoiceCaptureStartResponse = {
 }
 
 type VoiceCaptureStopResponse = {
-  transcript?: string
+  segments_ingested?: number
+}
+
+type VoiceCapturePollResponse = {
+  segments_ingested?: number
 }
 
 type CyberColleagueMeetingRoomProps = {
   disabled?: boolean
-  onComplete: (transcript: string) => Promise<void> | void
+  onComplete: () => Promise<void> | void
   onError: (message: string) => void
 }
 
@@ -30,8 +34,11 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
   const videoRef = useRef<HTMLVideoElement>(null)
   const displayStreamRef = useRef<MediaStream | null>(null)
   const voiceStartedRef = useRef(false)
+  const voiceSegmentCountRef = useRef(0)
+  const voicePollRef = useRef<Promise<void> | null>(null)
   const finishingRef = useRef(false)
   const captureBusyRef = useRef(false)
+  const captureErrorReportedRef = useRef(false)
   const finishIntakeRef = useRef<() => void>(() => undefined)
   const [state, setState] = useState<IntakeState>('idle')
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
@@ -55,13 +62,38 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
         frame,
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as DesktopCaptureResponse
+      captureErrorReportedRef.current = false
       return Boolean(response?.captured)
     } catch {
+      if (!captureErrorReportedRef.current) {
+        captureErrorReportedRef.current = true
+        onError(t('settings.cyberColleague.desktopFailed'))
+      }
       return false
     } finally {
       captureBusyRef.current = false
     }
-  }, [])
+  }, [onError, t])
+
+  const pollVoiceSegments = useCallback(() => {
+    if (!voiceStartedRef.current) return Promise.resolve()
+    if (voicePollRef.current) return voicePollRef.current
+
+    const poll = window.api.cyberColleague
+      .request('voice_capture_poll', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+      .then((result) => {
+        const response = result as VoiceCapturePollResponse
+        voiceSegmentCountRef.current += Number(response?.segments_ingested || 0)
+      })
+      .catch(() => {
+        onError(t('settings.cyberColleague.voiceCaptureFailed'))
+      })
+      .finally(() => {
+        if (voicePollRef.current === poll) voicePollRef.current = null
+      })
+    voicePollRef.current = poll
+    return poll
+  }, [onError, t])
 
   const finishIntake = useCallback(async () => {
     if (finishingRef.current || !voiceStartedRef.current) return
@@ -72,21 +104,21 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     stopDisplayStream()
 
     try {
+      await voicePollRef.current
       const response = (await window.api.cyberColleague.request(
         'voice_capture_stop',
         undefined,
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as VoiceCaptureStopResponse
       voiceStartedRef.current = false
-      const transcript = String(response?.transcript || '').trim()
-      if (!transcript) {
-        onError(t('settings.cyberColleague.voiceTranscriptEmpty'))
-      } else {
-        await onComplete(transcript)
-      }
-    } catch {
+      voiceSegmentCountRef.current += Number(response?.segments_ingested || 0)
+      await window.api.cyberColleague.request('intake_finalize', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+      await onComplete()
+      if (voiceSegmentCountRef.current === 0) onError(t('settings.cyberColleague.voiceTranscriptEmpty'))
+    } catch (error) {
       voiceStartedRef.current = false
-      onError(t('settings.cyberColleague.voiceCaptureFailed'))
+      const message = normalizeMeetingError(error)
+      onError(isModelConfigurationError(message) ? message : t('settings.cyberColleague.voiceCaptureFailed'))
     } finally {
       finishingRef.current = false
       setElapsedSeconds(0)
@@ -97,31 +129,25 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
   finishIntakeRef.current = () => void finishIntake()
 
   const startIntake = useCallback(async () => {
-    if (state !== 'idle' || !navigator.mediaDevices?.getDisplayMedia || !navigator.mediaDevices?.getUserMedia) {
+    if (state !== 'idle' || !navigator.mediaDevices?.getDisplayMedia) {
       if (state === 'idle') onError(t('settings.cyberColleague.mediaUnavailable'))
       return
     }
 
     onError('')
     setElapsedSeconds(0)
+    voiceSegmentCountRef.current = 0
+    captureErrorReportedRef.current = false
     setState('starting')
 
-    const displayRequest = navigator.mediaDevices.getDisplayMedia({
-      audio: false,
-      video: { frameRate: 8, displaySurface: 'monitor' }
-    })
-    const microphonePermissionRequest = navigator.mediaDevices.getUserMedia({ audio: true, video: false })
-    const [displayResult, microphoneResult] = await Promise.allSettled([displayRequest, microphonePermissionRequest])
-
-    if (microphoneResult.status === 'fulfilled') {
-      microphoneResult.value.getTracks().forEach((track) => track.stop())
-    }
-
-    if (displayResult.status === 'rejected' || microphoneResult.status === 'rejected') {
-      if (displayResult.status === 'fulfilled') displayResult.value.getTracks().forEach((track) => track.stop())
-      const denied =
-        (displayResult.status === 'rejected' && mediaErrorName(displayResult.reason) === 'NotAllowedError') ||
-        (microphoneResult.status === 'rejected' && mediaErrorName(microphoneResult.reason) === 'NotAllowedError')
+    let displayStream: MediaStream
+    try {
+      displayStream = await navigator.mediaDevices.getDisplayMedia({
+        audio: false,
+        video: { frameRate: 8, displaySurface: 'monitor' }
+      })
+    } catch (error) {
+      const denied = mediaErrorName(error) === 'NotAllowedError'
       onError(
         t(denied ? 'settings.cyberColleague.mediaPermissionDenied' : 'settings.cyberColleague.mediaConnectionFailed')
       )
@@ -138,12 +164,12 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       if (!voice?.started) throw new Error('Voice capture did not start')
 
       voiceStartedRef.current = true
-      displayStreamRef.current = displayResult.value
-      const displayTrack = displayResult.value.getVideoTracks()[0]
+      displayStreamRef.current = displayStream
+      const displayTrack = displayStream.getVideoTracks()[0]
       displayTrack?.addEventListener('ended', () => finishIntakeRef.current(), { once: true })
       setState('active')
     } catch {
-      displayResult.value.getTracks().forEach((track) => track.stop())
+      displayStream.getTracks().forEach((track) => track.stop())
       onError(t('settings.cyberColleague.voiceCaptureFailed'))
       setState('idle')
     }
@@ -157,13 +183,15 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
 
     const initialCapture = window.setTimeout(() => void captureDesktopFrame(), 350)
     const captureInterval = window.setInterval(() => void captureDesktopFrame(), 4000)
+    const voiceInterval = window.setInterval(() => void pollVoiceSegments(), 800)
     const clockInterval = window.setInterval(() => setElapsedSeconds((value) => value + 1), 1000)
     return () => {
       window.clearTimeout(initialCapture)
       window.clearInterval(captureInterval)
+      window.clearInterval(voiceInterval)
       window.clearInterval(clockInterval)
     }
-  }, [captureDesktopFrame, state])
+  }, [captureDesktopFrame, pollVoiceSegments, state])
 
   useEffect(
     () => () => {
@@ -317,4 +345,13 @@ function waitForVideoFrame(video: HTMLVideoElement): Promise<void> {
 
 function mediaErrorName(error: unknown): string {
   return error instanceof DOMException || error instanceof Error ? error.name : ''
+}
+
+function normalizeMeetingError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')
+}
+
+function isModelConfigurationError(message: string): boolean {
+  return /模型服务|可用于自动执行的模型|model.+(?:available|configured|enabled)/i.test(message)
 }
