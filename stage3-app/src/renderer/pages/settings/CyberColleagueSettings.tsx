@@ -1,0 +1,267 @@
+import { Alert, Button } from '@cherrystudio/ui'
+import { useTheme } from '@renderer/context/ThemeProvider'
+import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
+import { MessageCircle, Plus, RotateCcw, Settings2 } from 'lucide-react'
+import { type FC, useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { SettingGroup, SettingsContentColumn, SettingTitle } from '.'
+import { ConversationComposer, ConversationThread, type ConversationTurn } from './CyberColleagueConversation'
+import { CyberColleagueMeetingRoom } from './CyberColleagueMeetingRoom'
+
+type ProjectOverview = {
+  goal: string
+  conversation: ConversationTurn[]
+}
+
+const EMPTY_OVERVIEW: ProjectOverview = {
+  goal: '',
+  conversation: []
+}
+
+const CyberColleagueSettings: FC = () => {
+  const { t } = useTranslation()
+  const { theme } = useTheme()
+  const [overview, setOverview] = useState<ProjectOverview>(EMPTY_OVERVIEW)
+  const [ready, setReady] = useState<boolean | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [chatInput, setChatInput] = useState('')
+  const [streamingReply, setStreamingReply] = useState('')
+  const [chatLoading, setChatLoading] = useState(false)
+  const [newTaskPending, setNewTaskPending] = useState(false)
+
+  const loadOverview = useCallback(async () => {
+    const restored = await window.api.cyberColleague.request(
+      'project_overview',
+      undefined,
+      CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+    )
+    const next = toOverview(restored)
+    setOverview(next)
+    return next
+  }, [])
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [ping, restored] = await Promise.all([
+        window.api.cyberColleague.request('ping', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY),
+        window.api.cyberColleague.request('project_overview', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+      ])
+      setReady(isPong(ping))
+      setOverview(toOverview(restored))
+      setNewTaskPending(false)
+    } catch (caught) {
+      setReady(false)
+      setError(toMessage(caught))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  const sendConversationMessage = async (messageOverride?: string) => {
+    const message = (messageOverride ?? chatInput).trim()
+    if (!message || chatLoading) return
+
+    const startingTurns = newTaskPending ? [] : overview.conversation
+    const optimisticTurns: ConversationTurn[] = [...startingTurns, { role: 'user', content: message }]
+    setOverview((current) => ({ ...current, conversation: optimisticTurns }))
+    setChatInput('')
+    setStreamingReply('')
+    setChatLoading(true)
+    setError('')
+
+    let streamed = ''
+    try {
+      if (newTaskPending || !overview.goal) {
+        await window.api.cyberColleague.request('brain_start', { goal: message }, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+      }
+      const result = toExecutionResult(
+        await window.api.cyberColleague.streamChat(
+          message,
+          (chunk) => {
+            streamed += chunk
+            setStreamingReply(streamed)
+          },
+          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+        )
+      )
+      const reply = result.reply || streamed
+      const fallbackTurns: ConversationTurn[] = reply
+        ? [...optimisticTurns, { role: 'assistant', content: reply }]
+        : optimisticTurns
+      const restored = await loadOverview()
+      if (restored.conversation.length < fallbackTurns.length) {
+        setOverview({ ...restored, conversation: fallbackTurns })
+      }
+      setNewTaskPending(false)
+      setReady(true)
+    } catch (caught) {
+      setOverview((current) => ({ ...current, conversation: startingTurns }))
+      setChatInput(message)
+      setError(toMessage(caught))
+    } finally {
+      setStreamingReply('')
+      setChatLoading(false)
+    }
+  }
+
+  const startNewTask = () => {
+    setNewTaskPending(true)
+    setOverview(EMPTY_OVERVIEW)
+    setChatInput('')
+    setStreamingReply('')
+    setError('')
+  }
+
+  return (
+    <SettingsContentColumn theme={theme} innerClassName="max-w-4xl space-y-4 pb-8">
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <SettingTitle>{t('settings.cyberColleague.title')}</SettingTitle>
+          <p className="max-w-2xl text-foreground-muted text-sm leading-6">
+            {t('settings.cyberColleague.description')}
+          </p>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => void refresh()}
+          loading={loading}
+          aria-label={t('settings.cyberColleague.resume')}>
+          <RotateCcw />
+        </Button>
+      </div>
+
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          message={t('settings.cyberColleague.operationFailed')}
+          description={error}
+          action={
+            <div className="flex flex-wrap gap-2">
+              {isModelConfigurationError(error) && (
+                <Button variant="outline" size="sm" onClick={() => void window.navigate({ to: '/settings/provider' })}>
+                  <Settings2 />
+                  {t('settings.cyberColleague.configureModel')}
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => void refresh()} loading={loading}>
+                {t('settings.cyberColleague.retry')}
+              </Button>
+            </div>
+          }
+        />
+      )}
+
+      <SettingGroup theme={theme} className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="mt-0.5 text-foreground-muted" aria-hidden="true">
+              <MessageCircle className="size-4" />
+            </span>
+            <div>
+              <SettingTitle>{t('settings.cyberColleague.conversationTitle')}</SettingTitle>
+              <p className="mt-1 max-w-xl text-foreground-muted text-xs leading-5">
+                {t('settings.cyberColleague.conversationDescription')}
+              </p>
+              <div className="mt-2 flex items-center gap-2 text-foreground-muted text-xs" role="status">
+                <span
+                  className={`size-2 rounded-full ${ready === true ? 'bg-success' : ready === false ? 'bg-destructive' : 'bg-muted-foreground'}`}
+                  aria-hidden="true"
+                />
+                {ready === null
+                  ? t('settings.cyberColleague.checking')
+                  : ready
+                    ? t('settings.cyberColleague.ready')
+                    : t('settings.cyberColleague.unavailable')}
+              </div>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={startNewTask} disabled={newTaskPending}>
+              <Plus />
+              {t('settings.cyberColleague.newTask')}
+            </Button>
+            <CyberColleagueMeetingRoom
+              disabled={ready === false || chatLoading}
+              onComplete={(transcript) => sendConversationMessage(transcript)}
+              onError={setError}
+            />
+          </div>
+        </div>
+
+        {newTaskPending && (
+          <p className="rounded-lg bg-background-subtle px-3 py-2 text-foreground-muted text-xs" role="status">
+            {t('settings.cyberColleague.goalHint')}
+          </p>
+        )}
+
+        <ConversationThread turns={overview.conversation} streamingReply={streamingReply} className="min-h-72" />
+        <ConversationComposer
+          value={chatInput}
+          onValueChange={setChatInput}
+          onSend={() => void sendConversationMessage()}
+          sending={chatLoading}
+          disabled={ready === false}
+        />
+      </SettingGroup>
+    </SettingsContentColumn>
+  )
+}
+
+function isPong(value: unknown): boolean {
+  return Boolean(value && typeof value === 'object' && 'pong' in value && value.pong === true)
+}
+
+function toOverview(value: unknown): ProjectOverview {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return EMPTY_OVERVIEW
+  const record = value as Record<string, unknown>
+  return {
+    goal: textValue(record.goal),
+    conversation: Array.isArray(record.conversation)
+      ? record.conversation
+          .filter(isRecord)
+          .map(toConversationTurn)
+          .filter((turn) => turn.content)
+      : []
+  }
+}
+
+function toConversationTurn(record: Record<string, unknown>): ConversationTurn {
+  return {
+    role: record.role === 'user' ? 'user' : 'assistant',
+    content: textValue(record.content)
+  }
+}
+
+function toExecutionResult(value: unknown): { reply: string } {
+  if (!isRecord(value)) return { reply: '' }
+  return { reply: textValue(value.reply) }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function textValue(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function toMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')
+}
+
+function isModelConfigurationError(message: string): boolean {
+  return /模型服务|可用于自动执行的模型|model.+(?:available|configured|enabled)/i.test(message)
+}
+
+export default CyberColleagueSettings

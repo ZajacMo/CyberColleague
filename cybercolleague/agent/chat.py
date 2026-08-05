@@ -1,0 +1,249 @@
+"""Text chat helpers for Kimi-compatible Anthropic Messages endpoints."""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import os
+import time
+from abc import ABC, abstractmethod
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ChatMessage:
+    """Represent one chat message with optional PNG image input."""
+
+    role: str
+    content: str
+    image_bytes: bytes | None = None
+
+
+class ChatModel(ABC):
+    """Generate assistant replies from text chat history."""
+
+    @abstractmethod
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        """Return an assistant reply."""
+
+    def reply_stream(self, messages: list[ChatMessage], *, system: str = "") -> Iterator[str]:
+        """Yield assistant reply chunks, falling back to one complete reply."""
+        reply = self.reply(messages, system=system)
+        if reply:
+            yield reply
+
+
+class KimiChatModel(ChatModel):
+    """Text chat over an Anthropic Messages-compatible endpoint."""
+
+    _warned = False
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        model: str | None = None,
+        timeout: float = 5.0,
+        failure_cooldown_seconds: float = 30.0,
+    ) -> None:
+        self.api_key = api_key or os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY", "")
+        self.base_url = (
+            base_url
+            or os.getenv("LLM_BASE_URL")
+            or os.getenv("ANTHROPIC_BASE_URL")
+            or "https://api.kimi.com/coding/v1"
+        ).rstrip("/")
+        self.model = model or os.getenv("LLM_MODEL") or os.getenv("ANTHROPIC_MODEL", "kimi-for-coding")
+        self.timeout = timeout
+        self.failure_cooldown_seconds = max(0.0, failure_cooldown_seconds)
+        self._unavailable_until = 0.0
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        """Return a model reply, or an empty string when unavailable."""
+        if not self.api_key:
+            self._warn_once("Kimi chat API key is unavailable")
+            return ""
+        if self._circuit_open():
+            return ""
+
+        request = Request(
+            self._messages_url(),
+            data=json.dumps(self._payload(messages, system)).encode("utf-8"),
+            headers={
+                "content-type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except (OSError, URLError, json.JSONDecodeError) as exc:
+            self._trip_circuit()
+            self._warn_once(f"Kimi chat request failed: {exc}")
+            return ""
+        self._unavailable_until = 0.0
+        return _extract_response_text(raw)
+
+    def reply_stream(self, messages: list[ChatMessage], *, system: str = "") -> Iterator[str]:
+        """Yield text chunks from an Anthropic SSE stream when available."""
+        if not self.api_key:
+            self._warn_once("Kimi chat API key is unavailable")
+            return
+        if self._circuit_open():
+            return
+
+        payload = self._payload(messages, system)
+        payload["stream"] = True
+        request = Request(
+            self._messages_url(),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "content-type": "application/json",
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                for line in response:
+                    chunk = _extract_sse_text(line)
+                    if chunk:
+                        yield chunk
+        except (OSError, URLError) as exc:
+            self._trip_circuit()
+            self._warn_once(f"Kimi chat stream failed: {exc}")
+            return
+
+    def _circuit_open(self) -> bool:
+        return time.monotonic() < self._unavailable_until
+
+    def _trip_circuit(self) -> None:
+        self._unavailable_until = time.monotonic() + self.failure_cooldown_seconds
+
+    def _messages_url(self) -> str:
+        base_url = self.base_url
+        if base_url.endswith("/v1"):
+            return f"{base_url}/messages"
+        return f"{base_url}/v1/messages"
+
+    def _payload(self, messages: list[ChatMessage], system: str) -> dict[str, Any]:
+        has_image = any(message.image_bytes for message in messages)
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": 1024,
+            "messages": [_message_payload(message) for message in messages],
+        }
+        if has_image:
+            payload["modalities"] = {"input": ["text", "image"], "output": ["text"]}
+        if system.strip():
+            payload["system"] = system.strip()
+        return payload
+
+    @classmethod
+    def _warn_once(cls, message: str) -> None:
+        if cls._warned:
+            return
+        cls._warned = True
+        logger.warning("%s; falling back to empty chat reply", message)
+
+
+class NullChatModel(ChatModel):
+    """Offline chat model that returns no reply."""
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        """Return an empty reply."""
+        return ""
+
+
+def _settings_llm_config() -> tuple[str, str, str]:
+    """Read (api_key, base_url, model) from project settings (.env), if available."""
+    try:
+        from cybercolleague.config import get_settings
+
+        settings = get_settings()
+    except Exception:  # noqa: BLE001 - settings are optional; degrade to env only.
+        return "", "", ""
+    return (
+        getattr(settings, "llm_api_key", "") or "",
+        getattr(settings, "llm_base_url", "") or "",
+        getattr(settings, "llm_model", "") or "",
+    )
+
+
+def default_chat_model() -> ChatModel:
+    """Return Kimi chat when configured, otherwise a null chat model."""
+    api_key, base_url, model = _settings_llm_config()
+    api_key = api_key or os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY", "")
+    if api_key:
+        return KimiChatModel(
+            api_key=api_key,
+            base_url=base_url or None,
+            model=model or None,
+        )
+    return NullChatModel()
+
+
+def _extract_response_text(raw: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for block in raw.get("content", []):
+        if isinstance(block, dict) and block.get("type") == "text":
+            text = str(block.get("text", "")).strip()
+            if text:
+                parts.append(text)
+    return "\n".join(parts).strip()
+
+
+def _message_payload(message: ChatMessage) -> dict[str, Any]:
+    if not message.image_bytes:
+        return {"role": message.role, "content": message.content}
+    return {
+        "role": message.role,
+        "content": [
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": base64.b64encode(message.image_bytes).decode("ascii"),
+                },
+            },
+            # An image block must be paired with non-empty text, or Kimi rejects
+            # the request with 400 "text content is empty".
+            {"type": "text", "text": message.content or "请看这张图片。"},
+        ],
+    }
+
+
+def _extract_sse_text(line: bytes | str) -> str:
+    if isinstance(line, bytes):
+        line = line.decode("utf-8", errors="replace")
+    stripped = line.strip()
+    if not stripped or not stripped.startswith("data:"):
+        return ""
+    data = stripped[len("data:"):].strip()
+    if not data or data == "[DONE]":
+        return ""
+    try:
+        raw = json.loads(data)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(raw, dict):
+        return ""
+    if raw.get("type") != "content_block_delta":
+        return ""
+    delta = raw.get("delta")
+    if not isinstance(delta, dict):
+        return ""
+    text = delta.get("text")
+    return text if isinstance(text, str) else ""

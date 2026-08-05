@@ -1,0 +1,99 @@
+"""Workflow primitives for ongoing desktop collaboration tasks."""
+
+from .brain import BrainMemoryLayer, BrainPhase, BrainSession, as_brain_session
+from .clarification import ClarificationQuestion, generate_clarifying_questions
+from .clarification_policy import (
+    generate_session_questions,
+    get_active_session_questions,
+    get_pending_session_questions,
+    get_required_session_questions,
+    record_session_question_asked,
+)
+from .coordinator import coordinate_collaboration
+from .deep_reading import DeepReader, DeepReadResult
+from .digestion import (
+    ClarificationStyle,
+    DigestionQueue,
+    generate_digestion_questions,
+    should_flush_queue,
+    should_surface_now,
+)
+from .engine import WorkflowEngine, WorkflowTurn, WorkflowTurnKind
+from .execution_boundary import (
+    ALLOWED_DIMENSIONS,
+    DEFAULT_BOUNDARY,
+    DEFAULT_DIMENSION,
+    normalize_boundary,
+    requires_confirmation,
+)
+from .information_checklist import (
+    ChecklistEngine,
+    InformationChecklist,
+    InfoSlot,
+    IntakeDelta,
+    SlotStatus,
+)
+from .intake_queue import IntakeQueue
+from .live_session import LiveSession
+from .observation import ObservationIngestor
+from .observation_scheduler import ObservationScheduler
+from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
+from .service import WorkflowService, WorkflowServiceResult
+from .session import WorkflowSession
+from .smoke import run_workflow_smoke
+from .snapshot import WorkflowSnapshot, build_workflow_snapshot, restore_workflow_session
+from .state import TaskStatus, WorkSession
+from .status import build_workflow_status
+
+__all__ = [
+    "ALLOWED_DIMENSIONS",
+    "BrainMemoryLayer",
+    "BrainPhase",
+    "BrainSession",
+    "ChecklistEngine",
+    "ClarificationQuestion",
+    "ClarificationStyle",
+    "DEFAULT_BOUNDARY",
+    "DEFAULT_DIMENSION",
+    "DeepReadResult",
+    "DeepReader",
+    "DigestionQueue",
+    "InfoSlot",
+    "InformationChecklist",
+    "IntakeDelta",
+    "IntakeQueue",
+    "LiveSession",
+    "ObservationIngestor",
+    "ObservationScheduler",
+    "PlanStep",
+    "SlotStatus",
+    "StepKind",
+    "TaskPlan",
+    "TaskStatus",
+    "WorkSession",
+    "WorkflowEngine",
+    "WorkflowService",
+    "WorkflowServiceResult",
+    "WorkflowSession",
+    "WorkflowSnapshot",
+    "WorkflowTurn",
+    "WorkflowTurnKind",
+    "as_brain_session",
+    "build_initial_plan",
+    "build_workflow_snapshot",
+    "build_workflow_status",
+    "coordinate_collaboration",
+    "generate_clarifying_questions",
+    "generate_digestion_questions",
+    "generate_session_questions",
+    "get_active_session_questions",
+    "get_pending_session_questions",
+    "get_required_session_questions",
+    "normalize_boundary",
+    "record_session_question_asked",
+    "requires_confirmation",
+    "restore_workflow_session",
+    "run_workflow_smoke",
+    "should_flush_queue",
+    "should_surface_now",
+]

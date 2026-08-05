@@ -1,0 +1,459 @@
+import '@testing-library/jest-dom/vitest'
+
+import type * as CherryStudioUiModule from '@cherrystudio/ui'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import type * as ReactI18nextModule from 'react-i18next'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const request = vi.fn()
+const execute = vi.fn()
+const streamChat = vi.fn()
+const selectFiles = vi.fn()
+const navigate = vi.fn()
+let activeOverview: Record<string, unknown>
+
+vi.mock('@renderer/context/ThemeProvider', () => ({
+  useTheme: () => ({ theme: 'light' })
+}))
+
+vi.mock('@renderer/utils', () => ({
+  cn: (...values: Array<string | undefined>) => values.filter(Boolean).join(' ')
+}))
+
+vi.mock('@cherrystudio/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof CherryStudioUiModule>()
+  return {
+    ...actual,
+    Alert: ({ action, description, message }: { action?: ReactNode; description?: ReactNode; message?: ReactNode }) => (
+      <div role="alert">
+        {message}
+        {description}
+        {action}
+      </div>
+    )
+  }
+})
+
+vi.mock('react-i18next', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactI18nextModule>()
+  const messages: Record<string, string> = {
+    'settings.cyberColleague.addMaterial': '添加材料',
+    'settings.cyberColleague.answerThis': '回答',
+    'settings.cyberColleague.beginResearch': '开始深入研究',
+    'settings.cyberColleague.configureModel': '配置模型服务',
+    'settings.cyberColleague.conversationInputLabel': '给赛博同事发送消息',
+    'settings.cyberColleague.conversationTitle': '协作对话',
+    'settings.cyberColleague.correctThis': '修正',
+    'settings.cyberColleague.continueAutomatically': '自动继续',
+    'settings.cyberColleague.continueResearch': '继续深入研究',
+    'settings.cyberColleague.desktopAccess': '桌面读取',
+    'settings.cyberColleague.desktopNotTested': '尚未验证是否可以读取桌面',
+    'settings.cyberColleague.desktopReady': '已成功读取桌面',
+    'settings.cyberColleague.desktopTesting': '正在读取当前桌面',
+    'settings.cyberColleague.goalLabel': '你希望同事完成什么？',
+    'settings.cyberColleague.intakeActive': '正在获取屏幕和语音',
+    'settings.cyberColleague.intakeFinishing': '正在整理刚才的信息',
+    'settings.cyberColleague.intakeGuide': '边打开材料边自然讲解。',
+    'settings.cyberColleague.intakeScreenReading': '正在读取你的屏幕',
+    'settings.cyberColleague.intakeStarting': '正在连接屏幕和语音',
+    'settings.cyberColleague.intakeTitle': '快速了解',
+    'settings.cyberColleague.intakeWindowTitle': '阶段一：信息摄取',
+    'settings.cyberColleague.latestResult': '最近结果',
+    'settings.cyberColleague.materialsTitle': '项目材料',
+    'settings.cyberColleague.microphone': '麦克风',
+    'settings.cyberColleague.microphoneConnected': '已连接，请说话检查音量',
+    'settings.cyberColleague.microphoneListening': '正在听你说话',
+    'settings.cyberColleague.microphoneWaiting': '正在等待设备连接',
+    'settings.cyberColleague.newTask': '开始新任务',
+    'settings.cyberColleague.operationFailed': '这轮工作没有完成',
+    'settings.cyberColleague.orchestrationDescription': '系统会在后台按需协作，无需手动创建或配置 Agent。',
+    'settings.cyberColleague.organizeUnderstanding': '整理当前理解',
+    'settings.cyberColleague.phaseNames.deep_research': '深入研究',
+    'settings.cyberColleague.phaseNames.execution': '执行与验证',
+    'settings.cyberColleague.phaseNames.quick_intake': '快速了解',
+    'settings.cyberColleague.ready': '运行正常',
+    'settings.cyberColleague.refreshDesktopCapture': '刷新',
+    'settings.cyberColleague.replaceTask': '确认开始新任务',
+    'settings.cyberColleague.researchTitle': '深入研究',
+    'settings.cyberColleague.resume': '恢复并刷新任务',
+    'settings.cyberColleague.saveAnswer': '保存补充',
+    'settings.cyberColleague.saveCorrection': '保存修正',
+    'settings.cyberColleague.screenWrongSurface': '你共享的是单个窗口，因此看不到其他应用。',
+    'settings.cyberColleague.showEvidence': '查看原文依据',
+    'settings.cyberColleague.slotAnswerLabel': '补充项目信息',
+    'settings.cyberColleague.slotQuestions.constraint': '这项工作有哪些要求、限制或预算边界？',
+    'settings.cyberColleague.slots.constraint': '要求与约束',
+    'settings.cyberColleague.slots.goal': '目标结果',
+    'settings.cyberColleague.start': '交给同事',
+    'settings.cyberColleague.startIntake': '开始信息摄取',
+    'settings.cyberColleague.startVideoMeeting': '共享整个屏幕',
+    'settings.cyberColleague.status.NEW': '准备中',
+    'settings.cyberColleague.stopIntake': '结束信息摄取',
+    'settings.cyberColleague.title': 'CyberColleague 工作台'
+  }
+  return {
+    ...actual,
+    useTranslation: () => ({
+      t: (key: string) => messages[key] || key
+    })
+  }
+})
+
+const { default: CyberColleagueSettings } = await import('./CyberColleagueSettings')
+
+function emptyOverview() {
+  return {
+    session_id: 'brain-1',
+    goal: '',
+    current_phase: 'quick_intake',
+    task_status: 'NEW',
+    pending_steps: [],
+    completed_steps: [],
+    checklist: null,
+    progress: { filled: 0, total: 0 },
+    missing_questions: [],
+    deep_questions: [],
+    materials: [],
+    research_findings: [],
+    conversation: []
+  }
+}
+
+function populatedOverview() {
+  return {
+    session_id: 'brain-1',
+    goal: '复现论文 baseline',
+    current_phase: 'quick_intake',
+    task_status: 'NEW',
+    pending_steps: ['确认实验约束'],
+    completed_steps: [],
+    checklist: {
+      goal: '复现论文 baseline',
+      slots: [
+        { key: 'goal', description: 'Goal', status: 'filled', value: '复现论文 baseline' },
+        { key: 'constraint', description: 'Constraints', status: 'empty', value: '' }
+      ],
+      summaries: []
+    },
+    progress: { filled: 1, total: 2 },
+    missing_questions: ['实验需要遵守哪些约束？'],
+    deep_questions: [],
+    materials: [
+      {
+        id: 'paper-1',
+        title: 'paper.pdf',
+        source: 'pdf',
+        role: 'reference',
+        uri_or_path: '/tmp/paper.pdf',
+        depth: 'studied',
+        pinned: true,
+        read_status: 'studied',
+        read_note: ''
+      }
+    ],
+    research_findings: [
+      {
+        item_id: 'paper-1',
+        title: 'paper.pdf',
+        summary: '论文报告的主要指标是 91.2%。',
+        source: 'pdf',
+        uri_or_path: '/tmp/paper.pdf',
+        read_ok: true,
+        read_note: '',
+        evidence_excerpt: '论文正文：相同测试集上的 accuracy 为 91.2%。',
+        analysis_ok: true
+      }
+    ],
+    conversation: []
+  }
+}
+
+describe('CyberColleagueSettings', () => {
+  beforeEach(() => {
+    request.mockReset()
+    execute.mockReset()
+    streamChat.mockReset()
+    selectFiles.mockReset()
+    navigate.mockReset()
+    activeOverview = emptyOverview()
+    request.mockImplementation((method: string, params?: Record<string, string>) => {
+      if (method === 'ping') return Promise.resolve({ pong: true })
+      if (method === 'desktop_frame_ingest') {
+        return Promise.resolve({ captured: true, capture: { width: 1728, height: 1117 } })
+      }
+      if (method === 'voice_capture_start') return Promise.resolve({ started: true })
+      if (method === 'voice_capture_stop') {
+        return Promise.resolve({ transcript: '帮我完成数据结构课程项目，并参考我刚才打开的材料。' })
+      }
+      if (method === 'brain_start') {
+        activeOverview = { ...populatedOverview(), goal: params?.goal || '' }
+        return Promise.resolve(activeOverview)
+      }
+      if (method === 'answer_checklist') {
+        activeOverview = {
+          ...activeOverview,
+          checklist: {
+            ...(activeOverview.checklist as Record<string, unknown>),
+            slots: [
+              { key: 'goal', description: 'Goal', status: 'filled', value: '复现论文 baseline' },
+              { key: 'constraint', description: 'Constraints', status: 'filled', value: params?.text || '' }
+            ]
+          },
+          progress: { filled: 2, total: 2 },
+          missing_questions: []
+        }
+        return Promise.resolve(activeOverview)
+      }
+      if (method === 'brain_phase') {
+        activeOverview = { ...activeOverview, current_phase: 'deep_research' }
+        return Promise.resolve({ phase: 'deep_research' })
+      }
+      return Promise.resolve(activeOverview)
+    })
+    execute.mockResolvedValue({ reply: '已整理并核对当前理解。' })
+    streamChat.mockResolvedValue({ reply: '收到，我们继续。' })
+    selectFiles.mockResolvedValue(null)
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        cyberColleague: { execute, request, streamChat },
+        file: { select: selectFiles }
+      }
+    })
+    Object.defineProperty(window, 'navigate', {
+      configurable: true,
+      value: navigate
+    })
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
+      configurable: true,
+      get: () => 1728
+    })
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+      configurable: true,
+      get: () => 1117
+    })
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      configurable: true,
+      value: vi.fn(() => ({ drawImage: vi.fn() }))
+    })
+    Object.defineProperty(HTMLCanvasElement.prototype, 'toDataURL', {
+      configurable: true,
+      value: vi.fn(() => 'data:image/jpeg;base64,c2NyZWVu')
+    })
+    Object.defineProperty(window, 'webkitSpeechRecognition', {
+      configurable: true,
+      value: undefined
+    })
+  })
+
+  it('checks readiness and restores the project overview', async () => {
+    render(<CyberColleagueSettings />)
+
+    expect(await screen.findByRole('status')).toHaveTextContent('运行正常')
+    expect(request).toHaveBeenCalledWith('ping', undefined, 'desktop:primary')
+    expect(request).toHaveBeenCalledWith('project_overview', undefined, 'desktop:primary')
+  })
+
+  it('starts the first task from the conversation instead of a separate intake form', async () => {
+    render(<CyberColleagueSettings />)
+    const input = await screen.findByLabelText('给赛博同事发送消息')
+
+    fireEvent.change(input, { target: { value: '完成数据结构课程大作业。' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('brain_start', { goal: '完成数据结构课程大作业。' }, 'desktop:primary')
+    )
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('keeps internal intake, material, and research structures out of the user interface', async () => {
+    activeOverview = populatedOverview()
+    render(<CyberColleagueSettings />)
+
+    await screen.findByLabelText('给赛博同事发送消息')
+    expect(screen.queryByText('快速了解')).not.toBeInTheDocument()
+    expect(screen.queryByText('项目材料')).not.toBeInTheDocument()
+    expect(screen.queryByText('深入研究')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('补充项目信息')).not.toBeInTheDocument()
+    expect(selectFiles).not.toHaveBeenCalled()
+  })
+
+  it('keeps a visible streaming conversation with the colleague', async () => {
+    activeOverview = populatedOverview()
+    streamChat.mockImplementation(async (text: string, onChunk: (chunk: string) => void) => {
+      onChunk('收到，')
+      onChunk('我们先核对评估口径。')
+      activeOverview = {
+        ...activeOverview,
+        conversation: [
+          { role: 'user', content: text },
+          { role: 'assistant', content: '收到，我们先核对评估口径。' }
+        ]
+      }
+      return { reply: '收到，我们先核对评估口径。' }
+    })
+
+    render(<CyberColleagueSettings />)
+    const input = await screen.findByLabelText('给赛博同事发送消息')
+    fireEvent.change(input, { target: { value: '先确认论文里的评估设置。' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+
+    await waitFor(() =>
+      expect(streamChat).toHaveBeenCalledWith('先确认论文里的评估设置。', expect.any(Function), 'desktop:primary')
+    )
+    expect(await screen.findByText('收到，我们先核对评估口径。')).toBeInTheDocument()
+  })
+
+  it('starts phase-one screen and voice intake from one button', async () => {
+    activeOverview = populatedOverview()
+    const audioStop = vi.fn()
+    const displayStop = vi.fn()
+    const displayTrack = {
+      addEventListener: vi.fn(),
+      stop: displayStop
+    }
+    const audioTrack = { enabled: true, stop: audioStop }
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [audioTrack],
+      getAudioTracks: () => [audioTrack],
+      getVideoTracks: () => []
+    })
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+
+    const { unmount } = render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: false })
+    expect(getDisplayMedia).toHaveBeenCalledWith({
+      audio: false,
+      video: { frameRate: 8, displaySurface: 'monitor' }
+    })
+    await waitFor(() => expect(request).toHaveBeenCalledWith('voice_capture_start', undefined, 'desktop:primary'))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('desktop_frame_ingest', expect.any(Object), 'desktop:primary')
+    )
+    expect(screen.getByRole('button', { name: '结束信息摄取' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '静音' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '同事语音' })).not.toBeInTheDocument()
+    expect(audioStop).toHaveBeenCalled()
+    unmount()
+    expect(displayStop).toHaveBeenCalled()
+  })
+
+  it('ends phase one with the same button and sends the local transcript to the colleague', async () => {
+    activeOverview = populatedOverview()
+    const audioTrack = { enabled: true, stop: vi.fn() }
+    const displayTrack = {
+      addEventListener: vi.fn(),
+      stop: vi.fn()
+    }
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [audioTrack],
+      getAudioTracks: () => [audioTrack],
+      getVideoTracks: () => []
+    })
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledWith('voice_capture_stop', undefined, 'desktop:primary'))
+    await waitFor(() =>
+      expect(streamChat).toHaveBeenCalledWith(
+        '帮我完成数据结构课程项目，并参考我刚才打开的材料。',
+        expect.any(Function),
+        'desktop:primary'
+      )
+    )
+    expect(displayTrack.stop).toHaveBeenCalled()
+    expect(await screen.findByRole('button', { name: '开始信息摄取' })).toBeInTheDocument()
+  })
+
+  it('keeps capturing the selected screen source without rejecting Electron surface metadata', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = {
+      addEventListener: vi.fn(),
+      getSettings: () => ({ displaySurface: 'window' }),
+      stop: vi.fn()
+    }
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [],
+      getAudioTracks: () => [],
+      getVideoTracks: () => []
+    })
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'desktop_frame_ingest',
+        { data_url: 'data:image/jpeg;base64,c2NyZWVu', width: 1728, height: 1117 },
+        'desktop:primary'
+      )
+    )
+    expect(displayTrack.stop).not.toHaveBeenCalled()
+  })
+
+  it('starts a fresh task from the same conversation input', async () => {
+    activeOverview = populatedOverview()
+    render(<CyberColleagueSettings />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
+    const input = screen.getByLabelText('给赛博同事发送消息')
+    fireEvent.change(input, { target: { value: '验证另一篇论文' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('brain_start', { goal: '验证另一篇论文' }, 'desktop:primary')
+    )
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('shows a concise execution error without Electron IPC internals', async () => {
+    activeOverview = populatedOverview()
+    streamChat.mockRejectedValue(
+      new Error(
+        "Error invoking remote method 'cybercolleague:execute': Error: 还没有可用于自动执行的模型。请先启用一个模型。"
+      )
+    )
+
+    render(<CyberColleagueSettings />)
+    const input = await screen.findByLabelText('给赛博同事发送消息')
+    fireEvent.change(input, { target: { value: '继续这个项目。' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('还没有可用于自动执行的模型。请先启用一个模型。')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Error invoking remote method')
+    fireEvent.click(screen.getByRole('button', { name: '配置模型服务' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings/provider' })
+  })
+})

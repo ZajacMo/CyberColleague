@@ -1,0 +1,737 @@
+"""Line-delimited JSON-RPC bridge for the stage-1/2 live session."""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections import OrderedDict
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+ChunkWriter = Callable[[dict[str, Any]], None]
+
+
+class _EmptyScreenTextExtractor:
+    """Avoid a second OCR pass when Electron already supplied the screen frame."""
+
+    def extract(self, _image_bytes: bytes) -> str:
+        return ""
+
+
+class BridgeSession:
+    """Hold the reusable LiveSession behind the JSON-RPC bridge."""
+
+    def __init__(self, live: Any | None = None) -> None:
+        self._sessions: OrderedDict[str, Any] = OrderedDict()
+        self._sessions["default"] = live if live is not None else self._build_live_session()
+        self._state_stores: dict[str, Any] = {}
+        self._loaded_states: set[tuple[str, str]] = set()
+
+    @property
+    def live(self) -> Any:
+        return self._sessions["default"]
+
+    @live.setter
+    def live(self, value: Any) -> None:
+        self._sessions["default"] = value
+
+    def get_live(self, session_key: str = "", *, state_dir: str = "") -> Any:
+        key = session_key.strip()[:200] or "default"
+        live = self._sessions.get(key)
+        if live is None:
+            live = self._build_live_session()
+            self._sessions[key] = live
+            while len(self._sessions) > 32:
+                oldest_key, oldest_live = self._sessions.popitem(last=False)
+                if oldest_key == "default":
+                    self._sessions[oldest_key] = oldest_live
+                    continue
+                stop = getattr(oldest_live, "stop", None)
+                if callable(stop):
+                    stop()
+        else:
+            self._sessions.move_to_end(key)
+        store = self._state_store(state_dir)
+        if store is not None:
+            marker = (str(store.root), key)
+            if marker not in self._loaded_states:
+                store.restore(key, live)
+                self._loaded_states.add(marker)
+        return live
+
+    def persist_live(self, session_key: str, state_dir: str, live: Any) -> str:
+        """Persist bridge state without turning a completed action into a failure."""
+        store = self._state_store(state_dir)
+        if store is None:
+            return ""
+        key = session_key.strip()[:200] or "default"
+        try:
+            store.save(key, live)
+        except Exception as exc:  # noqa: BLE001 - persistence is best effort.
+            return f"CyberColleague state could not be saved: {exc}"
+        return ""
+
+    def _state_store(self, state_dir: str):
+        if not state_dir.strip():
+            return None
+        from cybercolleague.bridge_state import BridgeStateStore
+
+        root = str(Path(state_dir).expanduser().resolve())
+        store = self._state_stores.get(root)
+        if store is None:
+            store = BridgeStateStore(root)
+            self._state_stores[root] = store
+        return store
+
+    @staticmethod
+    def _build_live_session() -> Any:
+        from cybercolleague.agent import default_chat_model
+        from cybercolleague.workflow import BrainSession, ChecklistEngine, LiveSession
+
+        chat_model = default_chat_model()
+        return LiveSession(
+            session=BrainSession(),
+            chat_model=chat_model,
+            checklist_engine=ChecklistEngine(chat_model=chat_model),
+            scheduler=None,
+            attach_screen=True,
+        )
+
+
+def handle_request(
+    session: BridgeSession | Any,
+    req: dict[str, Any],
+    *,
+    emit_chunk: ChunkWriter | None = None,
+) -> dict[str, Any]:
+    """Dispatch one parsed JSON-RPC request and return the final response."""
+    request_id = req.get("id")
+    method = req.get("method")
+    params = req.get("params", {})
+    if not isinstance(method, str) or not method:
+        return _error(request_id, "missing method")
+    if not isinstance(params, dict):
+        return _error(request_id, "params must be an object")
+
+    session_key = str(req.get("session_key", ""))
+    state_dir = str(req.get("state_dir", ""))
+    live = (
+        session.get_live(session_key, state_dir=state_dir)
+        if isinstance(session, BridgeSession)
+        else getattr(session, "live", session)
+    )
+    try:
+        result = _dispatch(live, method, params, request_id=request_id, emit_chunk=emit_chunk)
+    except Exception as exc:  # noqa: BLE001 - one bad request must not stop the bridge.
+        return _error(request_id, str(exc) or exc.__class__.__name__)
+    if isinstance(session, BridgeSession) and method != "ping":
+        warning = session.persist_live(session_key, state_dir, live)
+        if warning and isinstance(result, dict):
+            result["persistence_warning"] = warning
+    return {"id": request_id, "ok": True, "result": result}
+
+
+def handle_line(
+    session: BridgeSession | Any,
+    line: str,
+    *,
+    emit_chunk: ChunkWriter | None = None,
+) -> dict[str, Any]:
+    """Parse and dispatch one input line, isolating malformed JSON."""
+    try:
+        req = json.loads(line)
+    except json.JSONDecodeError:
+        return _error(None, "bad request")
+    if not isinstance(req, dict):
+        return _error(None, "bad request")
+    return handle_request(session, req, emit_chunk=emit_chunk)
+
+
+def main() -> None:
+    """Read line-delimited JSON-RPC requests from stdin and write responses."""
+    bridge = BridgeSession()
+
+    def emit(message: dict[str, Any]) -> None:
+        _write_json(message)
+
+    for line in sys.stdin:
+        response = handle_line(bridge, line, emit_chunk=emit)
+        _write_json(response)
+
+
+def _dispatch(
+    live: Any,
+    method: str,
+    params: dict[str, Any],
+    *,
+    request_id: Any,
+    emit_chunk: ChunkWriter | None,
+) -> dict[str, Any]:
+    if method == "ping":
+        return {"pong": True}
+    if method == "voice_capture_start":
+        voice_input = _desktop_voice_input(live)
+        return {
+            "started": bool(voice_input.start()),
+            "recorder": voice_input.recorder.__class__.__name__,
+            "transcriber": voice_input.stt.__class__.__name__,
+        }
+    if method == "voice_capture_stop":
+        voice_input = _desktop_voice_input(live)
+        transcript = voice_input.stop_and_transcribe().strip()
+        return {
+            "transcript": transcript,
+            "transcribed": bool(transcript),
+        }
+    if method == "start_task":
+        checklist = live.start_task(_param_text(params, "goal"))
+        return _checklist_result(checklist)
+    if method == "brain_start":
+        from cybercolleague.workflow import BrainPhase
+
+        requested_goal = _param_text(params, "goal").strip()
+        current_goal = str(getattr(live.session.work, "goal", "")).strip()
+        if current_goal and requested_goal and current_goal != requested_goal:
+            live.reset_task()
+        brain = _brain_session(live)
+        brain.set_phase(BrainPhase.QUICK_INTAKE)
+        checklist = live.start_task_local(requested_goal or brain.work.goal)
+        payload = brain.build_brain_handoff()
+        payload.update(_checklist_result(checklist))
+        return payload
+    if method == "ingest":
+        checklist = live.ingest(text=_param_text(params, "text"))
+        return _checklist_result(checklist)
+    if method == "answer_checklist":
+        checklist = live.answer_checklist_slot(
+            _param_text(params, "slot_key"),
+            _param_text(params, "text"),
+        )
+        return _project_overview(live, checklist=checklist)
+    if method == "get_checklist":
+        return _checklist_result(getattr(live, "checklist", None))
+    if method == "ask_missing":
+        return {"questions": list(live.ask_missing())}
+    if method == "collaboration_tick":
+        from cybercolleague.workflow import coordinate_collaboration
+
+        user_message = _param_text(params, "user_message")
+        return coordinate_collaboration(
+            _brain_session(live),
+            checklist_questions=list(live.ask_missing_local()),
+            deep_questions=list(live.deep_questions()),
+            user_message=user_message,
+            action_dimension=_param_text(params, "action_dimension") or "routine_local",
+        )
+    if method == "chat":
+        return {"reply": str(live.on_user_message(_param_text(params, "text")))}
+    if method == "stream_chat":
+        chunks: list[str] = []
+        for chunk in live.stream_user_message(_param_text(params, "text")):
+            text = str(chunk)
+            chunks.append(text)
+            if emit_chunk is not None:
+                emit_chunk({"id": request_id, "chunk": text})
+        return {"reply": "".join(chunks)}
+    if method == "study_materials":
+        results = [_deep_read_result(result) for result in live.study_materials()]
+        payload = {"results": results}
+        payload.update(_checklist_result(getattr(live, "checklist", None)))
+        return payload
+    if method == "deep_questions":
+        return {"questions": list(live.deep_questions())}
+    if method == "answer_deep_question":
+        live.answer_deep_question(
+            _param_text(params, "question"),
+            _param_text(params, "text"),
+        )
+        return _project_overview(live)
+    if method == "brain_handoff":
+        return _brain_session(live).build_brain_handoff()
+    if method == "project_overview":
+        return _project_overview(live)
+    if method == "brain_phase":
+        from cybercolleague.workflow import BrainPhase
+
+        brain = _brain_session(live)
+        phase = brain.set_phase(BrainPhase(_param_text(params, "phase")))
+        return {"phase": phase.value, "session_id": brain.work.id}
+    if method == "brain_memory":
+        from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+        from cybercolleague.workflow import BrainMemoryLayer, BrainPhase
+
+        phase_text = _param_text(params, "phase")
+        item = _brain_session(live).remember(
+            _param_text(params, "text"),
+            layer=BrainMemoryLayer(_param_text(params, "layer")),
+            phase=BrainPhase(phase_text) if phase_text else None,
+            title=_param_text(params, "title"),
+            role=ContextRole(_param_text(params, "role") or ContextRole.IMPORTANT_NOTE.value),
+            source=ContextSource(_param_text(params, "source") or ContextSource.USER_TEXT.value),
+            importance=ContextImportance(
+                _param_text(params, "importance") or ContextImportance.MEDIUM.value
+            ),
+            pinned=bool(params.get("pinned", True)),
+        )
+        return {
+            "item": {
+                "id": item.id,
+                "title": item.title,
+                "content": item.content,
+                "memory_layer": item.metadata.get("memory_layer", ""),
+                "brain_phase": item.metadata.get("brain_phase", ""),
+            }
+        }
+    if method == "plan_update":
+        from cybercolleague.context import (
+            ContextEventActor,
+            ContextEventType,
+            ContextImportance,
+            ContextRole,
+            ContextSource,
+        )
+        from cybercolleague.workflow import BrainMemoryLayer, TaskStatus
+
+        brain = _brain_session(live)
+        steps = _required_string_list(params, "steps", max_items=20)
+        brain.work.replace_pending_steps(steps)
+        if brain.work.status in {
+            TaskStatus.NEW,
+            TaskStatus.UNDERSTANDING,
+            TaskStatus.NEEDS_CLARIFICATION,
+            TaskStatus.DELIVERED,
+            TaskStatus.DONE,
+        }:
+            brain.work.transition(TaskStatus.READY_TO_ACT)
+        event = brain.events.record(
+            ContextEventType.PLAN_BUILT,
+            f"Updated task plan with {len(steps)} steps.",
+            actor=ContextEventActor.ASSISTANT,
+            importance=ContextImportance.HIGH,
+            payload={"steps": steps},
+        )
+        for item in brain.context.items:
+            if item.metadata.get("plan_event_id"):
+                item.pinned = False
+                item.metadata["superseded"] = True
+        memory = brain.remember(
+            "\n".join(f"{index}. {step}" for index, step in enumerate(steps, start=1)),
+            layer=BrainMemoryLayer.WORKING,
+            title="Current task plan",
+            role=ContextRole.CURRENT_STATE,
+            source=ContextSource.UNKNOWN,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+            metadata={"plan_event_id": event.id},
+        )
+        return {
+            "event": event.to_dict(),
+            "memory_item_id": memory.id,
+            "task_status": brain.work.status.name,
+            "pending_steps": list(brain.work.pending_steps),
+            "completed_steps": list(brain.work.completed_steps),
+        }
+    if method == "observe_context":
+        from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+
+        source_text = _param_text(params, "source")
+        item = _brain_session(live).record_opened_resource(
+            source=ContextSource(source_text) if source_text else ContextSource.UNKNOWN,
+            title=_param_text(params, "title"),
+            uri_or_path=_param_text(params, "uri_or_path"),
+            description=_param_text(params, "content"),
+            role=ContextRole(_param_text(params, "role") or ContextRole.REFERENCE.value),
+            importance=ContextImportance(
+                _param_text(params, "importance") or ContextImportance.MEDIUM.value
+            ),
+            pinned=bool(params.get("pinned", False)),
+            mime_type=_param_text(params, "mime_type"),
+        )
+        checklist = live.ingest_context_item(item)
+        result = {"item": item.to_dict()}
+        result.update(_checklist_result(checklist))
+        return result
+    if method == "capture_screen":
+        from cybercolleague.context import CaptureStore, ScreenObserver
+        from cybercolleague.workflow import ObservationIngestor
+
+        brain = _brain_session(live)
+        configured_root = _param_text(params, "capture_dir")
+        capture_base = (
+            Path(configured_root).expanduser()
+            if configured_root
+            else Path.cwd() / ".cybercolleague" / "captures"
+        )
+        capture_root = capture_base.resolve() / brain.work.id
+        observer = ScreenObserver(
+            capture_store=CaptureStore(capture_root),
+            use_vision=False,
+        )
+        items = ObservationIngestor(session=brain, observer=observer).ingest_once()
+        for item in items:
+            live.ingest_context_item(item)
+        return {
+            "captured": bool(items),
+            "items": [item.to_dict() for item in items],
+            **_checklist_result(getattr(live, "checklist", None)),
+        }
+    if method == "ingest_desktop_capture":
+        from cybercolleague.context import CaptureStore, ScreenObserver
+        from cybercolleague.workflow import ObservationIngestor
+
+        image_path = Path(_required_param_text(params, "path")).expanduser().resolve()
+        if not image_path.is_file():
+            raise ValueError("desktop capture image does not exist")
+        configured_root = _param_text(params, "capture_dir")
+        capture_base = (
+            Path(configured_root).expanduser()
+            if configured_root
+            else image_path.parent / "conversation-captures"
+        )
+        brain = _brain_session(live)
+        capture_store = CaptureStore(capture_base.resolve() / brain.work.id)
+        observer = ScreenObserver(
+            capture_store=capture_store,
+            capture_fn=image_path.read_bytes,
+            text_extractor=_EmptyScreenTextExtractor(),
+            use_vision=False,
+        )
+        items = ObservationIngestor(session=brain, observer=observer).ingest_once()
+        for item in items:
+            live.ingest_context_item(item)
+        live.capture_store = capture_store
+        live.attach_screen = True
+        return {
+            "captured": bool(items),
+            "items": [item.to_dict() for item in items],
+            "width": int(params.get("width") or 0),
+            "height": int(params.get("height") or 0),
+            **_checklist_result(getattr(live, "checklist", None)),
+        }
+    if method in {"execution_update", "automatic_execution_update"}:
+        from cybercolleague.context import (
+            ContextEventType,
+            ContextImportance,
+            ContextRole,
+            ContextSource,
+        )
+        from cybercolleague.workflow import BrainMemoryLayer, BrainPhase
+
+        brain = _brain_session(live)
+        if method == "automatic_execution_update" and not brain.work.goal.strip():
+            return {"recorded": False, "reason": "no_active_goal"}
+        if brain.current_phase() != BrainPhase.EXECUTION:
+            brain.set_phase(BrainPhase.EXECUTION)
+        kind = _required_param_text(params, "kind")
+        summary = _required_param_text(params, "summary")
+        tool_name = _param_text(params, "tool_name")
+        details = _param_text(params, "details")
+        evidence = _param_text(params, "evidence")
+        correlation_id = _param_text(params, "correlation_id")
+        completed_step = _param_text(params, "completed_step")
+
+        tool_kinds = {"tool_started", "tool_succeeded", "tool_failed"}
+        if kind in tool_kinds and not tool_name:
+            raise ValueError("tool_name is required for tool execution updates")
+        if kind == "tool_started":
+            event = brain.record_tool_request(
+                tool_name,
+                summary=summary,
+                reason=details,
+                input_preview=details,
+                correlation_id=correlation_id,
+            )
+        elif kind in {"tool_succeeded", "tool_failed"}:
+            event = brain.record_tool_result(
+                tool_name,
+                summary=summary,
+                success=kind == "tool_succeeded",
+                output_preview=details,
+                correlation_id=correlation_id,
+            )
+        elif kind in {"verification_passed", "verification_failed"}:
+            event = brain.record_verification(
+                summary,
+                success=kind == "verification_passed",
+                evidence=evidence or details,
+                completed_step=completed_step,
+            )
+        elif kind == "delivered":
+            if not _has_successful_verification(brain, ContextEventType):
+                raise ValueError(
+                    "delivery requires a successful verification after the latest tool action"
+                )
+            event = brain.record_delivery(summary, result_preview=details)
+        else:
+            raise ValueError(f"unknown execution update kind: {kind}")
+
+        important = kind in {"tool_failed", "verification_failed", "delivered"}
+        memory = brain.remember(
+            summary,
+            layer=BrainMemoryLayer.EXECUTION,
+            phase=BrainPhase.EXECUTION,
+            title=f"Execution: {kind}",
+            role=ContextRole.CURRENT_STATE,
+            source=ContextSource.TERMINAL,
+            importance=ContextImportance.HIGH if important else ContextImportance.MEDIUM,
+            pinned=kind != "tool_started",
+            metadata={
+                "execution_kind": kind,
+                "execution_event_id": event.id,
+                "tool_name": tool_name,
+                "correlation_id": correlation_id,
+                "evidence": evidence,
+                "completed_step": completed_step,
+            },
+        )
+        return {
+            "recorded": True,
+            "event": event.to_dict(),
+            "memory_item_id": memory.id,
+            "task_status": brain.work.status.name,
+            "pending_steps": list(brain.work.pending_steps),
+            "completed_steps": list(brain.work.completed_steps),
+        }
+    if method == "review_update":
+        from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+        from cybercolleague.workflow import BrainMemoryLayer, BrainPhase
+
+        brain = _brain_session(live)
+        summary = _required_param_text(params, "summary")
+        decision = _required_param_text(params, "decision")
+        next_step = _param_text(params, "next_step")
+        event = brain.record_review(summary, decision=decision, next_step=next_step)
+        memory = brain.remember(
+            summary,
+            layer=BrainMemoryLayer.EXECUTION,
+            phase=BrainPhase.EXECUTION,
+            title=f"User review: {decision}",
+            role=ContextRole.DECISION,
+            source=ContextSource.USER_TEXT,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+            metadata={"review_event_id": event.id, "decision": decision},
+        )
+        return {
+            "event": event.to_dict(),
+            "memory_item_id": memory.id,
+            "task_status": brain.work.status.name,
+            "pending_steps": list(brain.work.pending_steps),
+            "open_questions": list(brain.work.open_questions),
+        }
+    raise ValueError(f"unknown method: {method}")
+
+
+def _desktop_voice_input(live: Any) -> Any:
+    """Keep one reusable local recorder/transcriber per desktop session."""
+    from cybercolleague.voice import VoiceInput
+
+    voice_input = getattr(live, "_desktop_voice_input", None)
+    if voice_input is None:
+        voice_input = VoiceInput()
+        live._desktop_voice_input = voice_input
+    return voice_input
+
+
+def _brain_session(live: Any) -> Any:
+    from cybercolleague.workflow import as_brain_session
+
+    live.session = as_brain_session(live.session)
+    return live.session
+
+
+def _param_text(params: dict[str, Any], name: str) -> str:
+    value = params.get(name, "")
+    if value is None:
+        return ""
+    return str(value)
+
+
+def _required_param_text(params: dict[str, Any], name: str) -> str:
+    value = _param_text(params, name).strip()
+    if not value:
+        raise ValueError(f"{name} is required")
+    return value
+
+
+def _required_string_list(
+    params: dict[str, Any],
+    name: str,
+    *,
+    max_items: int,
+) -> list[str]:
+    raw = params.get(name)
+    if not isinstance(raw, list):
+        raise ValueError(f"{name} must be an array of strings")
+    values: list[str] = []
+    for item in raw:
+        value = str(item).strip()
+        if value and value not in values:
+            values.append(value[:500])
+    if not values:
+        raise ValueError(f"{name} must contain at least one non-empty step")
+    if len(values) > max_items:
+        raise ValueError(f"{name} cannot contain more than {max_items} steps")
+    return values
+
+
+def _has_successful_verification(brain: Any, event_types: Any) -> bool:
+    invalidating = {
+        event_types.TOOL_REQUESTED,
+        event_types.TOOL_RESULT_RECORDED,
+        event_types.DELIVERY_RECORDED,
+    }
+    for event in reversed(brain.events.events):
+        if event.event_type == event_types.VERIFICATION_RECORDED:
+            return bool(event.payload.get("success"))
+        if event.event_type in invalidating:
+            return False
+    return False
+
+
+def _checklist_result(checklist: Any | None) -> dict[str, Any]:
+    return {
+        "checklist": _checklist_dict(checklist),
+        "progress": _checklist_progress(checklist),
+    }
+
+
+def _checklist_dict(checklist: Any | None) -> dict[str, Any] | None:
+    if checklist is None:
+        return None
+    return checklist.to_dict()
+
+
+def _checklist_progress(checklist: Any | None) -> dict[str, int]:
+    if checklist is None:
+        return {"filled": 0, "total": 0}
+    slots = list(getattr(checklist, "slots", []))
+    return {"filled": len(checklist.filled()), "total": len(slots)}
+
+
+def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, Any]:
+    """Build one UI-ready view of intake and research without mutating the session."""
+    brain = _brain_session(live)
+    active_checklist = checklist if checklist is not None else getattr(live, "checklist", None)
+    overview = brain.build_brain_handoff()
+    overview.update(_checklist_result(active_checklist))
+    overview["missing_questions"] = list(live.ask_missing_local())
+    overview["deep_questions"] = list(live.deep_questions())
+    overview["conversation"] = [
+        {"role": str(message.role), "content": str(message.content)}
+        for message in list(getattr(live, "history", []))[-100:]
+        if str(getattr(message, "role", "")).strip()
+        and str(getattr(message, "content", "")).strip()
+    ]
+
+    materials = []
+    research_findings = []
+    for item in brain.context.items:
+        source = item.source.value
+        is_execution_memory = bool(item.metadata.get("execution_kind"))
+        is_material = bool(item.uri_or_path) or source in {
+            "code",
+            "dataset",
+            "document",
+            "file",
+            "image",
+            "obsidian",
+            "pdf",
+            "presentation",
+            "screen",
+            "spreadsheet",
+            "webpage",
+        }
+        if is_material and not is_execution_memory:
+            read_attempted = bool(item.metadata.get("deep_read_attempted", False))
+            read_ok = bool(item.metadata.get("deep_read_ok", item.depth.value == "studied"))
+            if item.depth.value == "studied":
+                read_status = "studied"
+            elif read_attempted and not read_ok:
+                read_status = "failed"
+            else:
+                read_status = "pending"
+            materials.append(
+                {
+                    "id": item.id,
+                    "title": item.title or item.uri_or_path or item.id,
+                    "source": source,
+                    "role": item.role.value,
+                    "uri_or_path": item.uri_or_path,
+                    "depth": item.depth.value,
+                    "pinned": item.pinned,
+                    "read_status": read_status,
+                    "read_note": str(item.metadata.get("deep_read_note", "")),
+                }
+            )
+        deep_summary = str(item.metadata.get("deep_summary", "")).strip()
+        if deep_summary:
+            research_findings.append(
+                {
+                    "item_id": item.id,
+                    "title": item.title or item.uri_or_path or item.id,
+                    "summary": deep_summary,
+                    "source": source,
+                    "uri_or_path": item.uri_or_path,
+                    "read_ok": bool(
+                        item.metadata.get("deep_read_ok", item.depth.value == "studied")
+                    ),
+                    "read_note": str(item.metadata.get("deep_read_note", "")),
+                    "evidence_excerpt": str(item.metadata.get("deep_evidence_excerpt", "")),
+                    "analysis_ok": bool(item.metadata.get("deep_analysis_ok", True)),
+                }
+            )
+
+    known_finding_ids = {finding["item_id"] for finding in research_findings}
+    for memory in overview.get("memory_by_layer", {}).get("research", []):
+        memory_id = str(memory.get("id", ""))
+        if memory_id in known_finding_ids:
+            continue
+        content = str(memory.get("content", "")).strip()
+        if not content:
+            continue
+        research_findings.append(
+            {
+                "item_id": memory_id,
+                "title": str(memory.get("title", "")) or "Research note",
+                "summary": content,
+                "source": str(memory.get("source", "")),
+                "uri_or_path": "",
+                "read_ok": True,
+                "read_note": "",
+                "evidence_excerpt": "",
+                "analysis_ok": True,
+            }
+        )
+
+    overview["materials"] = materials[-20:]
+    overview["research_findings"] = research_findings[-20:]
+    return overview
+
+
+def _deep_read_result(result: Any) -> dict[str, Any]:
+    return {
+        "item_id": str(getattr(result, "item_id", "")),
+        "title": str(getattr(result, "title", "")),
+        "summary": str(getattr(result, "summary", "")),
+        "questions": list(getattr(result, "questions", [])),
+        "read_ok": bool(getattr(result, "read_ok", False)),
+        "source": str(getattr(result, "source", "")),
+        "uri_or_path": str(getattr(result, "uri_or_path", "")),
+        "read_note": str(getattr(result, "read_note", "")),
+        "evidence_excerpt": str(getattr(result, "evidence_excerpt", "")),
+        "analysis_ok": bool(getattr(result, "analysis_ok", True)),
+    }
+
+
+def _error(request_id: Any, message: str) -> dict[str, Any]:
+    return {"id": request_id, "ok": False, "error": message}
+
+
+def _write_json(message: dict[str, Any]) -> None:
+    print(json.dumps(message, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
