@@ -108,20 +108,27 @@ export class CyberColleagueService extends BaseService {
   }
 
   protected onInit(): void {
-    session.defaultSession.setDisplayMediaRequestHandler?.((_request, callback) => {
-      void desktopCapturer
-        .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
-        .then((sources) => {
-          const primaryDisplayId = String(screen.getPrimaryDisplay().id)
-          const source = sources.find((item) => item.display_id === primaryDisplayId) || sources[0]
-          callback(source ? { video: source } : {})
-        })
-        .catch((error) => {
-          const cause = toError(error)
-          logger.error(`Failed to start desktop sharing: ${cause.message}`, cause)
-          callback({})
-        })
-    })
+    session.defaultSession.setDisplayMediaRequestHandler?.(
+      (_request, callback) => {
+        void desktopCapturer
+          .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+          .then((sources) => {
+            const primaryDisplayId = String(screen.getPrimaryDisplay().id)
+            const source = sources.find((item) => item.display_id === primaryDisplayId) || sources[0]
+            callback(source ? { video: source } : {})
+          })
+          .catch((error) => {
+            const cause = toError(error)
+            logger.error(`Failed to start desktop sharing: ${cause.message}`, cause)
+            callback({})
+          })
+      },
+      // macOS binds direct desktop enumeration to the app's current code signature.
+      // Local beta builds are re-signed on every update, so use the OS picker to grant
+      // the selected display to this session. Other platforms retain one-click primary
+      // display selection through the handler above.
+      { useSystemPicker: process.platform === 'darwin' }
+    )
     this.ipcHandle(IpcChannel.CyberColleague_Execute, (_event, message: string) => this.execute(message))
     this.ipcHandle(IpcChannel.CyberColleague_Request, (_event, method: string, params: unknown, sessionKey?: string) =>
       this.request(method, params, sessionKey)

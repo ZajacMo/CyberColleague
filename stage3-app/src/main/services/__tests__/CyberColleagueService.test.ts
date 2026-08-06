@@ -230,7 +230,7 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
-  it('shares the primary display through a stable Electron source', async () => {
+  it('uses the macOS system picker with a primary-display fallback', async () => {
     const setDisplayMediaRequestHandler = vi.fn()
     Object.assign(session.defaultSession, { setDisplayMediaRequestHandler })
     vi.mocked(screen.getPrimaryDisplay).mockReturnValue({ id: 22 } as Electron.Display)
@@ -242,7 +242,9 @@ describe('CyberColleagueService', () => {
 
     await service._doInit()
 
-    expect(setDisplayMediaRequestHandler).toHaveBeenCalledWith(expect.any(Function))
+    expect(setDisplayMediaRequestHandler).toHaveBeenCalledWith(expect.any(Function), {
+      useSystemPicker: process.platform === 'darwin'
+    })
     const handler = setDisplayMediaRequestHandler.mock.calls[0][0]
     const callback = vi.fn()
     handler({}, callback)
