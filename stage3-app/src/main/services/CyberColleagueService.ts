@@ -15,7 +15,7 @@ import {
   saveSharedDesktopFrame,
   type SharedDesktopFrame
 } from '../mcpServers/cybercolleagueScreenCapture'
-import { CyberColleagueManagedExecutor } from './cybercolleague/ManagedExecutor'
+import { CyberColleagueManagedExecutor, type ManagedExecutionOptions } from './cybercolleague/ManagedExecutor'
 
 const logger = loggerService.withContext('CyberColleagueService')
 
@@ -79,6 +79,18 @@ export function resolveBridgeStateDir(): string {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const LONG_REQUEST_TIMEOUT_MS = 300_000
+const LIVE_VOICE_REQUEST_TIMEOUT_MS = 30_000
+const BACKGROUND_INTAKE_TIMEOUT_MS = 15_000
+const FINAL_INTAKE_TIMEOUT_MS = 45_000
+
+type IntakeSegment = {
+  number: number
+  text: string
+}
+
+type ManagedExecutor = {
+  execute(message: string, options?: ManagedExecutionOptions): Promise<string>
+}
 
 @Injectable('CyberColleagueService')
 @ServicePhase(Phase.WhenReady)
@@ -88,16 +100,16 @@ export class CyberColleagueService extends BaseService {
   private stdoutBuffer = ''
   private pending = new Map<number, PendingRequest>()
   private activeExecution: Promise<unknown> | null = null
-  private intakeAnalysisChain: Promise<void> = Promise.resolve()
-  private intakeAnalysisError: Error | null = null
+  private intakeAnalysisWorker: Promise<void> | null = null
+  private intakePendingSegments: IntakeSegment[] = []
+  private intakeSegments: IntakeSegment[] = []
+  private intakeGeneration = 0
+  private intakeFinalizing = false
   private intakeSegmentCount = 0
 
   constructor(
     private readonly requestTimeoutMs: number = resolveRequestTimeoutMs(),
-    private readonly managedExecutor: Pick<
-      CyberColleagueManagedExecutor,
-      'execute'
-    > = new CyberColleagueManagedExecutor(),
+    private readonly managedExecutor: ManagedExecutor = new CyberColleagueManagedExecutor(),
     private readonly desktopCapture: (workspace: string) => Promise<DesktopCaptureResult> = capturePrimaryDesktop,
     private readonly sharedFrameSave: (
       workspace: string,
@@ -230,8 +242,11 @@ export class CyberColleagueService extends BaseService {
   }
 
   private async startLiveIntake(sessionKey?: string): Promise<unknown> {
-    this.intakeAnalysisChain = Promise.resolve()
-    this.intakeAnalysisError = null
+    this.intakeGeneration += 1
+    this.intakeAnalysisWorker = null
+    this.intakePendingSegments = []
+    this.intakeSegments = []
+    this.intakeFinalizing = false
     this.intakeSegmentCount = 0
     return await this.send('voice_capture_start', undefined, undefined, sessionKey)
   }
@@ -244,11 +259,14 @@ export class CyberColleagueService extends BaseService {
 
   private async stopLiveIntake(sessionKey?: string): Promise<unknown> {
     const result = await this.send('voice_capture_stop', undefined, undefined, sessionKey)
-    this.enqueueIntakeSegments(result)
+    // The final speech segment is included verbatim in the final synthesis.
+    // Starting another silent model turn here would only make the user wait
+    // for the same content to be understood twice.
+    this.enqueueIntakeSegments(result, false)
     return result
   }
 
-  private enqueueIntakeSegments(result: unknown): void {
+  private enqueueIntakeSegments(result: unknown, analyzeInBackground = true): void {
     const rawSegments = isRecord(result) ? result.segments : undefined
     const segments = Array.isArray(rawSegments)
       ? rawSegments.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
@@ -256,28 +274,62 @@ export class CyberColleagueService extends BaseService {
 
     for (const segment of segments) {
       const segmentNumber = ++this.intakeSegmentCount
-      this.intakeAnalysisChain = this.intakeAnalysisChain.then(async () => {
-        try {
-          await this.managedExecutor.execute(backgroundIntakePrompt(segmentNumber, segment.trim()))
-        } catch (error) {
-          const cause = toError(error)
-          this.intakeAnalysisError = cause
-          logger.error(`Background intake analysis failed for segment ${segmentNumber}: ${cause.message}`, cause)
-        }
-      })
+      const intakeSegment = { number: segmentNumber, text: segment.trim() }
+      this.intakeSegments.push(intakeSegment)
+      if (analyzeInBackground) this.intakePendingSegments.push(intakeSegment)
     }
+    if (analyzeInBackground) this.startIntakeAnalysisWorker()
   }
 
   private async finalizeLiveIntake(sessionKey?: string): Promise<unknown> {
-    await this.intakeAnalysisChain
-    if (this.intakeAnalysisError) throw this.intakeAnalysisError
+    this.intakeFinalizing = true
+    // Any segments still queued behind the active background turn are already
+    // present in intakeSegments and will be included in the final prompt.
+    this.intakePendingSegments = []
+    await this.intakeAnalysisWorker
 
-    const reply = (await this.managedExecutor.execute(finalIntakePrompt(this.intakeSegmentCount))).trim()
+    const reply = (
+      await this.managedExecutor.execute(finalIntakePrompt(this.intakeSegments), {
+        timeoutMs: FINAL_INTAKE_TIMEOUT_MS,
+        effort: 'low',
+        thinking: { type: 'disabled' }
+      })
+    ).trim()
     if (!reply) {
       throw new Error('模型没有返回信息摄取总结，请检查模型服务后重试。')
     }
     const result = (await this.send('intake_finalize', { reply }, undefined, sessionKey)) as IntakeFinalizeResult
     return { ...result, reply: typeof result.reply === 'string' && result.reply.trim() ? result.reply : reply }
+  }
+
+  private startIntakeAnalysisWorker(): void {
+    if (this.intakeAnalysisWorker || this.intakeFinalizing || this.intakePendingSegments.length === 0) return
+    const generation = this.intakeGeneration
+    const worker = this.runIntakeAnalysisWorker(generation).finally(() => {
+      if (this.intakeAnalysisWorker !== worker) return
+      this.intakeAnalysisWorker = null
+      if (!this.intakeFinalizing && this.intakePendingSegments.length > 0) this.startIntakeAnalysisWorker()
+    })
+    this.intakeAnalysisWorker = worker
+  }
+
+  private async runIntakeAnalysisWorker(generation: number): Promise<void> {
+    while (generation === this.intakeGeneration && !this.intakeFinalizing && this.intakePendingSegments.length > 0) {
+      const batch = this.intakePendingSegments.splice(0)
+      try {
+        await this.managedExecutor.execute(backgroundIntakePrompt(batch), {
+          timeoutMs: BACKGROUND_INTAKE_TIMEOUT_MS,
+          effort: 'low',
+          thinking: { type: 'disabled' }
+        })
+      } catch (error) {
+        const cause = toError(error)
+        logger.error(
+          `Background intake analysis failed for segments ${batch.map((item) => item.number).join(', ')}: ${cause.message}`,
+          cause
+        )
+      }
+    }
   }
 
   private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
@@ -478,6 +530,7 @@ export class CyberColleagueService extends BaseService {
   }
 
   private timeoutFor(method: string): number {
+    if (method.startsWith('voice_capture_')) return Math.min(this.requestTimeoutMs, LIVE_VOICE_REQUEST_TIMEOUT_MS)
     return method === 'study_materials'
       ? Math.max(this.requestTimeoutMs, LONG_REQUEST_TIMEOUT_MS)
       : this.requestTimeoutMs
@@ -515,23 +568,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
 
-function backgroundIntakePrompt(segmentNumber: number, segment: string): string {
+function backgroundIntakePrompt(segments: IntakeSegment[]): string {
+  const first = segments[0]?.number ?? 0
+  const last = segments.at(-1)?.number ?? first
   return [
     '[CyberColleague live intake — silent background turn]',
-    `This is speech segment ${segmentNumber}:`,
-    segment,
+    `These are speech segment(s) ${first}${last === first ? '' : `-${last}`}:`,
+    ...segments.map((segment) => `${segment.number}. ${segment.text}`),
     '',
     'The user is still speaking. Do not answer, acknowledge, ask a question, or start execution.',
-    'Read the current CyberColleague brain and recent screen observations, understand how this segment changes the project context,',
-    'and store only a compact durable interpretation in the shared brain when useful.',
+    'Do not call tools in this background turn. Maintain a compact understanding from these segments and prior intake turns.',
     'Your entire final output for this background turn must be exactly: [INTAKE_STORED]'
   ].join('\n')
 }
 
-function finalIntakePrompt(segmentCount: number): string {
+function finalIntakePrompt(segments: IntakeSegment[]): string {
   return [
     '[CyberColleague live intake — first visible response]',
-    `The user has ended a live handoff containing ${segmentCount} speech segment(s).`,
+    `The user has ended a live handoff containing ${segments.length} speech segment(s).`,
+    'Complete speech transcript:',
+    ...segments.map((segment) => `${segment.number}. ${segment.text}`),
+    '',
     'Read the complete shared brain, all live speech segments, and the latest screen/material observations.',
     'Now synthesize the whole project rather than responding to only the last segment.',
     'Reply in concise natural Chinese as a real colleague: first summarize your understanding in 1-2 sentences,',

@@ -29,6 +29,8 @@ type CyberColleagueMeetingRoomProps = {
   onError: (message: string) => void
 }
 
+const VOICE_POLL_SETTLE_TIMEOUT_MS = 2_000
+
 export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: CyberColleagueMeetingRoomProps) {
   const { t } = useTranslation()
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -99,12 +101,15 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     if (finishingRef.current || !voiceStartedRef.current) return
     finishingRef.current = true
     setState('finishing')
-
-    await captureDesktopFrame()
     stopDisplayStream()
 
+    let finishingStep: 'voice' | 'model' = 'voice'
     try {
-      await voicePollRef.current
+      // A frame ingest or an in-flight polling request must never keep the stop
+      // button spinning forever. The regular capture loop has already retained
+      // the latest usable screen frame, so stopping can close the display stream
+      // immediately and only wait briefly for an active speech poll to settle.
+      await settleWithin(voicePollRef.current, VOICE_POLL_SETTLE_TIMEOUT_MS)
       const response = (await window.api.cyberColleague.request(
         'voice_capture_stop',
         undefined,
@@ -112,19 +117,29 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       )) as VoiceCaptureStopResponse
       voiceStartedRef.current = false
       voiceSegmentCountRef.current += Number(response?.segments_ingested || 0)
+      finishingStep = 'model'
       await window.api.cyberColleague.request('intake_finalize', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
       await onComplete()
       if (voiceSegmentCountRef.current === 0) onError(t('settings.cyberColleague.voiceTranscriptEmpty'))
     } catch (error) {
       voiceStartedRef.current = false
       const message = normalizeMeetingError(error)
-      onError(isModelConfigurationError(message) ? message : t('settings.cyberColleague.voiceCaptureFailed'))
+      onError(
+        isModelConfigurationError(message)
+          ? message
+          : t(
+              finishingStep === 'model'
+                ? 'settings.cyberColleague.intakeFinalizeFailed'
+                : 'settings.cyberColleague.voiceCaptureFailed'
+            )
+      )
     } finally {
+      stopDisplayStream()
       finishingRef.current = false
       setElapsedSeconds(0)
       setState('idle')
     }
-  }, [captureDesktopFrame, onComplete, onError, stopDisplayStream, t])
+  }, [onComplete, onError, stopDisplayStream, t])
 
   finishIntakeRef.current = () => void finishIntake()
 
@@ -286,6 +301,21 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
         )}
     </>
   )
+}
+
+async function settleWithin(promise: Promise<unknown> | null, timeoutMs: number): Promise<void> {
+  if (!promise) return
+  let timer: number | undefined
+  await Promise.race([
+    promise.then(
+      () => undefined,
+      () => undefined
+    ),
+    new Promise<void>((resolve) => {
+      timer = window.setTimeout(resolve, timeoutMs)
+    })
+  ])
+  if (timer !== undefined) window.clearTimeout(timer)
 }
 
 function formatDuration(seconds: number): string {

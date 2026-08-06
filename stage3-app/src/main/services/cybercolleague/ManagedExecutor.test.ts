@@ -123,4 +123,64 @@ describe('CyberColleagueManagedExecutor', () => {
 
     await expect(executor.execute('继续')).rejects.toThrow('请先在“模型服务”中启用')
   })
+
+  it('aborts a managed turn when its deadline expires', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cybercolleague-executor-timeout-'))
+    temporaryRoots.push(root)
+    const managedAgent = {
+      id: 'managed-1',
+      type: 'claude-code',
+      name: 'CyberColleague',
+      configuration: { cybercolleague_managed: true }
+    }
+    const managedSession = {
+      ...managedAgent,
+      id: 'session-1',
+      agentId: managedAgent.id,
+      agentType: 'claude-code'
+    }
+    let executionSignal: AbortSignal | undefined
+    const messages = {
+      createSessionMessage: vi.fn(async (_session: unknown, _input: unknown, abortController: AbortController) => {
+        executionSignal = abortController.signal
+        return {
+          stream: new ReadableStream({ start: () => undefined }),
+          completion: new Promise(() => undefined)
+        }
+      })
+    }
+    const executor = new CyberColleagueManagedExecutor({
+      agents: {
+        listAgents: vi.fn().mockResolvedValue({ agents: [managedAgent], total: 1 }),
+        createAgent: vi.fn()
+      } as never,
+      sessions: {
+        listSessions: vi.fn().mockResolvedValue({ sessions: [managedSession], total: 1 }),
+        createSession: vi.fn()
+      } as never,
+      models: { getModels: vi.fn() },
+      messages: messages as never,
+      getPreferredModelId: () => null,
+      getWorkspaceRoot: () => root
+    })
+
+    await expect(
+      executor.execute('整理刚才的信息。', {
+        timeoutMs: 10,
+        effort: 'low',
+        thinking: { type: 'disabled' }
+      })
+    ).rejects.toThrow('整理信息超时')
+    expect(executionSignal?.aborted).toBe(true)
+    expect(messages.createSessionMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        content: '整理刚才的信息。',
+        effort: 'low',
+        thinking: { type: 'disabled' }
+      },
+      expect.any(AbortController),
+      expect.anything()
+    )
+  })
 })

@@ -53,6 +53,7 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.desktopTesting': '正在读取当前桌面',
     'settings.cyberColleague.goalLabel': '你希望同事完成什么？',
     'settings.cyberColleague.intakeActive': '正在获取屏幕和语音',
+    'settings.cyberColleague.intakeFinalizeFailed': '刚才的信息已经保存，但整理回复没有及时完成。',
     'settings.cyberColleague.intakeFinishing': '正在整理刚才的信息',
     'settings.cyberColleague.intakeGuide': '边打开材料边自然讲解。',
     'settings.cyberColleague.intakeScreenReading': '正在读取你的屏幕',
@@ -374,6 +375,40 @@ describe('CyberColleagueSettings', () => {
     expect(streamChat).not.toHaveBeenCalled()
     expect(displayTrack.stop).toHaveBeenCalled()
     expect(await screen.findByText('我已经理解了课程项目和参考材料。还需要确认截止时间。')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '开始信息摄取' })).toBeInTheDocument()
+  })
+
+  it('ends phase one even while an earlier desktop frame ingest is stuck', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = {
+      addEventListener: vi.fn(),
+      stop: vi.fn()
+    }
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia }
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'desktop_frame_ingest') return new Promise(() => undefined)
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('desktop_frame_ingest', expect.any(Object), 'desktop:primary')
+    )
+    fireEvent.click(screen.getByRole('button', { name: '结束信息摄取' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledWith('voice_capture_stop', undefined, 'desktop:primary'))
+    await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
+    expect(displayTrack.stop).toHaveBeenCalled()
     expect(await screen.findByRole('button', { name: '开始信息摄取' })).toBeInTheDocument()
   })
 

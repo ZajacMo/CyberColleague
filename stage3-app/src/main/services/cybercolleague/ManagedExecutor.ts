@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { application } from '@application'
 import { agentService } from '@data/services/AgentService'
 import { agentSessionService } from '@data/services/AgentSessionService'
@@ -36,6 +37,12 @@ export type ManagedExecutorDependencies = {
   getWorkspaceRoot: () => string
 }
 
+export type ManagedExecutionOptions = {
+  timeoutMs?: number
+  effort?: Options['effort']
+  thinking?: Options['thinking']
+}
+
 const defaultDependencies: ManagedExecutorDependencies = {
   agents: agentService,
   sessions: agentSessionService,
@@ -51,15 +58,45 @@ const defaultDependencies: ManagedExecutorDependencies = {
 export class CyberColleagueManagedExecutor {
   constructor(private readonly dependencies: ManagedExecutorDependencies = defaultDependencies) {}
 
-  async execute(message: string): Promise<string> {
-    const session = await this.ensureSession()
+  async execute(message: string, options: ManagedExecutionOptions = {}): Promise<string> {
     const abortController = new AbortController()
+    const execution = this.run(message, abortController, options)
+    if (!options.timeoutMs || options.timeoutMs <= 0) return await execution
+
+    let timer: NodeJS.Timeout | undefined
+    try {
+      return await Promise.race([
+        execution,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            abortController.abort()
+            reject(new Error(`赛博同事整理信息超时（${Math.ceil(options.timeoutMs! / 1000)} 秒）。`))
+          }, options.timeoutMs)
+          timer.unref?.()
+        })
+      ])
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  }
+
+  private async run(
+    message: string,
+    abortController: AbortController,
+    options: ManagedExecutionOptions
+  ): Promise<string> {
+    const session = await this.ensureSession()
     const messages = await (typeof this.dependencies.messages === 'function'
       ? this.dependencies.messages()
       : this.dependencies.messages)
+    const input = {
+      content: message,
+      ...(options.effort ? { effort: options.effort } : {}),
+      ...(options.thinking ? { thinking: options.thinking } : {})
+    }
     const { stream, completion } = await messages.createSessionMessage(
       session as GetAgentSessionResponse,
-      { content: message },
+      input,
       abortController,
       { persist: true, displayContent: message }
     )

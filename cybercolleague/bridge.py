@@ -213,7 +213,10 @@ def _dispatch(
             "pending_intake": live.pending_intake(),
         }
     if method == "intake_finalize":
-        drained = live.drain_intake(timeout=45.0)
+        # Never leave the desktop UI waiting indefinitely for optional
+        # checklist enrichment. Raw speech has already been persisted and the
+        # final managed model receives the complete transcript as a fallback.
+        drained = live.drain_intake(timeout=15.0)
         reply = _param_text(params, "reply").strip()
         if reply:
             from cybercolleague.agent import ChatMessage
