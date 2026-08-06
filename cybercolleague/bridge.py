@@ -173,8 +173,15 @@ def _dispatch(
     if method == "voice_capture_start":
         voice_input = _desktop_voice_input(live)
         live._intake_segment_count = 0
+        started = bool(voice_input.start())
+        if not started:
+            # A first macOS microphone open can race the TCC permission/device
+            # hand-off. Do not cache that failed adapter for the whole session.
+            live._desktop_voice_input = None
+            voice_input = _desktop_voice_input(live)
+            started = bool(voice_input.start())
         return {
-            "started": bool(voice_input.start()),
+            "started": started,
             "recorder": voice_input.recorder.__class__.__name__,
             "transcriber": voice_input.stt.__class__.__name__,
         }
@@ -219,6 +226,11 @@ def _dispatch(
             "drained": drained,
             "pending_intake": live.pending_intake(),
         }
+    if method == "managed_chat_record":
+        text = _required_param_text(params, "text")
+        reply = _required_param_text(params, "reply")
+        live.record_managed_exchange(text, reply)
+        return {"reply": reply}
     if method == "start_task":
         checklist = live.start_task(_param_text(params, "goal"))
         return _checklist_result(checklist)

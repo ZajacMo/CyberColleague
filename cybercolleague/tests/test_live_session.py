@@ -89,13 +89,15 @@ def test_stream_user_message_sets_goal_and_records_joined_reply():
 
 
 def test_empty_chat_reply_uses_fallback():
-    """Test empty model output still gives the user a live-loop acknowledgement."""
+    """Test empty model output reports the real configuration problem."""
     live = LiveSession(session=WorkflowSession(), chat_model=FixedChat(""))
 
     reply = live.on_user_message("继续看这个页面")
 
-    assert reply == "我在听，你继续。"
-    assert live.history[-1] == ChatMessage(role="assistant", content="我在听，你继续。")
+    assert reply == "模型服务暂时没有返回内容，请检查模型配置后重试。"
+    assert live.history[-1] == ChatMessage(
+        role="assistant", content="模型服务暂时没有返回内容，请检查模型配置后重试。"
+    )
 
 
 def test_structured_context_ingest_does_not_call_the_model():

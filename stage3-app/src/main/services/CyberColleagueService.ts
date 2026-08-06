@@ -329,7 +329,23 @@ export class CyberColleagueService extends BaseService {
     onChunk: (chunk: string) => void,
     sessionKey?: string
   ): Promise<unknown> {
+    if (method === 'stream_chat') return this.streamManagedChat(params, onChunk, sessionKey)
     return this.send(method, params, onChunk, sessionKey)
+  }
+
+  private async streamManagedChat(
+    params: unknown,
+    onChunk: (chunk: string) => void,
+    sessionKey?: string
+  ): Promise<unknown> {
+    const text = isRecord(params) && typeof params.text === 'string' ? params.text.trim() : ''
+    if (!text) throw new Error('对话内容不能为空。')
+
+    const reply = (await this.managedExecutor.execute(text)).trim()
+    if (!reply) throw new Error('模型没有返回内容，请检查模型服务后重试。')
+    onChunk(reply)
+    await this.send('managed_chat_record', { text, reply }, undefined, sessionKey)
+    return { reply }
   }
 
   stop(): void {

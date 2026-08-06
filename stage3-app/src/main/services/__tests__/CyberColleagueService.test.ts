@@ -76,13 +76,13 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
-  it('refreshes the timeout when a stream chunk arrives', async () => {
+  it('refreshes the timeout when a bridge stream chunk arrives', async () => {
     const bridge = fakeBridgeProcess()
     mockSpawn.mockReturnValue(bridge)
     const service = new CyberColleagueService(50)
     const chunks: string[] = []
 
-    const response = service.requestStream('stream_chat', {}, (chunk) => chunks.push(chunk))
+    const response = service.requestStream('test_stream', {}, (chunk) => chunks.push(chunk))
     await vi.advanceTimersByTimeAsync(40)
     bridge.stdout.emit('data', Buffer.from('{"id":1,"chunk":"working"}\n'))
     await vi.advanceTimersByTimeAsync(40)
@@ -91,6 +91,38 @@ describe('CyberColleagueService', () => {
     await expect(response).resolves.toEqual({ reply: 'done' })
     expect(chunks).toEqual(['working'])
     expect(bridge.kill).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it('routes visible colleague chat through the managed model and persists the real reply', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = { execute: vi.fn().mockResolvedValue('我看到了方法图，先确认实验目标。') }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+    const chunks: string[] = []
+
+    const response = service.requestStream(
+      'stream_chat',
+      { text: '请读取我正在看的论文' },
+      (chunk) => chunks.push(chunk),
+      'desktop:primary'
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledOnce())
+    const payload = JSON.parse(bridge.stdin.write.mock.calls[0][0])
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":1,"ok":true,"result":{"reply":"我看到了方法图，先确认实验目标。"}}\n')
+    )
+
+    await expect(response).resolves.toEqual({ reply: '我看到了方法图，先确认实验目标。' })
+    expect(managedExecutor.execute).toHaveBeenCalledWith('请读取我正在看的论文')
+    expect(chunks).toEqual(['我看到了方法图，先确认实验目标。'])
+    expect(payload).toMatchObject({
+      method: 'managed_chat_record',
+      params: { text: '请读取我正在看的论文', reply: '我看到了方法图，先确认实验目标。' },
+      session_key: 'desktop:primary'
+    })
     service.stop()
   })
 

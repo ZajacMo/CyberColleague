@@ -68,6 +68,26 @@ def test_bridge_state_ignores_corrupted_or_different_session(tmp_path):
     assert restored.session.work.goal == ""
 
 
+def test_bridge_state_removes_legacy_fake_listening_turns(tmp_path):
+    """Old failed conversations do not reappear as fake colleague replies."""
+    original = _offline_bridge().live
+    original.history = [
+        ChatMessage(role="user", content="Can you see the other window?"),
+        ChatMessage(role="assistant", content="我在听，你继续。"),
+        ChatMessage(role="user", content="Keep this real answer."),
+        ChatMessage(role="assistant", content="I understand the requirement."),
+    ]
+    store = BridgeStateStore(tmp_path)
+    store.save("agent:session-1", original)
+    restored = _offline_bridge().live
+
+    assert store.restore("agent:session-1", restored) is True
+    assert restored.history == [
+        ChatMessage(role="user", content="Keep this real answer."),
+        ChatMessage(role="assistant", content="I understand the requirement."),
+    ]
+
+
 def _offline_bridge() -> BridgeSession:
     chat = OfflineChat()
     return BridgeSession(

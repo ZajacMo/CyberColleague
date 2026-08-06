@@ -138,6 +138,55 @@ def test_desktop_voice_capture_starts_and_returns_the_transcript(monkeypatch):
     assert bridge.live.history[-1].content == "我已经理解项目背景。还需要确认截止时间。"
 
 
+def test_desktop_voice_capture_rebuilds_a_failed_cold_start(monkeypatch):
+    """A transient first microphone adapter is replaced without an app restart."""
+
+    class FakeRecorder:
+        pass
+
+    class FakeTranscriber:
+        pass
+
+    class FakeVoiceInput:
+        recorder = FakeRecorder()
+        stt = FakeTranscriber()
+
+        def __init__(self, started: bool) -> None:
+            self.started = started
+
+        def start(self) -> bool:
+            return self.started
+
+    adapters = iter([FakeVoiceInput(False), FakeVoiceInput(True)])
+    monkeypatch.setattr("cybercolleague.bridge._desktop_voice_input", lambda _live: next(adapters))
+
+    started = handle_request(
+        _bridge(),
+        {"id": 1, "method": "voice_capture_start", "params": {}},
+    )
+
+    assert started["result"]["started"] is True
+
+
+def test_managed_chat_record_persists_the_real_external_reply():
+    bridge = _bridge()
+
+    response = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "managed_chat_record",
+            "params": {"text": "请读取我正在看的论文", "reply": "我看到了方法图，先确认实验目标。"},
+        },
+    )
+
+    assert response["result"]["reply"] == "我看到了方法图，先确认实验目标。"
+    assert bridge.live.history[-2:] == [
+        ChatMessage(role="user", content="请读取我正在看的论文"),
+        ChatMessage(role="assistant", content="我看到了方法图，先确认实验目标。"),
+    ]
+
+
 def test_collaboration_tick_routes_the_next_active_step():
     bridge = _offline_bridge()
     handle_request(

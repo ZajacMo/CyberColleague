@@ -74,6 +74,9 @@ asarUnpack:
   - out/proxy/**
   - resources/**
   - "**/*.{metal,exp,lib}"
+  # Claude Agent SDK launches this bundled CLI as a child process at runtime.
+  # It must be a real file outside app.asar in packaged desktop builds.
+  - "node_modules/@anthropic-ai/claude-agent-sdk/cli.js"
   - "node_modules/@img/sharp-*/**"
 extraResources:
   - from: "migrations/sqlite-drizzle"
@@ -109,8 +112,8 @@ mac:
   notarize: false
   artifactName: ${productName}-${version}-${arch}.${ext}
   extendInfo:
-    - NSCameraUsageDescription: CyberColleague uses the camera only when you start an in-app video meeting.
-    - NSMicrophoneUsageDescription: CyberColleague uses the microphone for in-app video meetings and voice input.
+    - NSMicrophoneUsageDescription: CyberColleague listens while you explain a project during information intake.
+    - NSScreenCaptureUsageDescription: CyberColleague reads the display you share during information intake.
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   target:

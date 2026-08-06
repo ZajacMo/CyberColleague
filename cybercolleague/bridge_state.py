@@ -19,6 +19,23 @@ from cybercolleague.workflow import (
 STATE_VERSION = 1
 MAX_SAVED_SESSIONS = 128
 MAX_HISTORY_MESSAGES = 100
+LEGACY_LISTENING_PLACEHOLDER = "我在听，你继续。"
+
+
+def _without_legacy_placeholder_turns(items: list[Any]) -> list[ChatMessage]:
+    """Drop failed legacy turns that only produced a fake listening acknowledgement."""
+    history: list[ChatMessage] = []
+    for item in items:
+        if not isinstance(item, dict) or not item.get("role") or not item.get("content"):
+            continue
+        role = str(item["role"])
+        content = str(item["content"])
+        if role == "assistant" and content.strip() == LEGACY_LISTENING_PLACEHOLDER:
+            if history and history[-1].role == "user":
+                history.pop()
+            continue
+        history.append(ChatMessage(role=role, content=content))
+    return history
 
 
 class BridgeStateStore:
@@ -39,11 +56,7 @@ class BridgeStateStore:
             live.checklist = (
                 InformationChecklist.from_dict(checklist) if isinstance(checklist, dict) else None
             )
-            live.history = [
-                ChatMessage(role=str(item["role"]), content=str(item["content"]))
-                for item in data.get("history", [])
-                if isinstance(item, dict) and item.get("role") and item.get("content")
-            ]
+            live.history = _without_legacy_placeholder_turns(data.get("history", []))
             live._deep_questions = [
                 str(question)
                 for question in data.get("deep_questions", [])

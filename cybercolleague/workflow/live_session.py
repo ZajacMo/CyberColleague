@@ -17,6 +17,8 @@ from .intake_queue import IntakeQueue
 from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
 
+MODEL_UNAVAILABLE_REPLY = "模型服务暂时没有返回内容，请检查模型配置后重试。"
+
 
 @dataclass
 class LiveSession:
@@ -66,10 +68,10 @@ class LiveSession:
         """Process one typed or transcribed user message."""
         messages = self._chat_messages_for_user(text)
         if not messages:
-            return "我在听，你继续。"
+            return ""
         reply = self.chat_model.reply(messages, system=self._system_prompt()).strip()
         if not reply:
-            reply = "我在听，你继续。"
+            reply = MODEL_UNAVAILABLE_REPLY
         self.history.append(ChatMessage(role="assistant", content=reply))
         return reply
 
@@ -77,7 +79,6 @@ class LiveSession:
         """Process one user message and yield assistant reply chunks."""
         messages = self._chat_messages_for_user(text)
         if not messages:
-            yield "我在听，你继续。"
             return
 
         chunks: list[str] = []
@@ -86,10 +87,17 @@ class LiveSession:
                 continue
             chunks.append(chunk)
             yield chunk
-        reply = "".join(chunks).strip() or "我在听，你继续。"
+        reply = "".join(chunks).strip() or MODEL_UNAVAILABLE_REPLY
         if not chunks:
             yield reply
         self.history.append(ChatMessage(role="assistant", content=reply))
+
+    def record_managed_exchange(self, text: str, reply: str) -> None:
+        """Persist a user turn answered by the desktop-managed model session."""
+        messages = self._chat_messages_for_user(text)
+        normalized_reply = reply.strip()
+        if messages and normalized_reply:
+            self.history.append(ChatMessage(role="assistant", content=normalized_reply))
 
     def start_task(self, goal: str) -> InformationChecklist:
         """Start optional rolling checklist intake for a task goal."""
