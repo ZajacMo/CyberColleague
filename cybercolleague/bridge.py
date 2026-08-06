@@ -173,6 +173,7 @@ def _dispatch(
     if method == "voice_capture_start":
         voice_input = _desktop_voice_input(live)
         live._intake_segment_count = 0
+        live._active_intake_segments = []
         started = bool(voice_input.start())
         if not started:
             # A first macOS microphone open can race the TCC permission/device
@@ -213,10 +214,9 @@ def _dispatch(
             "pending_intake": live.pending_intake(),
         }
     if method == "intake_finalize":
-        # Never leave the desktop UI waiting indefinitely for optional
-        # checklist enrichment. Raw speech has already been persisted and the
-        # final managed model receives the complete transcript as a fallback.
-        drained = live.drain_intake(timeout=15.0)
+        # Raw speech is the source of truth. Optional checklist enrichment may
+        # finish in the background, but it must never hold the visible reply.
+        drained = live.drain_intake(timeout=2.0)
         reply = _param_text(params, "reply").strip()
         if reply:
             from cybercolleague.agent import ChatMessage
@@ -596,6 +596,9 @@ def _queue_voice_segments(live: Any, segments: list[str]) -> None:
     segment_count = int(getattr(live, "_intake_segment_count", 0))
     for segment in cleaned:
         segment_count += 1
+        active_segments = getattr(live, "_active_intake_segments", None)
+        if isinstance(active_segments, list):
+            active_segments.append(segment)
         live.session.add_user_context(
             segment,
             title=f"Live intake segment {segment_count}",

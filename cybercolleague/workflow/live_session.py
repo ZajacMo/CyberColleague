@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
@@ -227,34 +226,27 @@ class LiveSession:
         """Produce the first visible colleague response after silent live intake."""
         checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
         questions = self._checklist_engine().missing_questions_local(checklist)[:4]
-        spoken_segments = [
-            item.content
-            for item in self.session.context.items
-            if item.source == ContextSource.USER_SPEECH
-            and item.title.startswith("Live intake segment")
-        ]
-        prompt = (
-            "The user has finished a live project handoff. During the handoff you silently "
-            "processed each speech segment while the user kept talking.\n\n"
-            f"Speech segments:\n{json.dumps(spoken_segments, ensure_ascii=False)}\n\n"
-            f"Current internal checklist:\n{json.dumps(checklist.to_dict(), ensure_ascii=False)}\n\n"
-            "Now speak for the first time. In concise Chinese, confirm your overall understanding "
-            "in one or two sentences, then ask only 2-4 missing questions that materially affect "
-            "the work. Do not mention segmentation, prompts, internal checklists, or that you were "
-            "told to stay silent. Do not say '我在听，你继续'."
+        active_segments = getattr(self, "_active_intake_segments", None)
+        spoken_segments = (
+            [str(segment).strip() for segment in active_segments if str(segment).strip()]
+            if isinstance(active_segments, list)
+            else [
+                item.content
+                for item in self.session.context.items
+                if item.source == ContextSource.USER_SPEECH
+                and item.title.startswith("Live intake segment")
+            ]
         )
-        reply = self.chat_model.reply(
-            [ChatMessage(role="user", content=prompt)],
-            system="You are a real project colleague concluding an information-intake conversation.",
-        ).strip()
-        if not reply:
-            intro = "我已经整理完刚才的说明。"
-            if questions:
-                reply = f"{intro}\n" + "\n".join(
-                    f"{index}. {question}" for index, question in enumerate(questions, start=1)
-                )
-            else:
-                reply = f"{intro}目前没有必须立刻补充的基础问题，我会继续核对材料。"
+        summary = "；".join(spoken_segments)
+        if len(summary) > 260:
+            summary = f"{summary[:257].rstrip()}…"
+        intro = f"我理解到：{summary}。" if summary else "我已经整理完刚才的说明。"
+        if questions:
+            reply = f"{intro}\n" + "\n".join(
+                f"{index}. {question}" for index, question in enumerate(questions, start=1)
+            )
+        else:
+            reply = f"{intro}目前没有必须立刻补充的基础问题，我会继续核对材料。"
         self.history.append(ChatMessage(role="assistant", content=reply))
         return reply
 

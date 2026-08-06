@@ -168,6 +168,41 @@ def test_desktop_voice_capture_rebuilds_a_failed_cold_start(monkeypatch):
     assert started["result"]["started"] is True
 
 
+def test_offline_intake_finalizes_from_the_current_speech_without_waiting_for_an_agent(monkeypatch):
+    """Stage one always returns a useful local first response, even with no model."""
+
+    class FakeRecorder:
+        pass
+
+    class FakeTranscriber:
+        pass
+
+    class FakeVoiceInput:
+        recorder = FakeRecorder()
+        stt = FakeTranscriber()
+
+        def start(self) -> bool:
+            return True
+
+        def stop_and_transcribe_segments(self) -> list[str]:
+            return ["课程设计需要把实际问题抽象成数据结构", "最后要交代码和演示结果"]
+
+    monkeypatch.setattr("cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput())
+    bridge = _offline_bridge()
+
+    handle_request(bridge, {"id": 1, "method": "voice_capture_start", "params": {}})
+    handle_request(bridge, {"id": 2, "method": "voice_capture_stop", "params": {}})
+    finalized = handle_request(
+        bridge,
+        {"id": 3, "method": "intake_finalize", "params": {}},
+    )
+
+    reply = finalized["result"]["reply"]
+    assert "课程设计需要把实际问题抽象成数据结构" in reply
+    assert "最后要交代码和演示结果" in reply
+    assert finalized["result"]["pending_intake"] >= 0
+
+
 def test_managed_chat_record_persists_the_real_external_reply():
     bridge = _bridge()
 

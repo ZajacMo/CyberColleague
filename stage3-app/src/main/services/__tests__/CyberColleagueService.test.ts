@@ -257,16 +257,11 @@ describe('CyberColleagueService', () => {
     await service._doStop()
   })
 
-  it('silently analyzes pause-delimited speech and replies only after intake ends', async () => {
+  it('keeps pause-delimited intake on the no-tools bridge and replies only after intake ends', async () => {
     vi.useRealTimers()
     const bridge = fakeBridgeProcess()
     mockSpawn.mockReturnValue(bridge)
-    const managedExecutor = {
-      execute: vi
-        .fn()
-        .mockResolvedValueOnce('[INTAKE_STORED]')
-        .mockResolvedValueOnce('我理解了项目目标。还需要确认截止时间和交付格式。')
-    }
+    const managedExecutor = { execute: vi.fn() }
     const service = new CyberColleagueService(5_000, managedExecutor)
 
     const started = service.request('voice_capture_start', undefined, 'desktop:primary')
@@ -279,47 +274,31 @@ describe('CyberColleagueService', () => {
       Buffer.from('{"id":2,"ok":true,"result":{"segments":["这是第一段项目说明。"],"segments_ingested":1}}\n')
     )
     await polled
-    await Promise.resolve()
-    expect(managedExecutor.execute).toHaveBeenCalledTimes(1)
-    expect(managedExecutor.execute.mock.calls[0][0]).toContain('Do not answer')
-    expect(managedExecutor.execute.mock.calls[0][1]).toEqual({
-      timeoutMs: 15_000,
-      effort: 'low',
-      thinking: { type: 'disabled' }
-    })
+    expect(managedExecutor.execute).not.toHaveBeenCalled()
 
     const finalized = service.request('intake_finalize', undefined, 'desktop:primary')
-    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(3))
+    expect(bridge.stdin.write).toHaveBeenCalledTimes(3)
     const finalPayload = JSON.parse(bridge.stdin.write.mock.calls[2][0])
     expect(finalPayload).toMatchObject({
       method: 'intake_finalize',
-      params: { reply: '我理解了项目目标。还需要确认截止时间和交付格式。' },
       session_key: 'desktop:primary'
     })
+    expect(finalPayload).not.toHaveProperty('params.reply')
     bridge.stdout.emit(
       'data',
       Buffer.from('{"id":3,"ok":true,"result":{"reply":"我理解了项目目标。还需要确认截止时间和交付格式。"}}\n')
     )
 
     await expect(finalized).resolves.toEqual({ reply: '我理解了项目目标。还需要确认截止时间和交付格式。' })
-    expect(managedExecutor.execute).toHaveBeenCalledTimes(2)
-    expect(managedExecutor.execute.mock.calls[1][0]).toContain('first visible response')
-    expect(managedExecutor.execute.mock.calls[1][0]).toContain('这是第一段项目说明。')
-    expect(managedExecutor.execute.mock.calls[1][1]).toEqual({
-      timeoutMs: 45_000,
-      effort: 'low',
-      thinking: { type: 'disabled' }
-    })
+    expect(managedExecutor.execute).not.toHaveBeenCalled()
     service.stop()
   })
 
-  it('sends the final unpolled speech segment straight to synthesis without a duplicate background turn', async () => {
+  it('lets the bridge finalize the last unpolled speech segment without invoking the execution agent', async () => {
     vi.useRealTimers()
     const bridge = fakeBridgeProcess()
     mockSpawn.mockReturnValue(bridge)
-    const managedExecutor = {
-      execute: vi.fn().mockResolvedValue('我理解了最后一句说明。还需要确认交付时间。')
-    }
+    const managedExecutor = { execute: vi.fn() }
     const service = new CyberColleagueService(5_000, managedExecutor)
 
     const started = service.request('voice_capture_start', undefined, 'desktop:primary')
@@ -335,15 +314,18 @@ describe('CyberColleagueService', () => {
     expect(managedExecutor.execute).not.toHaveBeenCalled()
 
     const finalized = service.request('intake_finalize', undefined, 'desktop:primary')
-    await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledOnce())
-    expect(managedExecutor.execute.mock.calls[0][0]).toContain('这是停止前的最后一句。')
-    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(3))
+    expect(bridge.stdin.write).toHaveBeenCalledTimes(3)
+    expect(JSON.parse(bridge.stdin.write.mock.calls[2][0])).toMatchObject({
+      method: 'intake_finalize',
+      session_key: 'desktop:primary'
+    })
     bridge.stdout.emit(
       'data',
       Buffer.from('{"id":3,"ok":true,"result":{"reply":"我理解了最后一句说明。还需要确认交付时间。"}}\n')
     )
 
     await expect(finalized).resolves.toEqual({ reply: '我理解了最后一句说明。还需要确认交付时间。' })
+    expect(managedExecutor.execute).not.toHaveBeenCalled()
     service.stop()
   })
 
