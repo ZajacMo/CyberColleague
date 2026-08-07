@@ -846,7 +846,7 @@ def test_live_voice_segment_is_linked_to_the_screen_visible_when_it_was_spoken(
     tmp_path,
 ):
     """Speech such as 'look here' keeps the exact contemporaneous desktop frame."""
-    from PIL import Image
+    from PIL import Image, ImageDraw
 
     from cybercolleague.context import ContextEventType, ContextSource
 
@@ -861,7 +861,9 @@ def test_live_voice_segment_is_linked_to_the_screen_visible_when_it_was_spoken(
             return "看这里，这张图的布局就是我要参考的样式"
 
     capture_path = tmp_path / "visible-reference.png"
-    Image.new("RGB", (36, 24), color="navy").save(capture_path)
+    first_frame = Image.new("RGB", (36, 24), color="white")
+    ImageDraw.Draw(first_frame).rectangle((0, 0, 17, 23), fill="black")
+    first_frame.save(capture_path)
     bridge = _bridge()
     monkeypatch.setattr(
         "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
@@ -878,22 +880,46 @@ def test_live_voice_segment_is_linked_to_the_screen_visible_when_it_was_spoken(
             },
         },
     )
+    first_capture_id = captured["result"]["items"][0]["metadata"]["capture_id"]
+    second_capture_path = tmp_path / "next-screen.png"
+    second_frame = Image.new("RGB", (36, 24), color="white")
+    ImageDraw.Draw(second_frame).rectangle((0, 0, 35, 11), fill="black")
+    second_frame.save(second_capture_path)
+    second_capture = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "ingest_desktop_capture",
+            "params": {
+                "path": str(second_capture_path),
+                "capture_dir": str(tmp_path / "conversation-captures"),
+            },
+        },
+    )
+    second_capture_id = second_capture["result"]["items"][0]["metadata"]["capture_id"]
+    assert first_capture_id != second_capture_id
     handle_request(
         bridge,
-        {"id": 2, "method": "voice_capture_start", "params": {"source": "renderer"}},
+        {"id": 3, "method": "voice_capture_start", "params": {"source": "renderer"}},
     )
     spoken = handle_request(
         bridge,
         {
-            "id": 3,
+            "id": 4,
             "method": "voice_capture_chunk",
-            "params": {"path": "/tmp/desktop-audio.webm", "source": "renderer"},
+            "params": {
+                "path": "/tmp/desktop-audio.webm",
+                "source": "renderer",
+                "capture_id": first_capture_id,
+            },
         },
     )
     assert bridge.live.drain_intake(timeout=2.0)
 
     screen_item = next(
-        item for item in bridge.live.session.context.items if item.source == ContextSource.SCREEN
+        item
+        for item in bridge.live.session.context.items
+        if item.source == ContextSource.SCREEN and item.metadata["capture_id"] == first_capture_id
     )
     speech_item = next(
         item
@@ -902,7 +928,8 @@ def test_live_voice_segment_is_linked_to_the_screen_visible_when_it_was_spoken(
     )
     assert captured["result"]["captured"] is True
     assert spoken["result"]["segments_ingested"] == 1
-    assert speech_item.metadata["capture_id"] == screen_item.metadata["capture_id"]
+    assert speech_item.metadata["capture_id"] == first_capture_id
+    assert speech_item.metadata["capture_id"] != second_capture_id
     assert speech_item.metadata["screen_context_item_id"] == screen_item.id
     assert speech_item.metadata["screen_attached_to_intake"] is True
 

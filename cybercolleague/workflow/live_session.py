@@ -211,25 +211,36 @@ class LiveSession:
             )
         self.intake_queue.submit(text=text, image_bytes_list=image_bytes_list)
 
-    def ingest_live_speech_segment(self, text: str, *, sequence: int) -> ContextItem:
+    def ingest_live_speech_segment(
+        self,
+        text: str,
+        *,
+        sequence: int,
+        capture_id: str = "",
+    ) -> ContextItem:
         """Persist one utterance with its current screen and understand it in background."""
         normalized = text.strip()
         if not normalized:
             raise ValueError("text is required")
-        screen_item = self._latest_screen_context_item()
-        capture_id = ""
+        requested_capture_id = capture_id.strip()
+        screen_item = (
+            self._screen_context_item_for(requested_capture_id)
+            if requested_capture_id
+            else self._latest_screen_context_item()
+        )
+        resolved_capture_id = ""
         screen_image_path = ""
         screen_context_item_id = ""
         if screen_item is not None:
-            capture_id = str(screen_item.metadata.get("capture_id") or "")
+            resolved_capture_id = str(screen_item.metadata.get("capture_id") or "")
             screen_image_path = str(screen_item.metadata.get("image_path") or "")
             screen_context_item_id = screen_item.id
-        image_bytes = self.screen_image_for(capture_id) if capture_id else None
+        image_bytes = self.screen_image_for(resolved_capture_id) if resolved_capture_id else None
         item = self.session.record_live_utterance(
             normalized,
             sequence=sequence,
             screen_context_item_id=screen_context_item_id,
-            capture_id=capture_id,
+            capture_id=resolved_capture_id,
             screen_image_path=screen_image_path,
             screen_attached_to_intake=image_bytes is not None,
         )
@@ -486,6 +497,17 @@ class LiveSession:
             return None
         for item in reversed(self.session.context.items):
             if item.source == ContextSource.SCREEN:
+                return item
+        return None
+
+    def _screen_context_item_for(self, capture_id: str) -> ContextItem | None:
+        if not capture_id or self.session.context is None:
+            return None
+        for item in reversed(self.session.context.items):
+            if (
+                item.source == ContextSource.SCREEN
+                and str(item.metadata.get("capture_id") or "") == capture_id
+            ):
                 return item
         return None
 

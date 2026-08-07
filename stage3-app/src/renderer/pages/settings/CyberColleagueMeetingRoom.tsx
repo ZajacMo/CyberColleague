@@ -9,6 +9,9 @@ type IntakeState = 'idle' | 'starting' | 'active' | 'finishing'
 
 type DesktopCaptureResponse = {
   captured?: boolean
+  observation?: {
+    items?: Array<{ metadata?: { capture_id?: string } }>
+  }
 }
 
 type VoiceCaptureActivityResponse = {
@@ -57,6 +60,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
   const finishingRef = useRef(false)
   const captureBusyRef = useRef(false)
   const captureErrorReportedRef = useRef(false)
+  const latestCaptureIdRef = useRef('')
   const finishIntakeRef = useRef<() => void>(() => undefined)
   const [state, setState] = useState<IntakeState>('idle')
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
@@ -138,12 +142,17 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
   const queueAudioChunk = useCallback(
     (blob: Blob) => {
       if (blob.size === 0) return
+      const captureId = latestCaptureIdRef.current
       voiceChunkQueueRef.current = voiceChunkQueueRef.current
         .then(async () => {
           const dataUrl = await blobToDataUrl(blob)
           const response = (await window.api.cyberColleague.request(
             'voice_capture_chunk',
-            { data_url: dataUrl, mime_type: blob.type || 'audio/webm' },
+            {
+              data_url: dataUrl,
+              mime_type: blob.type || 'audio/webm',
+              ...(captureId ? { capture_id: captureId } : {})
+            },
             CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
           )) as VoiceCaptureActivityResponse
           applyVoiceActivity(response)
@@ -184,6 +193,9 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
         frame,
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as DesktopCaptureResponse
+      const capturedItem = response?.observation?.items?.at(-1)
+      const captureId = capturedItem?.metadata?.capture_id
+      if (typeof captureId === 'string' && captureId) latestCaptureIdRef.current = captureId
       captureErrorReportedRef.current = false
       return Boolean(response?.captured)
     } catch {
@@ -265,6 +277,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     voiceChunkQueueRef.current = Promise.resolve()
     voiceChunkErrorRef.current = null
     captureErrorReportedRef.current = false
+    latestCaptureIdRef.current = ''
     setState('starting')
 
     let displayStream: MediaStream

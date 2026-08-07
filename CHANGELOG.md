@@ -19,6 +19,7 @@
 
 ### Changed
 
+- Each microphone chunk now carries the capture ID that was current when the audio was emitted, so delayed transcription cannot attach speech to a later screen.
 - Desktop capture now keeps one continuous capture history for the active task instead of replacing its in-memory frame index on every screenshot.
 - Simplified the intake surface to one visible start/stop action; internal checklists, material forms, Agent setup, camera, mute, speaker, and meeting controls are no longer shown to users.
 - Removed the legacy standalone WebRTC prototype and stale internal demo guide from the product repository.

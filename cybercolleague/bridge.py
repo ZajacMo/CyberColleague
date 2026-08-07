@@ -223,7 +223,7 @@ def _dispatch(
             raise ValueError("voice transcriber cannot accept desktop audio")
         transcript = str(transcribe_file(audio_path)).strip()
         segments = [transcript] if transcript else []
-        _queue_voice_segments(live, segments)
+        _queue_voice_segments(live, segments, capture_id=_param_text(params, "capture_id"))
         return {
             "segments": segments,
             "segments_ingested": len(segments),
@@ -666,7 +666,7 @@ def _voice_input_status(voice_input: Any) -> dict[str, Any]:
     return status if isinstance(status, dict) else {}
 
 
-def _queue_voice_segments(live: Any, segments: list[str]) -> None:
+def _queue_voice_segments(live: Any, segments: list[str], *, capture_id: str = "") -> None:
     """Persist speech and queue model-backed understanding without a visible reply."""
     cleaned = [str(segment).strip() for segment in segments if str(segment).strip()]
     if not cleaned:
@@ -679,7 +679,11 @@ def _queue_voice_segments(live: Any, segments: list[str]) -> None:
         active_segments = getattr(live, "_active_intake_segments", None)
         if isinstance(active_segments, list):
             active_segments.append(segment)
-        live.ingest_live_speech_segment(segment, sequence=segment_count)
+        live.ingest_live_speech_segment(
+            segment,
+            sequence=segment_count,
+            capture_id=capture_id,
+        )
     live._intake_segment_count = segment_count
 
 

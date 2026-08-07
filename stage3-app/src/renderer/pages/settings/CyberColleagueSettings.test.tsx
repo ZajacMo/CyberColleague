@@ -390,6 +390,76 @@ describe('CyberColleagueSettings', () => {
     expect(microphoneStop).toHaveBeenCalled()
   })
 
+  it('binds an emitted microphone chunk to the screen frame visible at that moment', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: vi.fn() }],
+      getAudioTracks: () => [{ stop: vi.fn() }]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+    class ChunkMediaRecorder extends EventTarget {
+      static isTypeSupported = vi.fn(() => true)
+      state: RecordingState = 'inactive'
+
+      start() {
+        this.state = 'recording'
+      }
+
+      stop() {
+        this.state = 'inactive'
+        const event = new Event('dataavailable')
+        Object.defineProperty(event, 'data', {
+          value: new Blob(['audio'], { type: 'audio/webm' })
+        })
+        this.dispatchEvent(event)
+        this.dispatchEvent(new Event('stop'))
+      }
+    }
+    vi.stubGlobal('MediaRecorder', ChunkMediaRecorder)
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'desktop_frame_ingest') {
+        return Promise.resolve({
+          captured: true,
+          capture: { width: 1728, height: 1117 },
+          observation: { items: [{ metadata: { capture_id: 'frame-1' } }] }
+        })
+      }
+      if (method === 'voice_capture_chunk') {
+        return Promise.resolve({ segments: ['看到这里'], segments_ingested: 1 })
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('desktop_frame_ingest', expect.any(Object), 'desktop:primary')
+    )
+    fireEvent.click(screen.getByRole('button', { name: '结束信息摄取' }))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'voice_capture_chunk',
+        expect.objectContaining({
+          capture_id: 'frame-1',
+          data_url: expect.stringContaining('data:audio/'),
+          mime_type: 'audio/webm'
+        }),
+        'desktop:primary'
+      )
+    )
+  })
+
   it('does not misreport a recording-device failure as missing permission', async () => {
     const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
     const getDisplayMedia = vi.fn().mockResolvedValue({

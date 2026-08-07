@@ -257,7 +257,8 @@ describe('CyberColleagueService', () => {
     const service = new CyberColleagueService(50, undefined, undefined, undefined, microphoneAudioSave)
     const audio = {
       data_url: 'data:audio/webm;codecs=opus;base64,YXVkaW8=',
-      mime_type: 'audio/webm;codecs=opus'
+      mime_type: 'audio/webm;codecs=opus',
+      capture_id: 'frame-1'
     }
 
     const response = service.request('voice_capture_chunk', audio, 'desktop:primary')
@@ -277,7 +278,8 @@ describe('CyberColleagueService', () => {
         path: '/mock/voice/chunk.webm',
         mime_type: 'audio/webm;codecs=opus',
         bytes: 128,
-        source: 'renderer'
+        source: 'renderer',
+        capture_id: 'frame-1'
       },
       session_key: 'desktop:primary'
     })

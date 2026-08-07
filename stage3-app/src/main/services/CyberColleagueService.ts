@@ -84,6 +84,7 @@ type ManagedExecutor = {
 }
 
 type SharedMicrophoneAudio = {
+  capture_id?: string
   data_url: string
   mime_type?: string
 }
@@ -284,10 +285,17 @@ export class CyberColleagueService extends BaseService {
   private async ingestMicrophoneAudio(params: unknown, sessionKey?: string): Promise<unknown> {
     if (!isSharedMicrophoneAudio(params)) throw new Error('Shared microphone audio payload is invalid')
     const audio = await this.microphoneAudioSave(resolveBridgeStateDir(), params)
+    const captureId = params.capture_id?.trim()
     try {
       return await this.send(
         'voice_capture_chunk',
-        { path: audio.path, mime_type: audio.mime_type, bytes: audio.bytes, source: 'renderer' },
+        {
+          path: audio.path,
+          mime_type: audio.mime_type,
+          bytes: audio.bytes,
+          source: 'renderer',
+          ...(captureId ? { capture_id: captureId } : {})
+        },
         undefined,
         sessionKey
       )
@@ -491,6 +499,7 @@ function isSharedDesktopFrame(value: unknown): value is SharedDesktopFrame {
 
 function isSharedMicrophoneAudio(value: unknown): value is SharedMicrophoneAudio {
   if (!isRecord(value)) return false
+  if (typeof value.capture_id !== 'undefined' && typeof value.capture_id !== 'string') return false
   return typeof value.data_url === 'string' && value.data_url.startsWith('data:audio/')
 }
 
