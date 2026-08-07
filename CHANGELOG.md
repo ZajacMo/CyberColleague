@@ -4,6 +4,7 @@
 
 ### Added
 
+- A bundled open-source Faster-Whisper Small model for offline Chinese-English transcription in desktop test builds.
 - Time-aligned live intake memory that links every transcribed speech segment to the exact screen frame visible when it was spoken and sends both to background understanding.
 - One-button phase-one information intake that starts shared-screen capture and local microphone recording together, then submits the local Faster-Whisper transcript and final visual context when stopped.
 - `BrainSession`, `BrainPhase`, and `BrainMemoryLayer` for a shared three-phase task brain.

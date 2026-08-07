@@ -162,6 +162,18 @@ def test_faster_whisper_transcribe_auto_detects_chinese_and_english(monkeypatch)
     ]
 
 
+def test_faster_whisper_prefers_the_bundled_desktop_model(monkeypatch, tmp_path):
+    """The packaged app must use its offline model instead of fetching one."""
+    bundled_model = tmp_path / "faster-whisper-small"
+    monkeypatch.setenv("CYBERCOLLEAGUE_WHISPER_MODEL", str(bundled_model))
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.get_settings",
+        lambda: SimpleNamespace(whisper_model="tiny"),
+    )
+
+    assert FasterWhisperSTT().model_name == str(bundled_model)
+
+
 def test_faster_whisper_uses_cached_model_before_network(monkeypatch):
     """A complete local model must not depend on a Hugging Face metadata request."""
     constructor_calls = []

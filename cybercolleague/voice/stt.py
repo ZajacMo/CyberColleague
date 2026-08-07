@@ -6,6 +6,7 @@ import importlib
 import json
 import logging
 import mimetypes
+import os
 import threading
 import uuid
 from abc import ABC, abstractmethod
@@ -32,7 +33,8 @@ class FasterWhisperSTT(SpeechToText):
     _warned = False
 
     def __init__(self, *, model_name: str | None = None) -> None:
-        self.model_name = model_name or get_settings().whisper_model or "small"
+        bundled_model = os.getenv("CYBERCOLLEAGUE_WHISPER_MODEL", "").strip()
+        self.model_name = model_name or bundled_model or get_settings().whisper_model or "small"
         self._model: Any | None = None
         self._model_lock = threading.Lock()
         self._warmup_thread: threading.Thread | None = None

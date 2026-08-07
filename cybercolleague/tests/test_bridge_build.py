@@ -4,7 +4,11 @@ import sys
 from types import SimpleNamespace
 from unittest.mock import call, patch
 
-from scripts.build_bridge_runtime import build_bridge_runtime
+from scripts.build_bridge_runtime import (
+    WHISPER_REQUIRED_FILES,
+    build_bridge_runtime,
+    bundle_whisper_model,
+)
 
 
 def test_build_bridge_runtime_uses_platform_artifact_and_smoke_tests_it(tmp_path):
@@ -23,6 +27,7 @@ def test_build_bridge_runtime_uses_platform_artifact_and_smoke_tests_it(tmp_path
             project_root=tmp_path,
             output_dir=output_dir,
             executable_suffix="",
+            bundle_model=False,
         )
 
     assert built == artifact
@@ -67,6 +72,7 @@ def test_build_bridge_runtime_verifies_windows_executable_name(tmp_path):
             project_root=tmp_path,
             output_dir=output_dir,
             executable_suffix=".exe",
+            bundle_model=False,
         )
 
     assert built == artifact
@@ -78,3 +84,20 @@ def test_build_bridge_runtime_verifies_windows_executable_name(tmp_path):
         timeout=30,
         check=True,
     )
+
+
+def test_bundle_whisper_model_copies_a_complete_snapshot(tmp_path):
+    snapshot = tmp_path / "downloaded-model"
+    snapshot.mkdir()
+    for name in WHISPER_REQUIRED_FILES:
+        (snapshot / name).write_bytes(f"model:{name}".encode())
+
+    runtime = tmp_path / "runtime"
+    bundled = bundle_whisper_model(
+        runtime,
+        snapshot_download_fn=lambda **_kwargs: str(snapshot),
+    )
+
+    assert bundled == runtime / "faster-whisper-small"
+    assert {path.name for path in bundled.iterdir()} == set(WHISPER_REQUIRED_FILES)
+    assert (bundled / "model.bin").read_bytes() == b"model:model.bin"

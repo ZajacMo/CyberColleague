@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { desktopCapturer, screen, session } from 'electron'
@@ -16,12 +18,17 @@ vi.mock('../cybercolleague/ManagedExecutor', () => ({
   }
 }))
 
-const { CyberColleagueService, resolveBridgeCwd, resolveBridgeStateDir, resolvePythonPath } = await import(
-  '../CyberColleagueService'
-)
+const {
+  CyberColleagueService,
+  resolveBridgeCwd,
+  resolveBridgeStateDir,
+  resolveBundledWhisperModel,
+  resolvePythonPath
+} = await import('../CyberColleagueService')
 const originalBridgeDir = process.env.CYBERCOLLEAGUE_DIR
 const originalBridgeExecutable = process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE
 const originalPythonPath = process.env.CYBERCOLLEAGUE_PYTHON
+const originalWhisperModel = process.env.CYBERCOLLEAGUE_WHISPER_MODEL
 
 function fakeBridgeProcess() {
   const process = new EventEmitter() as EventEmitter & {
@@ -52,6 +59,7 @@ describe('CyberColleagueService', () => {
     restoreEnv('CYBERCOLLEAGUE_DIR', originalBridgeDir)
     restoreEnv('CYBERCOLLEAGUE_BRIDGE_EXECUTABLE', originalBridgeExecutable)
     restoreEnv('CYBERCOLLEAGUE_PYTHON', originalPythonPath)
+    restoreEnv('CYBERCOLLEAGUE_WHISPER_MODEL', originalWhisperModel)
   })
 
   it('times out a stuck request and starts a fresh bridge', async () => {
@@ -392,6 +400,19 @@ describe('CyberColleagueService', () => {
 
     expect(resolveBridgeCwd()).toBe('/custom/cybercolleague')
     expect(resolvePythonPath()).toBe('/custom/python')
+  })
+
+  it('honors an explicit bundled speech model only when its weights exist', () => {
+    const modelDirectory = mkdtempSync(path.join(tmpdir(), 'cybercolleague-whisper-'))
+    try {
+      process.env.CYBERCOLLEAGUE_WHISPER_MODEL = modelDirectory
+      expect(resolveBundledWhisperModel()).toBeUndefined()
+
+      writeFileSync(path.join(modelDirectory, 'model.bin'), 'weights')
+      expect(resolveBundledWhisperModel()).toBe(modelDirectory)
+    } finally {
+      rmSync(modelDirectory, { recursive: true })
+    }
   })
 
   it('spawns a standalone bridge executable without Python module arguments', async () => {
