@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from cybercolleague.agent import ChatMessage, ChatModel, default_chat_model
 from cybercolleague.context import ContextImportance, ContextItem, ContextRole, ContextSource
@@ -210,6 +211,34 @@ class LiveSession:
             )
         self.intake_queue.submit(text=text, image_bytes_list=image_bytes_list)
 
+    def ingest_live_speech_segment(self, text: str, *, sequence: int) -> ContextItem:
+        """Persist one utterance with its current screen and understand it in background."""
+        normalized = text.strip()
+        if not normalized:
+            raise ValueError("text is required")
+        screen_item = self._latest_screen_context_item()
+        capture_id = ""
+        screen_image_path = ""
+        screen_context_item_id = ""
+        if screen_item is not None:
+            capture_id = str(screen_item.metadata.get("capture_id") or "")
+            screen_image_path = str(screen_item.metadata.get("image_path") or "")
+            screen_context_item_id = screen_item.id
+        image_bytes = self.screen_image_for(capture_id) if capture_id else None
+        item = self.session.record_live_utterance(
+            normalized,
+            sequence=sequence,
+            screen_context_item_id=screen_context_item_id,
+            capture_id=capture_id,
+            screen_image_path=screen_image_path,
+            screen_attached_to_intake=image_bytes is not None,
+        )
+        self.ingest_async(
+            text=normalized,
+            image_bytes_list=[image_bytes] if image_bytes is not None else None,
+        )
+        return item
+
     def pending_intake(self) -> int:
         """Return queued or currently processing intake segment count."""
         if self.intake_queue is None:
@@ -402,14 +431,27 @@ class LiveSession:
 
     def screen_image_for(self, capture_id: str) -> bytes | None:
         """Return PNG bytes for a stored screen frame by capture id, if available."""
-        if not capture_id or self.capture_store is None:
+        if not capture_id:
             return None
-        for record in reversed(self.capture_store.all()):
-            if record.id == capture_id and record.image_path:
-                try:
-                    return (self.capture_store.root / record.image_path).read_bytes()
-                except OSError:
-                    return None
+        if self.capture_store is not None:
+            for record in reversed(self.capture_store.all()):
+                if record.id == capture_id and record.image_path:
+                    try:
+                        return (self.capture_store.root / record.image_path).read_bytes()
+                    except OSError:
+                        return None
+        if self.session.context is not None:
+            for item in reversed(self.session.context.items):
+                if (
+                    item.source == ContextSource.SCREEN
+                    and str(item.metadata.get("capture_id") or "") == capture_id
+                ):
+                    image_path = str(item.metadata.get("image_path") or item.uri_or_path)
+                    if image_path:
+                        try:
+                            return Path(image_path).read_bytes()
+                        except OSError:
+                            return None
         return None
 
     def _latest_screen_image(self) -> bytes | None:
@@ -433,12 +475,18 @@ class LiveSession:
         return any(keyword in normalized for keyword in _SCREEN_HINT_KEYWORDS)
 
     def _latest_screen_capture_id(self) -> str | None:
+        item = self._latest_screen_context_item()
+        if item is None:
+            return None
+        capture_id = item.metadata.get("capture_id")
+        return str(capture_id) if capture_id else None
+
+    def _latest_screen_context_item(self) -> ContextItem | None:
         if self.session.context is None:
             return None
         for item in reversed(self.session.context.items):
             if item.source == ContextSource.SCREEN:
-                capture_id = item.metadata.get("capture_id")
-                return str(capture_id) if capture_id else None
+                return item
         return None
 
     def _latest_screen_record(self) -> CaptureRecord | None:

@@ -841,6 +841,82 @@ def test_bridge_attaches_an_electron_desktop_capture_to_the_next_conversation(tm
     assert messages[-1].image_bytes.startswith(b"\x89PNG")
 
 
+def test_live_voice_segment_is_linked_to_the_screen_visible_when_it_was_spoken(
+    monkeypatch,
+    tmp_path,
+):
+    """Speech such as 'look here' keeps the exact contemporaneous desktop frame."""
+    from PIL import Image
+
+    from cybercolleague.context import ContextEventType, ContextSource
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, _audio_path: str) -> str:
+            return "看这里，这张图的布局就是我要参考的样式"
+
+    capture_path = tmp_path / "visible-reference.png"
+    Image.new("RGB", (36, 24), color="navy").save(capture_path)
+    bridge = _bridge()
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+
+    captured = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "ingest_desktop_capture",
+            "params": {
+                "path": str(capture_path),
+                "capture_dir": str(tmp_path / "conversation-captures"),
+            },
+        },
+    )
+    handle_request(
+        bridge,
+        {"id": 2, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    spoken = handle_request(
+        bridge,
+        {
+            "id": 3,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/desktop-audio.webm", "source": "renderer"},
+        },
+    )
+    assert bridge.live.drain_intake(timeout=2.0)
+
+    screen_item = next(
+        item for item in bridge.live.session.context.items if item.source == ContextSource.SCREEN
+    )
+    speech_item = next(
+        item
+        for item in bridge.live.session.context.items
+        if item.source == ContextSource.USER_SPEECH and item.title == "Live intake segment 1"
+    )
+    assert captured["result"]["captured"] is True
+    assert spoken["result"]["segments_ingested"] == 1
+    assert speech_item.metadata["capture_id"] == screen_item.metadata["capture_id"]
+    assert speech_item.metadata["screen_context_item_id"] == screen_item.id
+    assert speech_item.metadata["screen_attached_to_intake"] is True
+
+    speech_event = bridge.live.session.events.get_by_type(ContextEventType.USER_SAID)[-1]
+    assert speech_event.context_item_ids == [speech_item.id, screen_item.id]
+    chat = bridge.live.chat_model
+    assert isinstance(chat, FakeChat)
+    assert any(
+        message.image_bytes and message.image_bytes.startswith(b"\x89PNG")
+        for messages, _system in chat.calls
+        for message in messages
+    )
+
+
 def test_bridge_enforces_execute_verify_deliver_lifecycle():
     """Test execution cannot be delivered until the latest action is verified."""
     bridge = _offline_bridge()

@@ -502,13 +502,24 @@ def _dispatch(
             else image_path.parent / "conversation-captures"
         )
         brain = _brain_session(live)
-        capture_store = CaptureStore(capture_base.resolve() / brain.work.id)
-        observer = ScreenObserver(
-            capture_store=capture_store,
-            capture_fn=image_path.read_bytes,
-            text_extractor=_EmptyScreenTextExtractor(),
-            use_vision=False,
-        )
+        capture_root = capture_base.resolve() / brain.work.id
+        observer = getattr(live, "_desktop_screen_observer", None)
+        if (
+            observer is None
+            or getattr(getattr(observer, "capture_store", None), "root", None) != capture_root
+        ):
+            capture_store = CaptureStore(capture_root)
+            capture_store.load()
+            observer = ScreenObserver(
+                capture_store=capture_store,
+                capture_fn=image_path.read_bytes,
+                text_extractor=_EmptyScreenTextExtractor(),
+                use_vision=False,
+            )
+            live._desktop_screen_observer = observer
+        else:
+            capture_store = observer.capture_store
+            observer.capture_fn = image_path.read_bytes
         items = ObservationIngestor(session=brain, observer=observer).ingest_once()
         for item in items:
             live.ingest_context_item(item)
@@ -657,8 +668,6 @@ def _voice_input_status(voice_input: Any) -> dict[str, Any]:
 
 def _queue_voice_segments(live: Any, segments: list[str]) -> None:
     """Persist speech and queue model-backed understanding without a visible reply."""
-    from cybercolleague.context import ContextImportance, ContextRole
-
     cleaned = [str(segment).strip() for segment in segments if str(segment).strip()]
     if not cleaned:
         return
@@ -670,14 +679,7 @@ def _queue_voice_segments(live: Any, segments: list[str]) -> None:
         active_segments = getattr(live, "_active_intake_segments", None)
         if isinstance(active_segments, list):
             active_segments.append(segment)
-        live.session.add_user_context(
-            segment,
-            title=f"Live intake segment {segment_count}",
-            role=ContextRole.IMPORTANT_NOTE,
-            importance=ContextImportance.HIGH,
-            pinned=True,
-        )
-        live.ingest_async(text=segment)
+        live.ingest_live_speech_segment(segment, sequence=segment_count)
     live._intake_segment_count = segment_count
 
 

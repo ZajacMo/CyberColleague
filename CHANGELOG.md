@@ -4,6 +4,7 @@
 
 ### Added
 
+- Time-aligned live intake memory that links every transcribed speech segment to the exact screen frame visible when it was spoken and sends both to background understanding.
 - One-button phase-one information intake that starts shared-screen capture and local microphone recording together, then submits the local Faster-Whisper transcript and final visual context when stopped.
 - `BrainSession`, `BrainPhase`, and `BrainMemoryLayer` for a shared three-phase task brain.
 - `BrainSession.build_brain_handoff()` so Cherry/Hermes execution agents can consume shared memory instead of a one-off final prompt.
@@ -18,6 +19,7 @@
 
 ### Changed
 
+- Desktop capture now keeps one continuous capture history for the active task instead of replacing its in-memory frame index on every screenshot.
 - Simplified the intake surface to one visible start/stop action; internal checklists, material forms, Agent setup, camera, mute, speaker, and meeting controls are no longer shown to users.
 - Removed the legacy standalone WebRTC prototype and stale internal demo guide from the product repository.
 - Split CyberColleague long-term workspace recall into a dedicated provider module so the future Hermes backend can replace it cleanly.

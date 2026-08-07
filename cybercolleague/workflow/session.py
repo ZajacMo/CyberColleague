@@ -103,6 +103,59 @@ class WorkflowSession:
         )
         return item
 
+    def record_live_utterance(
+        self,
+        content: str,
+        *,
+        sequence: int,
+        screen_context_item_id: str = "",
+        capture_id: str = "",
+        screen_image_path: str = "",
+        screen_attached_to_intake: bool = False,
+    ) -> ContextItem:
+        """Record one speech segment and the screen frame visible at that moment.
+
+        Live intake is an ordered multimodal timeline rather than a pile of chat
+        messages.  Keeping the association on both the context item and event lets
+        later reasoning reconstruct what "这里" referred to without exposing this
+        internal bookkeeping in the product UI.
+        """
+        normalized = content.strip()
+        if not normalized:
+            raise ValueError("content is required")
+        metadata: dict[str, Any] = {
+            "intake_sequence": sequence,
+            "capture_id": capture_id,
+            "screen_context_item_id": screen_context_item_id,
+            "screen_image_path": screen_image_path,
+            "screen_attached_to_intake": screen_attached_to_intake,
+        }
+        item = ContextItem(
+            source=ContextSource.USER_SPEECH,
+            role=ContextRole.IMPORTANT_NOTE,
+            title=f"Live intake segment {sequence}",
+            content=normalized,
+            importance=ContextImportance.HIGH,
+            pinned=True,
+            depth=IntakeDepth.GLANCED,
+            metadata=metadata,
+        )
+        self.context.add_item(item)
+        linked_item_ids = [item.id]
+        if screen_context_item_id:
+            linked_item_ids.append(screen_context_item_id)
+        self.events.record(
+            ContextEventType.USER_SAID,
+            normalized,
+            actor=ContextEventActor.USER,
+            source=ContextSource.USER_SPEECH,
+            importance=ContextImportance.HIGH,
+            context_item_ids=linked_item_ids,
+            payload=metadata,
+            correlation_id=f"live-intake-{sequence}",
+        )
+        return item
+
     def add_reference(
         self,
         *,
