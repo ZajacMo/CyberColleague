@@ -143,6 +143,7 @@ def test_faster_whisper_transcribe_auto_detects_chinese_and_english(monkeypatch)
     transcript = FasterWhisperSTT(model_name="tiny").transcribe("audio.wav")
 
     assert transcript == "你好"
+    assert FasterWhisperSTT(model_name="tiny").model_name == "tiny"
     assert calls == [
         (
             "audio.wav",
@@ -158,4 +159,59 @@ def test_faster_whisper_transcribe_auto_detects_chinese_and_english(monkeypatch)
                 ),
             },
         )
+    ]
+
+
+def test_faster_whisper_uses_cached_model_before_network(monkeypatch):
+    """A complete local model must not depend on a Hugging Face metadata request."""
+    constructor_calls = []
+
+    class FakeModel:
+        def __init__(self, model_name: str, **kwargs) -> None:
+            constructor_calls.append((model_name, kwargs))
+
+    class FakeFasterWhisper:
+        WhisperModel = FakeModel
+
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.importlib.import_module",
+        lambda _name: FakeFasterWhisper,
+    )
+
+    FasterWhisperSTT(model_name="small")._load_model()
+
+    assert constructor_calls == [
+        (
+            "small",
+            {"device": "cpu", "compute_type": "int8", "local_files_only": True},
+        )
+    ]
+
+
+def test_faster_whisper_downloads_only_when_cache_is_missing(monkeypatch):
+    """A first install may fall back to downloading the configured model once."""
+    constructor_calls = []
+
+    class FakeModel:
+        def __init__(self, model_name: str, **kwargs) -> None:
+            constructor_calls.append((model_name, kwargs))
+            if kwargs.get("local_files_only"):
+                raise OSError("model is not cached")
+
+    class FakeFasterWhisper:
+        WhisperModel = FakeModel
+
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.importlib.import_module",
+        lambda _name: FakeFasterWhisper,
+    )
+
+    FasterWhisperSTT(model_name="small")._load_model()
+
+    assert constructor_calls == [
+        (
+            "small",
+            {"device": "cpu", "compute_type": "int8", "local_files_only": True},
+        ),
+        ("small", {"device": "cpu", "compute_type": "int8"}),
     ]

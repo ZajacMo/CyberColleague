@@ -89,11 +89,23 @@ class FasterWhisperSTT(SpeechToText):
             module = importlib.import_module("faster_whisper")
             # A deterministic CPU int8 runtime is faster on Apple Silicon and
             # avoids ctranslate2 selecting unsupported float16 execution.
-            self._model = module.WhisperModel(
-                self.model_name,
-                device="cpu",
-                compute_type="int8",
-            )
+            try:
+                # Prefer an already downloaded model without making a network
+                # request. Hugging Face metadata checks can fail or stall on a
+                # restricted network even when every model file is cached.
+                self._model = module.WhisperModel(
+                    self.model_name,
+                    device="cpu",
+                    compute_type="int8",
+                    local_files_only=True,
+                )
+            except Exception:
+                # A first-time install still gets the normal download path.
+                self._model = module.WhisperModel(
+                    self.model_name,
+                    device="cpu",
+                    compute_type="int8",
+                )
         return self._model
 
     @classmethod

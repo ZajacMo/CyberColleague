@@ -4965,6 +4965,7 @@
       "meetingLive": "Sharing",
       "meetingPreparing": "Preparing",
       "microphone": "Microphone",
+      "microphoneConnectionFailed": "Microphone access is granted, but the recording device could not start. Try again; if it still fails, reopen the app or switch input devices.",
       "microphoneConnected": "Connected. Starting to listen",
       "microphoneHearing": "Hearing your voice",
       "microphoneLevel": "Microphone input level",

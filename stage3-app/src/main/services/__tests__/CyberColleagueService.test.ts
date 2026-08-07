@@ -94,6 +94,22 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
+  it('allows local speech recognition to finish its first model warm-up', async () => {
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const service = new CyberColleagueService(50)
+
+    const response = service.request('voice_capture_start', { source: 'renderer' })
+    const rejected = expect(response).rejects.toThrow("request 'voice_capture_start' timed out after 120000ms")
+    await vi.advanceTimersByTimeAsync(119_999)
+    expect(bridge.kill).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+
+    await rejected
+    expect(bridge.kill).toHaveBeenCalledOnce()
+    service.stop()
+  })
+
   it('routes visible colleague chat through the managed model and persists the real reply', async () => {
     vi.useRealTimers()
     const bridge = fakeBridgeProcess()
@@ -260,7 +276,8 @@ describe('CyberColleagueService', () => {
       params: {
         path: '/mock/voice/chunk.webm',
         mime_type: 'audio/webm;codecs=opus',
-        bytes: 128
+        bytes: 128,
+        source: 'renderer'
       },
       session_key: 'desktop:primary'
     })

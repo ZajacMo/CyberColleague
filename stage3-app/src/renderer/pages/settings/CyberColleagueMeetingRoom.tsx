@@ -290,10 +290,16 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       microphoneStreamRef.current = microphoneStream
       startMicrophoneMeter(microphoneStream)
       microphoneRecorder = createMicrophoneRecorder(microphoneStream)
-    } catch {
+    } catch (error) {
       displayStream.getTracks().forEach((track) => track.stop())
       stopMicrophoneStream()
-      onError(t('settings.cyberColleague.microphonePermissionDenied'))
+      onError(
+        t(
+          isMediaPermissionError(error)
+            ? 'settings.cyberColleague.microphonePermissionDenied'
+            : 'settings.cyberColleague.microphoneConnectionFailed'
+        )
+      )
       setState('idle')
       return
     }
@@ -582,6 +588,10 @@ function waitForVideoFrame(video: HTMLVideoElement): Promise<void> {
 
 function mediaErrorName(error: unknown): string {
   return error instanceof DOMException || error instanceof Error ? error.name : ''
+}
+
+function isMediaPermissionError(error: unknown): boolean {
+  return ['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(mediaErrorName(error))
 }
 
 function normalizeMeetingError(error: unknown): string {

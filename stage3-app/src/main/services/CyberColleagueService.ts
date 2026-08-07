@@ -77,7 +77,7 @@ export function resolveBridgeStateDir(): string {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const LONG_REQUEST_TIMEOUT_MS = 300_000
-const LIVE_VOICE_REQUEST_TIMEOUT_MS = 30_000
+const LIVE_VOICE_REQUEST_TIMEOUT_MS = 120_000
 
 type ManagedExecutor = {
   execute(message: string): Promise<string>
@@ -287,7 +287,7 @@ export class CyberColleagueService extends BaseService {
     try {
       return await this.send(
         'voice_capture_chunk',
-        { path: audio.path, mime_type: audio.mime_type, bytes: audio.bytes },
+        { path: audio.path, mime_type: audio.mime_type, bytes: audio.bytes, source: 'renderer' },
         undefined,
         sessionKey
       )
@@ -452,7 +452,10 @@ export class CyberColleagueService extends BaseService {
   }
 
   private timeoutFor(method: string): number {
-    if (method.startsWith('voice_capture_')) return Math.min(this.requestTimeoutMs, LIVE_VOICE_REQUEST_TIMEOUT_MS)
+    // Loading a local Whisper model can take longer than the generic bridge
+    // timeout on its first chunk. Do not restart the bridge halfway through
+    // that warm-up, otherwise every following chunk loses the intake session.
+    if (method.startsWith('voice_capture_')) return Math.max(this.requestTimeoutMs, LIVE_VOICE_REQUEST_TIMEOUT_MS)
     return method === 'study_materials'
       ? Math.max(this.requestTimeoutMs, LONG_REQUEST_TIMEOUT_MS)
       : this.requestTimeoutMs

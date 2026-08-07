@@ -4965,6 +4965,7 @@
       "meetingLive": "共享中",
       "meetingPreparing": "准备中",
       "microphone": "麦克风",
+      "microphoneConnectionFailed": "麦克风已有权限，但录音设备未能启动。请重试；若仍失败，请重新打开应用或切换输入设备。",
       "microphoneConnected": "已连接，正在启动聆听",
       "microphoneHearing": "正在听到你的声音",
       "microphoneLevel": "麦克风输入强度",

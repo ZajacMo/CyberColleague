@@ -63,6 +63,8 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.latestResult': '最近结果',
     'settings.cyberColleague.materialsTitle': '项目材料',
     'settings.cyberColleague.microphone': '麦克风',
+    'settings.cyberColleague.microphoneConnectionFailed':
+      '麦克风已有权限，但录音设备未能启动。请重试；若仍失败，请重新打开应用或切换输入设备。',
     'settings.cyberColleague.microphoneConnected': '已连接，请说话检查音量',
     'settings.cyberColleague.microphoneHearing': '正在听到你的声音',
     'settings.cyberColleague.microphoneLevel': '麦克风输入强度',
@@ -386,6 +388,30 @@ describe('CyberColleagueSettings', () => {
     unmount()
     expect(displayStop).toHaveBeenCalled()
     expect(microphoneStop).toHaveBeenCalled()
+  })
+
+  it('does not misreport a recording-device failure as missing permission', async () => {
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    const getUserMedia = vi.fn().mockRejectedValue(new Error('Audio device is busy'))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      '麦克风已有权限，但录音设备未能启动。请重试；若仍失败，请重新打开应用或切换输入设备。'
+    )
+    expect(alert).not.toHaveTextContent('未获得麦克风权限')
+    expect(displayTrack.stop).toHaveBeenCalled()
   })
 
   it('shows live microphone activity so the user knows speech is being captured', async () => {

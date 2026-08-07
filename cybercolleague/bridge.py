@@ -203,7 +203,18 @@ def _dispatch(
             **_voice_input_status(voice_input),
         }
     if method == "voice_capture_chunk":
-        if getattr(live, "_voice_capture_source", "") != "renderer":
+        renderer_source = _param_text(params, "source") == "renderer"
+        if renderer_source:
+            # Treat every renderer chunk as a self-describing request. The
+            # desktop bridge can be restored or replaced between chunks, so a
+            # transient flag set by ``voice_capture_start`` is not a reliable
+            # protocol boundary on its own.
+            live._voice_capture_source = "renderer"
+            if not isinstance(getattr(live, "_active_intake_segments", None), list):
+                live._active_intake_segments = []
+            if not isinstance(getattr(live, "_intake_segment_count", None), int):
+                live._intake_segment_count = 0
+        elif getattr(live, "_voice_capture_source", "") != "renderer":
             raise ValueError("renderer voice capture is not active")
         audio_path = _required_param_text(params, "path")
         voice_input = _desktop_voice_input(live)
@@ -232,7 +243,10 @@ def _dispatch(
             **_voice_input_status(voice_input),
         }
     if method == "voice_capture_stop":
-        if getattr(live, "_voice_capture_source", "") == "renderer":
+        if (
+            _param_text(params, "source") == "renderer"
+            or getattr(live, "_voice_capture_source", "") == "renderer"
+        ):
             active_segments = list(getattr(live, "_active_intake_segments", []))
             live._voice_capture_source = ""
             transcript = " ".join(active_segments).strip()

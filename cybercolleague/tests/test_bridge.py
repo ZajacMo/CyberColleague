@@ -174,7 +174,7 @@ def test_renderer_microphone_chunks_bypass_python_device_capture(monkeypatch):
         {
             "id": 2,
             "method": "voice_capture_chunk",
-            "params": {"path": "/tmp/desktop-audio.webm"},
+            "params": {"path": "/tmp/desktop-audio.webm", "source": "renderer"},
         },
     )
     stopped = handle_request(
@@ -189,6 +189,50 @@ def test_renderer_microphone_chunks_bypass_python_device_capture(monkeypatch):
     assert chunk["result"]["segments_ingested"] == 1
     assert stopped["result"]["transcript"] == "这里是中文 and this is English"
     assert stopped["result"]["transcribed"] is True
+
+
+def test_renderer_audio_requests_recover_after_transient_capture_state_is_lost(monkeypatch):
+    """Each desktop chunk and stop request carries enough state to recover safely."""
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, _audio_path: str) -> str:
+            return "我正在讲课程项目 and the expected result"
+
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+    bridge = _bridge()
+
+    handle_request(
+        bridge,
+        {"id": 1, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    del bridge.live._voice_capture_source
+    del bridge.live._active_intake_segments
+
+    chunk = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/desktop-audio.webm", "source": "renderer"},
+        },
+    )
+    del bridge.live._voice_capture_source
+    stopped = handle_request(
+        bridge,
+        {"id": 3, "method": "voice_capture_stop", "params": {"source": "renderer"}},
+    )
+
+    assert chunk["result"]["segments_ingested"] == 1
+    assert stopped["result"]["transcript"] == "我正在讲课程项目 and the expected result"
+    assert stopped["result"]["recording"] is False
 
 
 def test_desktop_voice_capture_rebuilds_a_failed_cold_start(monkeypatch):
