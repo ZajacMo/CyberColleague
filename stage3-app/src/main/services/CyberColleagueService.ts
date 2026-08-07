@@ -1,5 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { application } from '@application'
@@ -81,6 +83,17 @@ type ManagedExecutor = {
   execute(message: string): Promise<string>
 }
 
+type SharedMicrophoneAudio = {
+  data_url: string
+  mime_type?: string
+}
+
+type SavedMicrophoneAudio = {
+  bytes: number
+  mime_type: string
+  path: string
+}
+
 @Injectable('CyberColleagueService')
 @ServicePhase(Phase.WhenReady)
 export class CyberColleagueService extends BaseService {
@@ -97,7 +110,11 @@ export class CyberColleagueService extends BaseService {
     private readonly sharedFrameSave: (
       workspace: string,
       frame: SharedDesktopFrame
-    ) => Promise<DesktopCaptureResult> = saveSharedDesktopFrame
+    ) => Promise<DesktopCaptureResult> = saveSharedDesktopFrame,
+    private readonly microphoneAudioSave: (
+      workspace: string,
+      audio: SharedMicrophoneAudio
+    ) => Promise<SavedMicrophoneAudio> = saveSharedMicrophoneAudio
   ) {
     super()
   }
@@ -217,6 +234,7 @@ export class CyberColleagueService extends BaseService {
   request(method: string, params?: unknown, sessionKey?: string): Promise<unknown> {
     if (method === 'desktop_capture_test') return this.testDesktopCapture(sessionKey)
     if (method === 'desktop_frame_ingest') return this.ingestSharedDesktopFrame(params, sessionKey)
+    if (method === 'voice_capture_chunk') return this.ingestMicrophoneAudio(params, sessionKey)
     return this.send(method, params, undefined, sessionKey)
   }
 
@@ -260,6 +278,22 @@ export class CyberColleagueService extends BaseService {
       capture,
       observation,
       backend: 'shared_display_stream'
+    }
+  }
+
+  private async ingestMicrophoneAudio(params: unknown, sessionKey?: string): Promise<unknown> {
+    if (!isSharedMicrophoneAudio(params)) throw new Error('Shared microphone audio payload is invalid')
+    const audio = await this.microphoneAudioSave(resolveBridgeStateDir(), params)
+    try {
+      return await this.send(
+        'voice_capture_chunk',
+        { path: audio.path, mime_type: audio.mime_type, bytes: audio.bytes },
+        undefined,
+        sessionKey
+      )
+    } catch (error) {
+      await unlink(audio.path).catch(() => undefined)
+      throw error
     }
   }
 
@@ -450,6 +484,30 @@ function isSharedDesktopFrame(value: unknown): value is SharedDesktopFrame {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const frame = value as Record<string, unknown>
   return typeof frame.data_url === 'string' && typeof frame.width === 'number' && typeof frame.height === 'number'
+}
+
+function isSharedMicrophoneAudio(value: unknown): value is SharedMicrophoneAudio {
+  if (!isRecord(value)) return false
+  return typeof value.data_url === 'string' && value.data_url.startsWith('data:audio/')
+}
+
+export async function saveSharedMicrophoneAudio(
+  workspace: string,
+  audio: SharedMicrophoneAudio
+): Promise<SavedMicrophoneAudio> {
+  const match = /^data:(audio\/[a-z0-9.+-]+)(?:;[^,]*)?;base64,([a-z0-9+/=]+)$/i.exec(audio.data_url)
+  if (!match) throw new Error('Shared microphone audio is not a base64 audio data URL')
+  const bytes = Buffer.from(match[2], 'base64')
+  if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
+    throw new Error('Shared microphone audio chunk has an invalid size')
+  }
+  const mimeType = audio.mime_type || match[1]
+  const extension = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'm4a' : 'webm'
+  const directory = path.join(workspace, 'voice-captures')
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  const audioPath = path.join(directory, `${Date.now()}-${randomUUID()}.${extension}`)
+  await writeFile(audioPath, bytes, { mode: 0o600 })
+  return { path: audioPath, mime_type: mimeType, bytes: bytes.length }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

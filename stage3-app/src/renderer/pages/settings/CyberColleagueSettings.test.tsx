@@ -69,6 +69,8 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.microphoneListening': '正在听你说话',
     'settings.cyberColleague.microphoneNoSignal': '还没检测到声音，请靠近麦克风说话',
     'settings.cyberColleague.microphonePaused': '已经听到，停顿后会自动整理',
+    'settings.cyberColleague.microphonePermissionDenied':
+      '未获得麦克风权限。请在系统设置的“隐私与安全性”中允许 CyberColleague 后重试。',
     'settings.cyberColleague.microphoneWaiting': '正在等待设备连接',
     'settings.cyberColleague.newTask': '开始新任务',
     'settings.cyberColleague.operationFailed': '这轮工作没有完成',
@@ -267,6 +269,20 @@ describe('CyberColleagueSettings', () => {
       configurable: true,
       value: undefined
     })
+    class TestMediaRecorder extends EventTarget {
+      static isTypeSupported = vi.fn(() => true)
+      state: RecordingState = 'inactive'
+
+      start() {
+        this.state = 'recording'
+      }
+
+      stop() {
+        this.state = 'inactive'
+        this.dispatchEvent(new Event('stop'))
+      }
+    }
+    vi.stubGlobal('MediaRecorder', TestMediaRecorder)
   })
 
   it('checks readiness and restores the project overview', async () => {
@@ -340,9 +356,14 @@ describe('CyberColleagueSettings', () => {
       getAudioTracks: () => [],
       getVideoTracks: () => [displayTrack]
     })
+    const microphoneStop = vi.fn()
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: microphoneStop }],
+      getAudioTracks: () => [{ stop: microphoneStop }]
+    })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getDisplayMedia }
+      value: { getDisplayMedia, getUserMedia }
     })
 
     const { unmount } = render(<CyberColleagueSettings />)
@@ -352,7 +373,10 @@ describe('CyberColleagueSettings', () => {
       audio: false,
       video: { frameRate: 8, displaySurface: 'monitor' }
     })
-    await waitFor(() => expect(request).toHaveBeenCalledWith('voice_capture_start', undefined, 'desktop:primary'))
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: false }))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('voice_capture_start', { source: 'renderer' }, 'desktop:primary')
+    )
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('desktop_frame_ingest', expect.any(Object), 'desktop:primary')
     )
@@ -361,6 +385,7 @@ describe('CyberColleagueSettings', () => {
     expect(screen.queryByRole('button', { name: '同事语音' })).not.toBeInTheDocument()
     unmount()
     expect(displayStop).toHaveBeenCalled()
+    expect(microphoneStop).toHaveBeenCalled()
   })
 
   it('shows live microphone activity so the user knows speech is being captured', async () => {
@@ -374,9 +399,13 @@ describe('CyberColleagueSettings', () => {
       getAudioTracks: () => [],
       getVideoTracks: () => [displayTrack]
     })
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: vi.fn() }],
+      getAudioTracks: () => [{ stop: vi.fn() }]
+    })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getDisplayMedia }
+      value: { getDisplayMedia, getUserMedia }
     })
     const normalRequest = request.getMockImplementation()!
     request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
@@ -411,16 +440,22 @@ describe('CyberColleagueSettings', () => {
       getAudioTracks: () => [],
       getVideoTracks: () => [displayTrack]
     })
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: vi.fn() }],
+      getAudioTracks: () => [{ stop: vi.fn() }]
+    })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getDisplayMedia }
+      value: { getDisplayMedia, getUserMedia }
     })
 
     render(<CyberColleagueSettings />)
     fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
-    await waitFor(() => expect(request).toHaveBeenCalledWith('voice_capture_stop', undefined, 'desktop:primary'))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('voice_capture_stop', { source: 'renderer' }, 'desktop:primary')
+    )
     await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
     expect(streamChat).not.toHaveBeenCalled()
     expect(displayTrack.stop).toHaveBeenCalled()
@@ -439,9 +474,13 @@ describe('CyberColleagueSettings', () => {
       getAudioTracks: () => [],
       getVideoTracks: () => [displayTrack]
     })
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: vi.fn() }],
+      getAudioTracks: () => [{ stop: vi.fn() }]
+    })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getDisplayMedia }
+      value: { getDisplayMedia, getUserMedia }
     })
     const normalRequest = request.getMockImplementation()!
     request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
@@ -456,7 +495,9 @@ describe('CyberColleagueSettings', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: '结束信息摄取' }))
 
-    await waitFor(() => expect(request).toHaveBeenCalledWith('voice_capture_stop', undefined, 'desktop:primary'))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('voice_capture_stop', { source: 'renderer' }, 'desktop:primary')
+    )
     await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
     expect(displayTrack.stop).toHaveBeenCalled()
     expect(await screen.findByRole('button', { name: '开始信息摄取' })).toBeInTheDocument()
@@ -474,9 +515,13 @@ describe('CyberColleagueSettings', () => {
       getAudioTracks: () => [],
       getVideoTracks: () => [displayTrack]
     })
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: vi.fn() }],
+      getAudioTracks: () => [{ stop: vi.fn() }]
+    })
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getDisplayMedia }
+      value: { getDisplayMedia, getUserMedia }
     })
 
     render(<CyberColleagueSettings />)

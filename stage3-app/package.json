@@ -1,6 +1,6 @@
 {
   "name": "CyberColleague",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "An end-to-end AI desktop colleague for meetings and collaborative work.",
   "desktopName": "CyberColleague.desktop",

@@ -4972,6 +4972,7 @@
       "microphoneMuted": "已静音",
       "microphoneNoSignal": "还没检测到声音，请靠近麦克风说话",
       "microphonePaused": "已经听到，停顿后会自动整理",
+      "microphonePermissionDenied": "未获得麦克风权限。请在系统设置的“隐私与安全性”中允许 CyberColleague 后重试。",
       "microphoneReceiving": "正在接收你的声音",
       "microphoneWaiting": "正在等待设备连接",
       "minimizeMeeting": "最小化会面",

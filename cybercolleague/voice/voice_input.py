@@ -68,6 +68,11 @@ class VoiceInput:
             paths.append(path)
         return self._transcribe_paths(paths)
 
+    def transcribe_file(self, audio_path: str) -> str:
+        """Transcribe one audio chunk captured by the desktop application."""
+        transcripts = self._transcribe_paths([audio_path])
+        return transcripts[0] if transcripts else ""
+
     def input_status(self) -> dict[str, Any]:
         """Expose live input activity for an honest desktop status indicator."""
         status_reader = getattr(self.recorder, "input_status", None)

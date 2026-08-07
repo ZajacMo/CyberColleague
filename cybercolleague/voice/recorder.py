@@ -14,6 +14,7 @@ from abc import ABC, abstractmethod
 from array import array
 from collections import deque
 from collections.abc import Callable
+from contextlib import suppress
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ class SoundDeviceRecorder(AudioRecorder):
         min_segment_seconds: float = 0.35,
         voice_rms_threshold: float = 420.0,
         pre_roll_seconds: float = 0.25,
+        open_timeout_seconds: float = 8.0,
     ) -> None:
         self.samplerate = samplerate
         self.channels = channels
@@ -50,7 +52,9 @@ class SoundDeviceRecorder(AudioRecorder):
         self.min_segment_seconds = max(0.1, min_segment_seconds)
         self.voice_rms_threshold = max(1.0, voice_rms_threshold)
         self.pre_roll_seconds = max(0.0, pre_roll_seconds)
+        self.open_timeout_seconds = max(1.0, open_timeout_seconds)
         self._stream: Any | None = None
+        self._last_error = ""
         self._frames: list[bytes] = []
         self._ready_segments: deque[bytes] = deque()
         self._pre_roll: deque[bytes] = deque()
@@ -72,6 +76,7 @@ class SoundDeviceRecorder(AudioRecorder):
             self._ensure_input_device(sd)
             with self._lock:
                 self._reset_buffers()
+            self._last_error = ""
 
             def callback(indata: Any, frames: int, time: Any, status: Any) -> None:
                 del frames, time
@@ -81,16 +86,52 @@ class SoundDeviceRecorder(AudioRecorder):
                 with self._lock:
                     self._accept_frame(audio, time_module=time_module())
 
-            self._stream = sd.InputStream(
-                samplerate=self.samplerate,
-                channels=self.channels,
-                dtype="int16",
-                callback=callback,
+            opened: list[Any] = []
+            errors: list[Exception] = []
+            completed = threading.Event()
+            cancelled = threading.Event()
+
+            def open_stream() -> None:
+                stream: Any | None = None
+                try:
+                    stream = sd.InputStream(
+                        samplerate=self.samplerate,
+                        channels=self.channels,
+                        dtype="int16",
+                        callback=callback,
+                    )
+                    stream.start()
+                    if cancelled.is_set():
+                        stream.stop()
+                        stream.close()
+                    else:
+                        opened.append(stream)
+                except Exception as exc:  # noqa: BLE001 - device errors cross a worker boundary.
+                    errors.append(exc)
+                    if stream is not None:
+                        with suppress(Exception):
+                            stream.close()
+                finally:
+                    completed.set()
+
+            worker = threading.Thread(
+                target=open_stream,
+                name="cybercolleague-microphone-open",
+                daemon=True,
             )
-            self._stream.start()
+            worker.start()
+            if not completed.wait(self.open_timeout_seconds):
+                cancelled.set()
+                self._last_error = "microphone device open timed out"
+                self._warn_once(self._last_error)
+                return False
+            if errors or not opened:
+                raise errors[0] if errors else RuntimeError("microphone device did not open")
+            self._stream = opened[0]
             return True
         except Exception as exc:  # noqa: BLE001 - microphone input is optional.
             self._stream = None
+            self._last_error = str(exc)
             self._warn_once(f"microphone recording unavailable: {exc}")
             return False
 
@@ -117,7 +158,7 @@ class SoundDeviceRecorder(AudioRecorder):
             audio = self._ready_segments.popleft() if self._ready_segments else b""
         return self._write_wav(audio)
 
-    def input_status(self) -> dict[str, float | bool]:
+    def input_status(self) -> dict[str, float | bool | str]:
         """Return an observable microphone level without exposing raw audio."""
         with self._lock:
             normalized_level = min(
@@ -129,6 +170,7 @@ class SoundDeviceRecorder(AudioRecorder):
                 "audio_level": round(normalized_level, 3),
                 "speech_active": self._latest_voiced,
                 "has_detected_speech": self._has_detected_speech,
+                "error": self._last_error,
             }
 
     def stop_segments(self) -> list[str]:
@@ -286,13 +328,14 @@ class NullRecorder(AudioRecorder):
         """Return no final segments."""
         return []
 
-    def input_status(self) -> dict[str, float | bool]:
+    def input_status(self) -> dict[str, float | bool | str]:
         """Report that no microphone stream is available."""
         return {
             "recording": False,
             "audio_level": 0.0,
             "speech_active": False,
             "has_detected_speech": False,
+            "error": "microphone recorder is unavailable",
         }
 
     def record_until_stop(self, *, on_started: Callable[[], None] | None = None) -> str | None:

@@ -138,6 +138,59 @@ def test_desktop_voice_capture_starts_and_returns_the_transcript(monkeypatch):
     assert bridge.live.history[-1].content == "我已经理解项目背景。还需要确认截止时间。"
 
 
+def test_renderer_microphone_chunks_bypass_python_device_capture(monkeypatch):
+    """The signed Electron app owns macOS microphone access and streams chunks to STT."""
+
+    class FakeRecorder:
+        pass
+
+    class FakeTranscriber:
+        warmed = False
+
+        def warm_up(self) -> None:
+            self.warmed = True
+
+    class FakeVoiceInput:
+        recorder = FakeRecorder()
+        stt = FakeTranscriber()
+
+        def start(self) -> bool:
+            raise AssertionError("Python must not open the microphone for renderer capture")
+
+        def transcribe_file(self, audio_path: str) -> str:
+            assert audio_path == "/tmp/desktop-audio.webm"
+            return "这里是中文 and this is English"
+
+    voice_input = FakeVoiceInput()
+    monkeypatch.setattr("cybercolleague.bridge._desktop_voice_input", lambda _live: voice_input)
+    bridge = _bridge()
+
+    started = handle_request(
+        bridge,
+        {"id": 1, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    chunk = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/desktop-audio.webm"},
+        },
+    )
+    stopped = handle_request(
+        bridge,
+        {"id": 3, "method": "voice_capture_stop", "params": {"source": "renderer"}},
+    )
+
+    assert started["result"]["started"] is True
+    assert started["result"]["recorder"] == "ElectronMediaRecorder"
+    assert voice_input.stt.warmed is True
+    assert chunk["result"]["segments"] == ["这里是中文 and this is English"]
+    assert chunk["result"]["segments_ingested"] == 1
+    assert stopped["result"]["transcript"] == "这里是中文 and this is English"
+    assert stopped["result"]["transcribed"] is True
+
+
 def test_desktop_voice_capture_rebuilds_a_failed_cold_start(monkeypatch):
     """A transient first microphone adapter is replaced without an app restart."""
 
@@ -187,7 +240,9 @@ def test_offline_intake_finalizes_from_the_current_speech_without_waiting_for_an
         def stop_and_transcribe_segments(self) -> list[str]:
             return ["课程设计需要把实际问题抽象成数据结构", "最后要交代码和演示结果"]
 
-    monkeypatch.setattr("cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput())
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
     bridge = _offline_bridge()
 
     handle_request(bridge, {"id": 1, "method": "voice_capture_start", "params": {}})

@@ -30,6 +30,7 @@ def test_null_recorder_returns_no_audio():
         "audio_level": 0.0,
         "speech_active": False,
         "has_detected_speech": False,
+        "error": "microphone recorder is unavailable",
     }
 
 
@@ -85,6 +86,18 @@ def test_voice_input_transcribes_and_deletes_temp_audio():
     voice_input = VoiceInput(recorder=FakeRecorder(temp_path), stt=FakeSTT())
 
     assert voice_input.stop_and_transcribe() == "你好，继续看这个页面"
+    assert not Path(temp_path).exists()
+
+
+def test_voice_input_transcribes_desktop_audio_chunk_and_deletes_it():
+    """Electron-owned microphone chunks use the same bilingual STT adapter."""
+    with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as temp:
+        temp_path = temp.name
+        temp.write(b"fake audio")
+
+    voice_input = VoiceInput(recorder=NullRecorder(), stt=FakeSTT())
+
+    assert voice_input.transcribe_file(temp_path) == "你好，继续看这个页面"
     assert not Path(temp_path).exists()
 
 

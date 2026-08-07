@@ -13,6 +13,7 @@ type DesktopCaptureResponse = {
 
 type VoiceCaptureActivityResponse = {
   audio_level?: number
+  error?: string
   has_detected_speech?: boolean
   segments?: unknown
   segments_ingested?: number
@@ -24,8 +25,6 @@ type VoiceCaptureStartResponse = VoiceCaptureActivityResponse & {
 }
 
 type VoiceCaptureStopResponse = VoiceCaptureActivityResponse
-
-type VoiceCapturePollResponse = VoiceCaptureActivityResponse
 
 type VoiceActivity = {
   audioLevel: number
@@ -39,16 +38,22 @@ type CyberColleagueMeetingRoomProps = {
   onError: (message: string) => void
 }
 
-const VOICE_POLL_SETTLE_TIMEOUT_MS = 2_000
+const AUDIO_CHUNK_INTERVAL_MS = 5_000
 const EMPTY_VOICE_ACTIVITY: VoiceActivity = { audioLevel: 0, heardSpeech: false, speaking: false }
 
 export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: CyberColleagueMeetingRoomProps) {
   const { t } = useTranslation()
   const videoRef = useRef<HTMLVideoElement>(null)
   const displayStreamRef = useRef<MediaStream | null>(null)
+  const microphoneStreamRef = useRef<MediaStream | null>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunkIntervalRef = useRef<number | null>(null)
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const audioLevelIntervalRef = useRef<number | null>(null)
+  const voiceChunkQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const voiceChunkErrorRef = useRef<Error | null>(null)
   const voiceStartedRef = useRef(false)
   const voiceSegmentCountRef = useRef(0)
-  const voicePollRef = useRef<Promise<void> | null>(null)
   const finishingRef = useRef(false)
   const captureBusyRef = useRef(false)
   const captureErrorReportedRef = useRef(false)
@@ -85,6 +90,88 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     if (videoRef.current) videoRef.current.srcObject = null
   }, [])
 
+  const stopMicrophoneStream = useCallback(() => {
+    if (audioChunkIntervalRef.current !== null) {
+      window.clearInterval(audioChunkIntervalRef.current)
+      audioChunkIntervalRef.current = null
+    }
+    if (audioLevelIntervalRef.current !== null) {
+      window.clearInterval(audioLevelIntervalRef.current)
+      audioLevelIntervalRef.current = null
+    }
+    const audioContext = audioContextRef.current
+    audioContextRef.current = null
+    if (audioContext && audioContext.state !== 'closed') void audioContext.close()
+    const stream = microphoneStreamRef.current
+    microphoneStreamRef.current = null
+    stream?.getTracks().forEach((track) => track.stop())
+  }, [])
+
+  const startMicrophoneMeter = useCallback((stream: MediaStream) => {
+    const AudioContextConstructor =
+      window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioContextConstructor) return
+    const context = new AudioContextConstructor()
+    const analyser = context.createAnalyser()
+    analyser.fftSize = 256
+    context.createMediaStreamSource(stream).connect(analyser)
+    const levels = new Uint8Array(analyser.fftSize)
+    audioContextRef.current = context
+    void context.resume()
+    audioLevelIntervalRef.current = window.setInterval(() => {
+      analyser.getByteTimeDomainData(levels)
+      let sum = 0
+      for (const value of levels) {
+        const centered = (value - 128) / 128
+        sum += centered * centered
+      }
+      const level = Math.min(1, Math.sqrt(sum / levels.length) * 5)
+      const speaking = level >= 0.06
+      setVoiceActivity((current) => ({
+        audioLevel: level,
+        heardSpeech: current.heardSpeech || speaking,
+        speaking
+      }))
+    }, 120)
+  }, [])
+
+  const queueAudioChunk = useCallback(
+    (blob: Blob) => {
+      if (blob.size === 0) return
+      voiceChunkQueueRef.current = voiceChunkQueueRef.current
+        .then(async () => {
+          const dataUrl = await blobToDataUrl(blob)
+          const response = (await window.api.cyberColleague.request(
+            'voice_capture_chunk',
+            { data_url: dataUrl, mime_type: blob.type || 'audio/webm' },
+            CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+          )) as VoiceCaptureActivityResponse
+          applyVoiceActivity(response)
+        })
+        .catch((error) => {
+          voiceChunkErrorRef.current = error instanceof Error ? error : new Error(String(error))
+        })
+    },
+    [applyVoiceActivity]
+  )
+
+  const stopAudioRecorder = useCallback(async () => {
+    if (audioChunkIntervalRef.current !== null) {
+      window.clearInterval(audioChunkIntervalRef.current)
+      audioChunkIntervalRef.current = null
+    }
+    const recorder = mediaRecorderRef.current
+    mediaRecorderRef.current = null
+    if (recorder?.state === 'recording') {
+      await new Promise<void>((resolve) => {
+        recorder.addEventListener('stop', () => resolve(), { once: true })
+        recorder.stop()
+      })
+    }
+    await voiceChunkQueueRef.current
+    if (voiceChunkErrorRef.current) throw voiceChunkErrorRef.current
+  }, [])
+
   const captureDesktopFrame = useCallback(async () => {
     if (captureBusyRef.current) return false
     const video = videoRef.current
@@ -110,25 +197,6 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     }
   }, [onError, t])
 
-  const pollVoiceSegments = useCallback(() => {
-    if (!voiceStartedRef.current) return Promise.resolve()
-    if (voicePollRef.current) return voicePollRef.current
-
-    const poll = window.api.cyberColleague
-      .request('voice_capture_poll', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
-      .then((result) => {
-        applyVoiceActivity(result as VoiceCapturePollResponse)
-      })
-      .catch(() => {
-        onError(t('settings.cyberColleague.voiceCaptureFailed'))
-      })
-      .finally(() => {
-        if (voicePollRef.current === poll) voicePollRef.current = null
-      })
-    voicePollRef.current = poll
-    return poll
-  }, [applyVoiceActivity, onError, t])
-
   const finishIntake = useCallback(async () => {
     if (finishingRef.current || !voiceStartedRef.current) return
     finishingRef.current = true
@@ -137,14 +205,12 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
 
     let finishingStep: 'voice' | 'model' = 'voice'
     try {
-      // A frame ingest or an in-flight polling request must never keep the stop
-      // button spinning forever. The regular capture loop has already retained
-      // the latest usable screen frame, so stopping can close the display stream
-      // immediately and only wait briefly for an active speech poll to settle.
-      await settleWithin(voicePollRef.current, VOICE_POLL_SETTLE_TIMEOUT_MS)
+      // Stop the browser-owned recorder first so its last partial sentence is
+      // queued before the bridge creates the final intake reply.
+      await stopAudioRecorder()
       const response = (await window.api.cyberColleague.request(
         'voice_capture_stop',
-        undefined,
+        { source: 'renderer' },
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as VoiceCaptureStopResponse
       voiceStartedRef.current = false
@@ -170,16 +236,22 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       )
     } finally {
       stopDisplayStream()
+      stopMicrophoneStream()
       finishingRef.current = false
       setElapsedSeconds(0)
       setState('idle')
     }
-  }, [applyVoiceActivity, onComplete, onError, stopDisplayStream, t])
+  }, [applyVoiceActivity, onComplete, onError, stopAudioRecorder, stopDisplayStream, stopMicrophoneStream, t])
 
   finishIntakeRef.current = () => void finishIntake()
 
   const startIntake = useCallback(async () => {
-    if (state !== 'idle' || !navigator.mediaDevices?.getDisplayMedia) {
+    if (
+      state !== 'idle' ||
+      !navigator.mediaDevices?.getDisplayMedia ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
       if (state === 'idle') onError(t('settings.cyberColleague.mediaUnavailable'))
       return
     }
@@ -190,6 +262,8 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     setVoiceSegmentCount(0)
     setLatestTranscript('')
     setVoiceActivity(EMPTY_VOICE_ACTIVITY)
+    voiceChunkQueueRef.current = Promise.resolve()
+    voiceChunkErrorRef.current = null
     captureErrorReportedRef.current = false
     setState('starting')
 
@@ -208,26 +282,64 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       return
     }
 
+    let microphoneStream: MediaStream
+    let microphoneRecorder: MediaRecorder
+    try {
+      microphoneStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+      if (microphoneStream.getAudioTracks().length === 0) throw new Error('No microphone track')
+      microphoneStreamRef.current = microphoneStream
+      startMicrophoneMeter(microphoneStream)
+      microphoneRecorder = createMicrophoneRecorder(microphoneStream)
+    } catch {
+      displayStream.getTracks().forEach((track) => track.stop())
+      stopMicrophoneStream()
+      onError(t('settings.cyberColleague.microphonePermissionDenied'))
+      setState('idle')
+      return
+    }
+
     try {
       const voice = (await window.api.cyberColleague.request(
         'voice_capture_start',
-        undefined,
+        { source: 'renderer' },
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as VoiceCaptureStartResponse
-      if (!voice?.started) throw new Error('Voice capture did not start')
+      if (!voice?.started) throw new Error(voice?.error || 'Voice capture did not start')
       applyVoiceActivity(voice)
 
       voiceStartedRef.current = true
+      microphoneRecorder.addEventListener('dataavailable', (event) => {
+        const data = (event as BlobEvent).data
+        if (data) queueAudioChunk(data)
+      })
+      mediaRecorderRef.current = microphoneRecorder
+      microphoneRecorder.start()
+      audioChunkIntervalRef.current = window.setInterval(() => {
+        const currentRecorder = mediaRecorderRef.current
+        if (!currentRecorder || currentRecorder.state !== 'recording') return
+        currentRecorder.stop()
+        const nextRecorder = createMicrophoneRecorder(microphoneStream)
+        nextRecorder.addEventListener('dataavailable', (event) => {
+          const data = (event as BlobEvent).data
+          if (data) queueAudioChunk(data)
+        })
+        mediaRecorderRef.current = nextRecorder
+        nextRecorder.start()
+      }, AUDIO_CHUNK_INTERVAL_MS)
       displayStreamRef.current = displayStream
       const displayTrack = displayStream.getVideoTracks()[0]
       displayTrack?.addEventListener('ended', () => finishIntakeRef.current(), { once: true })
       setState('active')
     } catch {
       displayStream.getTracks().forEach((track) => track.stop())
+      const recorder = mediaRecorderRef.current
+      mediaRecorderRef.current = null
+      if (recorder?.state === 'recording') recorder.stop()
+      stopMicrophoneStream()
       onError(t('settings.cyberColleague.voiceCaptureFailed'))
       setState('idle')
     }
-  }, [applyVoiceActivity, onError, state, t])
+  }, [applyVoiceActivity, onError, queueAudioChunk, startMicrophoneMeter, state, stopMicrophoneStream, t])
 
   useEffect(() => {
     if (state !== 'active') return
@@ -237,25 +349,31 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
 
     const initialCapture = window.setTimeout(() => void captureDesktopFrame(), 350)
     const captureInterval = window.setInterval(() => void captureDesktopFrame(), 4000)
-    const voiceInterval = window.setInterval(() => void pollVoiceSegments(), 800)
     const clockInterval = window.setInterval(() => setElapsedSeconds((value) => value + 1), 1000)
     return () => {
       window.clearTimeout(initialCapture)
       window.clearInterval(captureInterval)
-      window.clearInterval(voiceInterval)
       window.clearInterval(clockInterval)
     }
-  }, [captureDesktopFrame, pollVoiceSegments, state])
+  }, [captureDesktopFrame, state])
 
   useEffect(
     () => () => {
       stopDisplayStream()
+      const recorder = mediaRecorderRef.current
+      mediaRecorderRef.current = null
+      if (recorder?.state === 'recording') recorder.stop()
+      stopMicrophoneStream()
       if (voiceStartedRef.current) {
         voiceStartedRef.current = false
-        void window.api.cyberColleague.request('voice_capture_stop', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+        void window.api.cyberColleague.request(
+          'voice_capture_stop',
+          { source: 'renderer' },
+          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+        )
       }
     },
-    [stopDisplayStream]
+    [stopDisplayStream, stopMicrophoneStream]
   )
 
   const microphoneStatus =
@@ -391,19 +509,20 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
   )
 }
 
-async function settleWithin(promise: Promise<unknown> | null, timeoutMs: number): Promise<void> {
-  if (!promise) return
-  let timer: number | undefined
-  await Promise.race([
-    promise.then(
-      () => undefined,
-      () => undefined
-    ),
-    new Promise<void>((resolve) => {
-      timer = window.setTimeout(resolve, timeoutMs)
-    })
-  ])
-  if (timer !== undefined) window.clearTimeout(timer)
+function createMicrophoneRecorder(stream: MediaStream): MediaRecorder {
+  const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+  const mimeType = preferredTypes.find((candidate) => MediaRecorder.isTypeSupported(candidate))
+  return mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () =>
+      typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Microphone chunk encoding failed'))
+    reader.onerror = () => reject(reader.error || new Error('Microphone chunk encoding failed'))
+    reader.readAsDataURL(blob)
+  })
 }
 
 function formatDuration(seconds: number): string {

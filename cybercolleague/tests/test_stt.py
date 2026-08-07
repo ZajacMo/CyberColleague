@@ -114,8 +114,8 @@ def test_openai_whisper_returns_empty_on_request_failure(monkeypatch, tmp_path):
     assert OpenAIWhisperSTT().transcribe(str(audio)) == ""
 
 
-def test_faster_whisper_transcribe_uses_chinese_language(monkeypatch):
-    """Test faster-whisper is explicitly asked to transcribe Chinese."""
+def test_faster_whisper_transcribe_auto_detects_chinese_and_english(monkeypatch):
+    """Test faster-whisper keeps bilingual project vocabulary without forcing one language."""
     calls = []
 
     class Segment:
@@ -147,13 +147,14 @@ def test_faster_whisper_transcribe_uses_chinese_language(monkeypatch):
         (
             "audio.wav",
             {
-                "language": "zh",
                 "beam_size": 5,
-                "vad_filter": True,
+                "vad_filter": False,
                 "condition_on_previous_text": False,
                 "initial_prompt": (
-                    "以下是用户用中文或英文介绍电脑上的项目、论文、代码、"
-                    "数据集、baseline、课程作业和实验结果。"
+                    "The user is describing a project in Chinese or English, including papers, code, "
+                    "datasets, baselines, coursework, and experimental results. "
+                    "CyberColleague means 赛博同事。"
+                    "以下是用户用中文或英文介绍电脑上的项目、论文、代码、数据集、baseline、课程作业和实验结果。"
                 ),
             },
         )

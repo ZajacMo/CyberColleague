@@ -63,16 +63,19 @@ class FasterWhisperSTT(SpeechToText):
             model = self._load_model()
             segments, _info = model.transcribe(
                 audio_path,
-                language="zh",
                 beam_size=5,
-                vad_filter=True,
+                vad_filter=False,
                 condition_on_previous_text=False,
                 initial_prompt=(
-                    "以下是用户用中文或英文介绍电脑上的项目、论文、代码、"
-                    "数据集、baseline、课程作业和实验结果。"
+                    "The user is describing a project in Chinese or English, including papers, code, "
+                    "datasets, baselines, coursework, and experimental results. "
+                    "CyberColleague means 赛博同事。"
+                    "以下是用户用中文或英文介绍电脑上的项目、论文、代码、数据集、baseline、课程作业和实验结果。"
                 ),
             )
-            return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
+            return " ".join(
+                segment.text.strip() for segment in segments if segment.text.strip()
+            ).strip()
         except Exception as exc:  # noqa: BLE001 - STT is optional runtime capability.
             self._warn_once(f"faster-whisper transcription failed: {exc}")
             return ""
@@ -126,7 +129,9 @@ class OpenAIWhisperSTT(SpeechToText):
         except Exception:  # noqa: BLE001 - STT must remain optional when settings fail.
             settings = None
         self.api_key = api_key if api_key is not None else getattr(settings, "asr_api_key", "")
-        configured_base_url = base_url if base_url is not None else getattr(settings, "asr_base_url", "")
+        configured_base_url = (
+            base_url if base_url is not None else getattr(settings, "asr_base_url", "")
+        )
         configured_model = model if model is not None else getattr(settings, "asr_model", "")
         self.base_url = configured_base_url or "https://api.openai.com/v1"
         self.model = configured_model or "whisper-1"
@@ -167,14 +172,14 @@ class OpenAIWhisperSTT(SpeechToText):
                 f"--{boundary}\r\n"
                 'Content-Disposition: form-data; name="model"\r\n\r\n'
                 f"{self.model}\r\n"
-            ).encode("utf-8"),
+            ).encode(),
             (
                 f"--{boundary}\r\n"
                 f'Content-Disposition: form-data; name="file"; filename="{path.name}"\r\n'
                 f"Content-Type: {mime_type}\r\n\r\n"
-            ).encode("utf-8"),
+            ).encode(),
             audio_bytes,
-            f"\r\n--{boundary}--\r\n".encode("utf-8"),
+            f"\r\n--{boundary}--\r\n".encode(),
         ]
         return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 

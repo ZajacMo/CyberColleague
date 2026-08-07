@@ -174,6 +174,21 @@ def _dispatch(
         voice_input = _desktop_voice_input(live)
         live._intake_segment_count = 0
         live._active_intake_segments = []
+        if _param_text(params, "source") == "renderer":
+            live._voice_capture_source = "renderer"
+            warm_up = getattr(voice_input.stt, "warm_up", None)
+            if callable(warm_up):
+                warm_up()
+            return {
+                "started": True,
+                "recording": True,
+                "recorder": "ElectronMediaRecorder",
+                "transcriber": voice_input.stt.__class__.__name__,
+                "audio_level": 0.0,
+                "speech_active": False,
+                "has_detected_speech": False,
+            }
+        live._voice_capture_source = "python"
         started = bool(voice_input.start())
         if not started:
             # A first macOS microphone open can race the TCC permission/device
@@ -187,6 +202,24 @@ def _dispatch(
             "transcriber": voice_input.stt.__class__.__name__,
             **_voice_input_status(voice_input),
         }
+    if method == "voice_capture_chunk":
+        if getattr(live, "_voice_capture_source", "") != "renderer":
+            raise ValueError("renderer voice capture is not active")
+        audio_path = _required_param_text(params, "path")
+        voice_input = _desktop_voice_input(live)
+        transcribe_file = getattr(voice_input, "transcribe_file", None)
+        if not callable(transcribe_file):
+            raise ValueError("voice transcriber cannot accept desktop audio")
+        transcript = str(transcribe_file(audio_path)).strip()
+        segments = [transcript] if transcript else []
+        _queue_voice_segments(live, segments)
+        return {
+            "segments": segments,
+            "segments_ingested": len(segments),
+            "pending_intake": live.pending_intake(),
+            "recording": True,
+            "has_detected_speech": bool(transcript),
+        }
     if method == "voice_capture_poll":
         voice_input = _desktop_voice_input(live)
         transcribe_ready = getattr(voice_input, "transcribe_ready_segments", None)
@@ -199,6 +232,19 @@ def _dispatch(
             **_voice_input_status(voice_input),
         }
     if method == "voice_capture_stop":
+        if getattr(live, "_voice_capture_source", "") == "renderer":
+            active_segments = list(getattr(live, "_active_intake_segments", []))
+            live._voice_capture_source = ""
+            transcript = " ".join(active_segments).strip()
+            return {
+                "transcript": transcript,
+                "segments": [],
+                "segments_ingested": 0,
+                "transcribed": bool(transcript),
+                "pending_intake": live.pending_intake(),
+                "recording": False,
+                "has_detected_speech": bool(transcript),
+            }
         voice_input = _desktop_voice_input(live)
         stop_segmented = getattr(voice_input, "stop_and_transcribe_segments", None)
         if callable(stop_segmented):

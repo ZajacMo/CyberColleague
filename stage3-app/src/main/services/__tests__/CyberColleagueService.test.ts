@@ -230,6 +230,44 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
+  it('saves Electron microphone chunks and sends only their local path to the bridge', async () => {
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const microphoneAudioSave = vi.fn().mockResolvedValue({
+      path: '/mock/voice/chunk.webm',
+      mime_type: 'audio/webm;codecs=opus',
+      bytes: 128
+    })
+    const service = new CyberColleagueService(50, undefined, undefined, undefined, microphoneAudioSave)
+    const audio = {
+      data_url: 'data:audio/webm;codecs=opus;base64,YXVkaW8=',
+      mime_type: 'audio/webm;codecs=opus'
+    }
+
+    const response = service.request('voice_capture_chunk', audio, 'desktop:primary')
+    await Promise.resolve()
+    await Promise.resolve()
+    const payload = JSON.parse(bridge.stdin.write.mock.calls[0][0])
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":1,"ok":true,"result":{"segments":["中英双语说明"],"segments_ingested":1}}\n')
+    )
+
+    await expect(response).resolves.toEqual({ segments: ['中英双语说明'], segments_ingested: 1 })
+    expect(microphoneAudioSave).toHaveBeenCalledWith('/mock/feature.cybercolleague.state', audio)
+    expect(payload).toMatchObject({
+      method: 'voice_capture_chunk',
+      params: {
+        path: '/mock/voice/chunk.webm',
+        mime_type: 'audio/webm;codecs=opus',
+        bytes: 128
+      },
+      session_key: 'desktop:primary'
+    })
+    expect(payload.params).not.toHaveProperty('data_url')
+    service.stop()
+  })
+
   it('shares the primary display through a stable Electron source', async () => {
     const setDisplayMediaRequestHandler = vi.fn()
     Object.assign(session.defaultSession, { setDisplayMediaRequestHandler })

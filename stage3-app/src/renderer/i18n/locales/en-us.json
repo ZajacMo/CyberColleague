@@ -4972,6 +4972,7 @@
       "microphoneMuted": "Muted",
       "microphoneNoSignal": "No voice detected yet. Move closer to the microphone",
       "microphonePaused": "Voice detected. A pause will organize this part",
+      "microphonePermissionDenied": "Microphone access was not granted. Allow CyberColleague in System Settings, then try again.",
       "microphoneReceiving": "Receiving your voice",
       "microphoneWaiting": "Waiting for the device",
       "minimizeMeeting": "Minimize meeting",
