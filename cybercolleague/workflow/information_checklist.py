@@ -306,12 +306,12 @@ def _slots_from_json(data: dict[str, Any]) -> list[InfoSlot]:
 
 def _fallback_slots() -> list[InfoSlot]:
     descriptions = {
-        ContextRole.GOAL: "What outcome should this task achieve?",
-        ContextRole.CURRENT_STATE: "What is the current state or starting point?",
-        ContextRole.CONSTRAINT: "What constraints, requirements, or limits apply?",
-        ContextRole.PROBLEM: "What problem or blocker needs to be addressed?",
-        ContextRole.BACKGROUND: "What background context matters for this task?",
-        ContextRole.REFERENCE: "What files, images, links, or references should be used?",
+        ContextRole.GOAL: "这项任务最终需要交付什么结果？",
+        ContextRole.CURRENT_STATE: "项目目前做到什么程度，需要从哪里开始？",
+        ContextRole.CONSTRAINT: "有哪些要求、限制、截止时间或预算边界？",
+        ContextRole.PROBLEM: "当前最需要解决的问题或阻碍是什么？",
+        ContextRole.BACKGROUND: "有哪些背景信息会影响这项工作？",
+        ContextRole.REFERENCE: "需要参考哪些文件、图片、链接或已有项目？",
     }
     return [
         InfoSlot(key=role.value, description=description)

@@ -64,7 +64,11 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.materialsTitle': '项目材料',
     'settings.cyberColleague.microphone': '麦克风',
     'settings.cyberColleague.microphoneConnected': '已连接，请说话检查音量',
+    'settings.cyberColleague.microphoneHearing': '正在听到你的声音',
+    'settings.cyberColleague.microphoneLevel': '麦克风输入强度',
     'settings.cyberColleague.microphoneListening': '正在听你说话',
+    'settings.cyberColleague.microphoneNoSignal': '还没检测到声音，请靠近麦克风说话',
+    'settings.cyberColleague.microphonePaused': '已经听到，停顿后会自动整理',
     'settings.cyberColleague.microphoneWaiting': '正在等待设备连接',
     'settings.cyberColleague.newTask': '开始新任务',
     'settings.cyberColleague.operationFailed': '这轮工作没有完成',
@@ -91,12 +95,21 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.startVideoMeeting': '共享整个屏幕',
     'settings.cyberColleague.status.NEW': '准备中',
     'settings.cyberColleague.stopIntake': '结束信息摄取',
-    'settings.cyberColleague.title': 'CyberColleague 工作台'
+    'settings.cyberColleague.title': 'CyberColleague 工作台',
+    'settings.cyberColleague.voiceLatestTranscript': '刚刚听到：{{text}}',
+    'settings.cyberColleague.voiceSegmentsCollected': '已收集 {{count}} 段',
+    'settings.cyberColleague.voiceTranscriptEmpty': '这次没有识别到语音内容，请确认麦克风后重新开始。'
   }
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string) => messages[key] || key
+      t: (key: string, values?: Record<string, unknown>) => {
+        let message = messages[key] || key
+        for (const [name, value] of Object.entries(values || {})) {
+          message = message.replaceAll(`{{${name}}}`, String(value))
+        }
+        return message
+      }
     })
   }
 })
@@ -348,6 +361,43 @@ describe('CyberColleagueSettings', () => {
     expect(screen.queryByRole('button', { name: '同事语音' })).not.toBeInTheDocument()
     unmount()
     expect(displayStop).toHaveBeenCalled()
+  })
+
+  it('shows live microphone activity so the user knows speech is being captured', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = {
+      addEventListener: vi.fn(),
+      stop: vi.fn()
+    }
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia }
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'voice_capture_start') {
+        return Promise.resolve({
+          started: true,
+          audio_level: 0.8,
+          speech_active: true,
+          has_detected_speech: true
+        })
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    const { unmount } = render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+
+    expect(await screen.findByText('正在听到你的声音')).toBeInTheDocument()
+    expect(screen.getByText('已收集 0 段')).toBeInTheDocument()
+    expect(screen.getByLabelText('麦克风输入强度')).toBeInTheDocument()
+    unmount()
   })
 
   it('ends phase one with one final reply instead of sending the whole transcript as chat', async () => {

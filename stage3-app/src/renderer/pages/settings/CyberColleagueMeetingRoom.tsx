@@ -11,16 +11,26 @@ type DesktopCaptureResponse = {
   captured?: boolean
 }
 
-type VoiceCaptureStartResponse = {
+type VoiceCaptureActivityResponse = {
+  audio_level?: number
+  has_detected_speech?: boolean
+  segments?: unknown
+  segments_ingested?: number
+  speech_active?: boolean
+}
+
+type VoiceCaptureStartResponse = VoiceCaptureActivityResponse & {
   started?: boolean
 }
 
-type VoiceCaptureStopResponse = {
-  segments_ingested?: number
-}
+type VoiceCaptureStopResponse = VoiceCaptureActivityResponse
 
-type VoiceCapturePollResponse = {
-  segments_ingested?: number
+type VoiceCapturePollResponse = VoiceCaptureActivityResponse
+
+type VoiceActivity = {
+  audioLevel: number
+  heardSpeech: boolean
+  speaking: boolean
 }
 
 type CyberColleagueMeetingRoomProps = {
@@ -30,6 +40,7 @@ type CyberColleagueMeetingRoomProps = {
 }
 
 const VOICE_POLL_SETTLE_TIMEOUT_MS = 2_000
+const EMPTY_VOICE_ACTIVITY: VoiceActivity = { audioLevel: 0, heardSpeech: false, speaking: false }
 
 export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: CyberColleagueMeetingRoomProps) {
   const { t } = useTranslation()
@@ -44,6 +55,28 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
   const finishIntakeRef = useRef<() => void>(() => undefined)
   const [state, setState] = useState<IntakeState>('idle')
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [voiceActivity, setVoiceActivity] = useState<VoiceActivity>(EMPTY_VOICE_ACTIVITY)
+  const [voiceSegmentCount, setVoiceSegmentCount] = useState(0)
+  const [latestTranscript, setLatestTranscript] = useState('')
+
+  const applyVoiceActivity = useCallback((response?: VoiceCaptureActivityResponse) => {
+    if (!response) return
+    const ingested = Math.max(0, Number(response.segments_ingested || 0))
+    if (ingested > 0) {
+      voiceSegmentCountRef.current += ingested
+      setVoiceSegmentCount(voiceSegmentCountRef.current)
+    }
+    const segments = Array.isArray(response.segments)
+      ? response.segments.filter((segment): segment is string => typeof segment === 'string' && Boolean(segment.trim()))
+      : []
+    if (segments.length > 0) setLatestTranscript(segments.at(-1)?.trim() || '')
+    setVoiceActivity((current) => ({
+      audioLevel:
+        typeof response.audio_level === 'number' ? Math.min(1, Math.max(0, response.audio_level)) : current.audioLevel,
+      heardSpeech: Boolean(response.has_detected_speech) || current.heardSpeech,
+      speaking: Boolean(response.speech_active)
+    }))
+  }, [])
 
   const stopDisplayStream = useCallback(() => {
     const stream = displayStreamRef.current
@@ -84,8 +117,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     const poll = window.api.cyberColleague
       .request('voice_capture_poll', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
       .then((result) => {
-        const response = result as VoiceCapturePollResponse
-        voiceSegmentCountRef.current += Number(response?.segments_ingested || 0)
+        applyVoiceActivity(result as VoiceCapturePollResponse)
       })
       .catch(() => {
         onError(t('settings.cyberColleague.voiceCaptureFailed'))
@@ -95,7 +127,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       })
     voicePollRef.current = poll
     return poll
-  }, [onError, t])
+  }, [applyVoiceActivity, onError, t])
 
   const finishIntake = useCallback(async () => {
     if (finishingRef.current || !voiceStartedRef.current) return
@@ -116,11 +148,14 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as VoiceCaptureStopResponse
       voiceStartedRef.current = false
-      voiceSegmentCountRef.current += Number(response?.segments_ingested || 0)
+      applyVoiceActivity(response)
+      if (voiceSegmentCountRef.current === 0) {
+        onError(t('settings.cyberColleague.voiceTranscriptEmpty'))
+        return
+      }
       finishingStep = 'model'
       await window.api.cyberColleague.request('intake_finalize', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
       await onComplete()
-      if (voiceSegmentCountRef.current === 0) onError(t('settings.cyberColleague.voiceTranscriptEmpty'))
     } catch (error) {
       voiceStartedRef.current = false
       const message = normalizeMeetingError(error)
@@ -139,7 +174,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       setElapsedSeconds(0)
       setState('idle')
     }
-  }, [onComplete, onError, stopDisplayStream, t])
+  }, [applyVoiceActivity, onComplete, onError, stopDisplayStream, t])
 
   finishIntakeRef.current = () => void finishIntake()
 
@@ -152,6 +187,9 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     onError('')
     setElapsedSeconds(0)
     voiceSegmentCountRef.current = 0
+    setVoiceSegmentCount(0)
+    setLatestTranscript('')
+    setVoiceActivity(EMPTY_VOICE_ACTIVITY)
     captureErrorReportedRef.current = false
     setState('starting')
 
@@ -177,6 +215,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as VoiceCaptureStartResponse
       if (!voice?.started) throw new Error('Voice capture did not start')
+      applyVoiceActivity(voice)
 
       voiceStartedRef.current = true
       displayStreamRef.current = displayStream
@@ -188,7 +227,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       onError(t('settings.cyberColleague.voiceCaptureFailed'))
       setState('idle')
     }
-  }, [onError, state, t])
+  }, [applyVoiceActivity, onError, state, t])
 
   useEffect(() => {
     if (state !== 'active') return
@@ -219,6 +258,18 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     [stopDisplayStream]
   )
 
+  const microphoneStatus =
+    state !== 'active'
+      ? ''
+      : voiceActivity.speaking
+        ? t('settings.cyberColleague.microphoneHearing')
+        : voiceActivity.heardSpeech
+          ? t('settings.cyberColleague.microphonePaused')
+          : elapsedSeconds >= 3
+            ? t('settings.cyberColleague.microphoneNoSignal')
+            : t('settings.cyberColleague.microphoneListening')
+  const activeMeterBars = Math.min(5, Math.max(voiceActivity.speaking ? 1 : 0, Math.ceil(voiceActivity.audioLevel * 5)))
+
   return (
     <>
       {state === 'idle' && (
@@ -236,7 +287,10 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
             <div className="flex items-center gap-3 border-border-muted border-b px-4 py-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-success">
                 {state === 'active' ? (
-                  <Mic className="size-4 motion-safe:animate-pulse" aria-hidden="true" />
+                  <Mic
+                    className={`size-4 ${voiceActivity.speaking ? 'motion-safe:animate-pulse' : ''}`}
+                    aria-hidden="true"
+                  />
                 ) : (
                   <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                 )}
@@ -276,6 +330,40 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
                   </span>
                 )}
               </div>
+              {state === 'active' && (
+                <div className="flex items-center gap-3 px-1 pt-3" role="status" aria-live="polite">
+                  <span
+                    className={`flex size-8 shrink-0 items-center justify-center rounded-full ${
+                      voiceActivity.speaking ? 'bg-success-bg text-success' : 'bg-muted text-foreground-muted'
+                    }`}>
+                    <Mic className="size-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-foreground text-xs">{microphoneStatus}</p>
+                    <p className="mt-0.5 text-[11px] text-foreground-muted">
+                      {t('settings.cyberColleague.voiceSegmentsCollected', { count: voiceSegmentCount })}
+                    </p>
+                  </div>
+                  <div
+                    className="flex h-5 items-center gap-1"
+                    aria-label={t('settings.cyberColleague.microphoneLevel')}>
+                    {[6, 10, 16, 10, 6].map((height, index) => (
+                      <span
+                        key={`${height}-${index}`}
+                        className={`w-1 rounded-full transition-colors duration-150 ${
+                          index < activeMeterBars ? 'bg-success' : 'bg-border'
+                        }`}
+                        style={{ height }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+              {state === 'active' && latestTranscript && (
+                <p className="truncate px-1 pt-2 text-[11px] text-foreground-muted">
+                  {t('settings.cyberColleague.voiceLatestTranscript', { text: latestTranscript })}
+                </p>
+              )}
               <p className="px-1 pt-3 text-foreground-muted text-xs leading-5">
                 {t('settings.cyberColleague.intakeGuide')}
               </p>

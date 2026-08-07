@@ -25,6 +25,12 @@ def test_null_recorder_returns_no_audio():
     assert recorder.record_until_stop() is None
     assert recorder.start() is False
     assert recorder.stop() is None
+    assert recorder.input_status() == {
+        "recording": False,
+        "audio_level": 0.0,
+        "speech_active": False,
+        "has_detected_speech": False,
+    }
 
 
 def test_default_recorder_returns_null_when_sounddevice_missing(monkeypatch):
@@ -148,3 +154,20 @@ def test_sounddevice_recorder_closes_a_segment_after_a_natural_pause():
     assert segment_path is not None
     assert Path(segment_path).exists()
     os.unlink(segment_path)
+
+
+def test_sounddevice_recorder_reports_live_microphone_activity():
+    """The UI can distinguish silence from actual detected speech."""
+    recorder = SoundDeviceRecorder(
+        samplerate=1000,
+        voice_rms_threshold=100,
+    )
+    voiced = array("h", [900] * 100).tobytes()
+
+    with recorder._lock:
+        recorder._accept_frame(voiced, time_module=0.0)
+    status = recorder.input_status()
+
+    assert status["speech_active"] is True
+    assert status["has_detected_speech"] is True
+    assert 0.0 < float(status["audio_level"]) <= 1.0

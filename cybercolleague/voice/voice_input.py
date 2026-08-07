@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from contextlib import suppress
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from .recorder import AudioRecorder, NullRecorder, default_recorder
 from .stt import SpeechToText, default_stt
@@ -49,6 +49,10 @@ class VoiceInput:
             self._started = False
             return False
         self._started = self.recorder.start()
+        if self._started:
+            warm_up = getattr(self.stt, "warm_up", None)
+            if callable(warm_up):
+                warm_up()
         return self._started
 
     def stop_and_transcribe(self) -> str:
@@ -63,6 +67,20 @@ class VoiceInput:
         while path := self.recorder.take_segment():
             paths.append(path)
         return self._transcribe_paths(paths)
+
+    def input_status(self) -> dict[str, Any]:
+        """Expose live input activity for an honest desktop status indicator."""
+        status_reader = getattr(self.recorder, "input_status", None)
+        if callable(status_reader):
+            status = status_reader()
+            if isinstance(status, dict):
+                return status
+        return {
+            "recording": self._started,
+            "audio_level": 0.0,
+            "speech_active": False,
+            "has_detected_speech": False,
+        }
 
     def stop_and_transcribe_segments(self) -> list[str]:
         """Stop recording and transcribe every remaining utterance separately."""

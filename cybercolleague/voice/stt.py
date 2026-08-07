@@ -6,6 +6,7 @@ import importlib
 import json
 import logging
 import mimetypes
+import threading
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -31,23 +32,65 @@ class FasterWhisperSTT(SpeechToText):
     _warned = False
 
     def __init__(self, *, model_name: str | None = None) -> None:
-        self.model_name = model_name or get_settings().whisper_model or "base"
+        self.model_name = model_name or get_settings().whisper_model or "small"
         self._model: Any | None = None
+        self._model_lock = threading.Lock()
+        self._warmup_thread: threading.Thread | None = None
+
+    def warm_up(self) -> None:
+        """Load model weights in the background while the user starts speaking."""
+        if self._model is not None:
+            return
+        if self._warmup_thread is not None and self._warmup_thread.is_alive():
+            return
+
+        def load() -> None:
+            try:
+                self._load_model()
+            except Exception as exc:  # noqa: BLE001 - optional local STT capability.
+                self._warn_once(f"faster-whisper warm-up failed: {exc}")
+
+        self._warmup_thread = threading.Thread(
+            target=load,
+            name="cybercolleague-stt-warmup",
+            daemon=True,
+        )
+        self._warmup_thread.start()
 
     def transcribe(self, audio_path: str) -> str:
         """Return transcript text, or an empty string on optional dependency failure."""
         try:
             model = self._load_model()
-            segments, _info = model.transcribe(audio_path, language="zh")
+            segments, _info = model.transcribe(
+                audio_path,
+                language="zh",
+                beam_size=5,
+                vad_filter=True,
+                condition_on_previous_text=False,
+                initial_prompt=(
+                    "以下是用户用中文或英文介绍电脑上的项目、论文、代码、"
+                    "数据集、baseline、课程作业和实验结果。"
+                ),
+            )
             return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
         except Exception as exc:  # noqa: BLE001 - STT is optional runtime capability.
             self._warn_once(f"faster-whisper transcription failed: {exc}")
             return ""
 
     def _load_model(self) -> Any:
-        if self._model is None:
+        if self._model is not None:
+            return self._model
+        with self._model_lock:
+            if self._model is not None:
+                return self._model
             module = importlib.import_module("faster_whisper")
-            self._model = module.WhisperModel(self.model_name)
+            # A deterministic CPU int8 runtime is faster on Apple Silicon and
+            # avoids ctranslate2 selecting unsupported float16 execution.
+            self._model = module.WhisperModel(
+                self.model_name,
+                device="cpu",
+                compute_type="int8",
+            )
         return self._model
 
     @classmethod

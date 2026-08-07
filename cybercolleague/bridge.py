@@ -185,6 +185,7 @@ def _dispatch(
             "started": started,
             "recorder": voice_input.recorder.__class__.__name__,
             "transcriber": voice_input.stt.__class__.__name__,
+            **_voice_input_status(voice_input),
         }
     if method == "voice_capture_poll":
         voice_input = _desktop_voice_input(live)
@@ -195,6 +196,7 @@ def _dispatch(
             "segments": segments,
             "segments_ingested": len(segments),
             "pending_intake": live.pending_intake(),
+            **_voice_input_status(voice_input),
         }
     if method == "voice_capture_stop":
         voice_input = _desktop_voice_input(live)
@@ -582,6 +584,15 @@ def _desktop_voice_input(live: Any) -> Any:
         voice_input = VoiceInput()
         live._desktop_voice_input = voice_input
     return voice_input
+
+
+def _voice_input_status(voice_input: Any) -> dict[str, Any]:
+    """Read optional live microphone status without breaking older adapters."""
+    status_reader = getattr(voice_input, "input_status", None)
+    if not callable(status_reader):
+        return {}
+    status = status_reader()
+    return status if isinstance(status, dict) else {}
 
 
 def _queue_voice_segments(live: Any, segments: list[str]) -> None:

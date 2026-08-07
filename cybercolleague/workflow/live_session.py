@@ -240,6 +240,14 @@ class LiveSession:
         summary = "；".join(spoken_segments)
         if len(summary) > 260:
             summary = f"{summary[:257].rstrip()}…"
+        meaningful_length = len("".join(character for character in summary if character.isalnum()))
+        if spoken_segments and meaningful_length < 6:
+            reply = (
+                f"我这次只听清了“{summary}”，内容太短，还不足以准确理解项目。"
+                "请再开始一次，确认音量指示会随说话变化后，连续说明几句。"
+            )
+            self.history.append(ChatMessage(role="assistant", content=reply))
+            return reply
         intro = f"我理解到：{summary}。" if summary else "我已经整理完刚才的说明。"
         if questions:
             reply = f"{intro}\n" + "\n".join(

@@ -58,6 +58,9 @@ class SoundDeviceRecorder(AudioRecorder):
         self._speech_active = False
         self._segment_started_at: float | None = None
         self._last_voice_at: float | None = None
+        self._latest_rms = 0.0
+        self._latest_voiced = False
+        self._has_detected_speech = False
         self._lock = threading.Lock()
 
     def start(self) -> bool:
@@ -114,6 +117,20 @@ class SoundDeviceRecorder(AudioRecorder):
             audio = self._ready_segments.popleft() if self._ready_segments else b""
         return self._write_wav(audio)
 
+    def input_status(self) -> dict[str, float | bool]:
+        """Return an observable microphone level without exposing raw audio."""
+        with self._lock:
+            normalized_level = min(
+                1.0,
+                self._latest_rms / max(self.voice_rms_threshold * 6.0, 1.0),
+            )
+            return {
+                "recording": self._stream is not None,
+                "audio_level": round(normalized_level, 3),
+                "speech_active": self._latest_voiced,
+                "has_detected_speech": self._has_detected_speech,
+            }
+
     def stop_segments(self) -> list[str]:
         """Stop recording and return every not-yet-consumed utterance separately."""
         stream = self._stream
@@ -143,7 +160,11 @@ class SoundDeviceRecorder(AudioRecorder):
         """Update the pause detector for one PCM frame. Caller must hold the lock."""
         if not audio:
             return
-        voiced = self._pcm_rms(audio) >= self.voice_rms_threshold
+        self._latest_rms = self._pcm_rms(audio)
+        voiced = self._latest_rms >= self.voice_rms_threshold
+        self._latest_voiced = voiced
+        if voiced:
+            self._has_detected_speech = True
         if not self._speech_active:
             self._append_pre_roll(audio)
             if not voiced:
@@ -182,6 +203,9 @@ class SoundDeviceRecorder(AudioRecorder):
         self._speech_active = False
         self._segment_started_at = None
         self._last_voice_at = None
+        self._latest_rms = 0.0
+        self._latest_voiced = False
+        self._has_detected_speech = False
 
     def _append_pre_roll(self, audio: bytes) -> None:
         self._pre_roll.append(audio)
@@ -261,6 +285,15 @@ class NullRecorder(AudioRecorder):
     def stop_segments(self) -> list[str]:
         """Return no final segments."""
         return []
+
+    def input_status(self) -> dict[str, float | bool]:
+        """Report that no microphone stream is available."""
+        return {
+            "recording": False,
+            "audio_level": 0.0,
+            "speech_active": False,
+            "has_detected_speech": False,
+        }
 
     def record_until_stop(self, *, on_started: Callable[[], None] | None = None) -> str | None:
         """Return no recorded audio."""

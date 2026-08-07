@@ -122,8 +122,9 @@ def test_faster_whisper_transcribe_uses_chinese_language(monkeypatch):
         text = " 你好 "
 
     class FakeModel:
-        def __init__(self, model_name: str) -> None:
+        def __init__(self, model_name: str, **kwargs) -> None:
             self.model_name = model_name
+            self.options = kwargs
 
         def transcribe(self, audio_path: str, **kwargs):
             calls.append((audio_path, kwargs))
@@ -142,4 +143,18 @@ def test_faster_whisper_transcribe_uses_chinese_language(monkeypatch):
     transcript = FasterWhisperSTT(model_name="tiny").transcribe("audio.wav")
 
     assert transcript == "你好"
-    assert calls == [("audio.wav", {"language": "zh"})]
+    assert calls == [
+        (
+            "audio.wav",
+            {
+                "language": "zh",
+                "beam_size": 5,
+                "vad_filter": True,
+                "condition_on_previous_text": False,
+                "initial_prompt": (
+                    "以下是用户用中文或英文介绍电脑上的项目、论文、代码、"
+                    "数据集、baseline、课程作业和实验结果。"
+                ),
+            },
+        )
+    ]

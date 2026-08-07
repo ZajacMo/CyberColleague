@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     asr_model: str = Field(default="", alias="ASR_MODEL")
 
     # Voice
-    whisper_model: str = Field(default="base")
+    whisper_model: str = Field(default="small")
     tts_voice: str = Field(default="zh-CN-XiaoxiaoNeural")
     vad_threshold: float = Field(default=0.5)
     vad_stop_secs: float = Field(default=0.8)
