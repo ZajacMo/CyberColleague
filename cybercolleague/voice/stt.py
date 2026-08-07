@@ -7,6 +7,7 @@ import json
 import logging
 import mimetypes
 import os
+import re
 import threading
 import uuid
 from abc import ABC, abstractmethod
@@ -66,18 +67,28 @@ class FasterWhisperSTT(SpeechToText):
             segments, _info = model.transcribe(
                 audio_path,
                 beam_size=5,
-                vad_filter=False,
+                # Electron sends short rolling chunks. Without VAD, a silent
+                # chunk is often decoded as stock video phrases such as
+                # "点赞、转发". Silence must not become project context.
+                vad_filter=True,
+                vad_parameters={
+                    "min_silence_duration_ms": 500,
+                    "speech_pad_ms": 200,
+                },
                 condition_on_previous_text=False,
+                temperature=0,
+                no_speech_threshold=0.6,
+                log_prob_threshold=-1.0,
                 initial_prompt=(
                     "The user is describing a project in Chinese or English, including papers, code, "
                     "datasets, baselines, coursework, and experimental results. "
-                    "CyberColleague means 赛博同事。"
                     "以下是用户用中文或英文介绍电脑上的项目、论文、代码、数据集、baseline、课程作业和实验结果。"
                 ),
             )
-            return " ".join(
+            transcript = " ".join(
                 segment.text.strip() for segment in segments if segment.text.strip()
             ).strip()
+            return _clean_transcript(transcript)
         except Exception as exc:  # noqa: BLE001 - STT is optional runtime capability.
             self._warn_once(f"faster-whisper transcription failed: {exc}")
             return ""
@@ -124,6 +135,32 @@ class NullSTT(SpeechToText):
     def transcribe(self, audio_path: str) -> str:
         """Return an empty transcript."""
         return ""
+
+
+_HALLUCINATION_MARKERS = (
+    "请不吝点赞",
+    "点赞订阅",
+    "点赞转发",
+    "转发转发转发",
+    "感谢观看",
+    "谢谢观看",
+    "字幕由",
+)
+
+
+def _clean_transcript(text: str) -> str:
+    """Reject common silence hallucinations before they enter project memory."""
+    normalized = re.sub(r"\s+", " ", text).strip()
+    compact = re.sub(r"[\s\W_]+", "", normalized, flags=re.UNICODE).lower()
+    if not compact:
+        return ""
+    if compact in {"赛博同事", "cybercolleague"}:
+        return ""
+    if any(marker in compact for marker in _HALLUCINATION_MARKERS):
+        return ""
+    if compact.count("转发") >= 3 or compact.count("点赞") >= 2:
+        return ""
+    return normalized
 
 
 class OpenAIWhisperSTT(SpeechToText):

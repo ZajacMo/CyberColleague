@@ -22,6 +22,21 @@ MAX_HISTORY_MESSAGES = 100
 LEGACY_LISTENING_PLACEHOLDER = "我在听，你继续。"
 
 
+def _is_legacy_intake_reply(content: str) -> bool:
+    """Identify obsolete raw-transcript/checklist replies from pre-0.1.8 builds."""
+    normalized = content.strip()
+    if normalized.startswith("我这次只听清了“"):
+        return True
+    return normalized.startswith("我理解到：") and any(
+        marker in normalized
+        for marker in (
+            "What outcome should this task achieve?",
+            "What is the current state or starting point?",
+            "\n1. ",
+        )
+    )
+
+
 def _without_legacy_placeholder_turns(items: list[Any]) -> list[ChatMessage]:
     """Drop failed legacy turns that only produced a fake listening acknowledgement."""
     history: list[ChatMessage] = []
@@ -33,6 +48,8 @@ def _without_legacy_placeholder_turns(items: list[Any]) -> list[ChatMessage]:
         if role == "assistant" and content.strip() == LEGACY_LISTENING_PLACEHOLDER:
             if history and history[-1].role == "user":
                 history.pop()
+            continue
+        if role == "assistant" and _is_legacy_intake_reply(content):
             continue
         history.append(ChatMessage(role=role, content=content))
     return history

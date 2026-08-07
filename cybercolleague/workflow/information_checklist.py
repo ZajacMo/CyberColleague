@@ -38,7 +38,7 @@ class InfoSlot:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "InfoSlot":
+    def from_dict(cls, data: dict[str, Any]) -> InfoSlot:
         """Restore a slot from JSON-friendly data."""
         status = _slot_status(str(data.get("status", SlotStatus.EMPTY.value)))
         return cls(
@@ -74,17 +74,13 @@ class InformationChecklist:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "InformationChecklist":
+    def from_dict(cls, data: dict[str, Any]) -> InformationChecklist:
         """Restore a checklist from JSON-friendly data."""
         slots = [
-            InfoSlot.from_dict(slot)
-            for slot in data.get("slots", [])
-            if isinstance(slot, dict)
+            InfoSlot.from_dict(slot) for slot in data.get("slots", []) if isinstance(slot, dict)
         ]
         summaries = [
-            str(summary).strip()
-            for summary in data.get("summaries", [])
-            if str(summary).strip()
+            str(summary).strip() for summary in data.get("summaries", []) if str(summary).strip()
         ]
         return cls(goal=str(data.get("goal", "")).strip(), slots=slots, summaries=summaries)
 
@@ -114,8 +110,8 @@ class ChecklistEngine:
                     content=(
                         "Task goal:\n"
                         f"{normalized_goal}\n\n"
-                        "Return JSON only: {\"slots\":[{\"key\":\"...\","
-                        "\"description\":\"...\"}]}. List only the minimum information "
+                        'Return JSON only: {"slots":[{"key":"...",'
+                        '"description":"..."}]}. List only the minimum information '
                         "needed before asking precise follow-up questions."
                     ),
                 )
@@ -173,8 +169,8 @@ class ChecklistEngine:
                     " or asks a question instead of stating a fact). Leave such slots empty"
                     " so we ask about them.\n"
                     f"New segment text:\n{segment or '[no text]'}\n\n"
-                    "Return JSON only: {\"filled\":[{\"key\":\"...\",\"value\":\"...\"}],"
-                    "\"summary\":\"one sentence\"}. Only include a slot in 'filled' if it is"
+                    'Return JSON only: {"filled":[{"key":"...","value":"..."}],'
+                    '"summary":"one sentence"}. Only include a slot in \'filled\' if it is'
                     " definitely answered; omit anything uncertain."
                 ),
             )
@@ -227,7 +223,7 @@ class ChecklistEngine:
                         "Checklist state:\n"
                         f"{json.dumps(_question_state(checklist), ensure_ascii=False)}\n\n"
                         "Ask one concise user-facing question per EMPTY slot only. "
-                        "Return JSON only: {\"questions\":[\"...\"]}."
+                        'Return JSON only: {"questions":["..."]}.'
                     ),
                 )
             ],
@@ -238,9 +234,7 @@ class ChecklistEngine:
         )
         data = _parse_json_block(reply)
         questions = [
-            str(question).strip()
-            for question in data.get("questions", [])
-            if str(question).strip()
+            str(question).strip() for question in data.get("questions", []) if str(question).strip()
         ]
         if questions:
             return questions[: len(missing)]
@@ -384,6 +378,16 @@ def _fallback_summary(text: str, *, image_count: int = 0) -> str:
 
 
 def _fallback_question(slot: InfoSlot) -> str:
+    localized = {
+        ContextRole.GOAL.value: "你希望我最后交付什么结果？",
+        ContextRole.CURRENT_STATE.value: "项目目前已经做到哪一步？",
+        ContextRole.CONSTRAINT.value: "有哪些必须遵守的要求、限制或时间节点？",
+        ContextRole.PROBLEM.value: "现在最需要解决的问题或阻碍是什么？",
+        ContextRole.BACKGROUND.value: "还有哪些背景信息会影响这项工作？",
+        ContextRole.REFERENCE.value: "我还需要参考哪些文件、图片、链接或现有项目？",
+    }.get(slot.key.strip())
+    if localized:
+        return localized
     description = slot.description.strip() or slot.key
     if description.endswith(("?", "？")):
         return description

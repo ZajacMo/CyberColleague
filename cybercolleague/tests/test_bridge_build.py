@@ -38,7 +38,9 @@ def test_build_bridge_runtime_uses_platform_artifact_and_smoke_tests_it(tmp_path
     option_pairs = set(zip(build_command, build_command[1:], strict=False))
     for required_pair in (
         ("--hidden-import", "faster_whisper"),
+        ("--collect-data", "faster_whisper"),
         ("--hidden-import", "sounddevice"),
+        ("--hidden-import", "onnxruntime"),
         ("--exclude-module", "torch"),
         ("--exclude-module", "tensorflow"),
         ("--paths", str(tmp_path)),

@@ -297,8 +297,10 @@ def test_offline_intake_finalizes_from_the_current_speech_without_waiting_for_an
     )
 
     reply = finalized["result"]["reply"]
-    assert "课程设计需要把实际问题抽象成数据结构" in reply
-    assert "最后要交代码和演示结果" in reply
+    assert reply.startswith("我已经记下刚才的信息。")
+    assert "课程设计需要把实际问题抽象成数据结构" not in reply
+    assert "What outcome" not in reply
+    assert finalized["result"]["segments_ingested"] == 2
     assert finalized["result"]["pending_intake"] >= 0
 
 

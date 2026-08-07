@@ -88,6 +88,25 @@ def test_bridge_state_removes_legacy_fake_listening_turns(tmp_path):
     ]
 
 
+def test_bridge_state_removes_legacy_raw_intake_replies(tmp_path):
+    """Old transcript echoes and English checklist templates disappear after upgrade."""
+    original = _offline_bridge().live
+    original.history = [
+        ChatMessage(role="assistant", content="我这次只听清了“赛博同事”，内容太短。"),
+        ChatMessage(
+            role="assistant",
+            content=("我理解到：请不吝点赞，转发。\n1. What outcome should this task achieve?"),
+        ),
+        ChatMessage(role="assistant", content="我已经记下刚才的信息。"),
+    ]
+    store = BridgeStateStore(tmp_path)
+    store.save("agent:session-1", original)
+    restored = _offline_bridge().live
+
+    assert store.restore("agent:session-1", restored) is True
+    assert restored.history == [ChatMessage(role="assistant", content="我已经记下刚才的信息。")]
+
+
 def _offline_bridge() -> BridgeSession:
     chat = OfflineChat()
     return BridgeSession(

@@ -149,17 +149,44 @@ def test_faster_whisper_transcribe_auto_detects_chinese_and_english(monkeypatch)
             "audio.wav",
             {
                 "beam_size": 5,
-                "vad_filter": False,
+                "vad_filter": True,
+                "vad_parameters": {
+                    "min_silence_duration_ms": 500,
+                    "speech_pad_ms": 200,
+                },
                 "condition_on_previous_text": False,
+                "temperature": 0,
+                "no_speech_threshold": 0.6,
+                "log_prob_threshold": -1.0,
                 "initial_prompt": (
                     "The user is describing a project in Chinese or English, including papers, code, "
                     "datasets, baselines, coursework, and experimental results. "
-                    "CyberColleague means 赛博同事。"
                     "以下是用户用中文或英文介绍电脑上的项目、论文、代码、数据集、baseline、课程作业和实验结果。"
                 ),
             },
         )
     ]
+
+
+def test_faster_whisper_rejects_common_silence_hallucinations(monkeypatch):
+    """Silent rolling chunks must not become fake project speech."""
+
+    class Segment:
+        text = "请不吝点赞，转发，转发，转发"
+
+    class FakeModel:
+        def __init__(self, _model_name: str, **_kwargs) -> None:
+            pass
+
+        def transcribe(self, _audio_path: str, **_kwargs):
+            return [Segment()], object()
+
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.importlib.import_module",
+        lambda _name: type("FakeFasterWhisper", (), {"WhisperModel": FakeModel}),
+    )
+
+    assert FasterWhisperSTT(model_name="tiny").transcribe("silent.webm") == ""
 
 
 def test_faster_whisper_prefers_the_bundled_desktop_model(monkeypatch, tmp_path):

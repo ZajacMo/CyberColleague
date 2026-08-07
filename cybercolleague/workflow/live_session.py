@@ -99,6 +99,12 @@ class LiveSession:
         if messages and normalized_reply:
             self.history.append(ChatMessage(role="assistant", content=normalized_reply))
 
+    def record_intake_reply(self, reply: str) -> None:
+        """Persist the single user-visible reply produced after live intake."""
+        normalized_reply = reply.strip()
+        if normalized_reply:
+            self.history.append(ChatMessage(role="assistant", content=normalized_reply))
+
     def start_task(self, goal: str) -> InformationChecklist:
         """Start optional rolling checklist intake for a task goal."""
         return self._start_task(goal, local=False)
@@ -265,7 +271,7 @@ class LiveSession:
     def finalize_live_intake(self) -> str:
         """Produce the first visible colleague response after silent live intake."""
         checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
-        questions = self._checklist_engine().missing_questions_local(checklist)[:4]
+        questions = self._checklist_engine().missing_questions_local(checklist)[:2]
         active_segments = getattr(self, "_active_intake_segments", None)
         spoken_segments = (
             [str(segment).strip() for segment in active_segments if str(segment).strip()]
@@ -277,25 +283,18 @@ class LiveSession:
                 and item.title.startswith("Live intake segment")
             ]
         )
-        summary = "；".join(spoken_segments)
-        if len(summary) > 260:
-            summary = f"{summary[:257].rstrip()}…"
-        meaningful_length = len("".join(character for character in summary if character.isalnum()))
-        if spoken_segments and meaningful_length < 6:
+        if not spoken_segments:
             reply = (
-                f"我这次只听清了“{summary}”，内容太短，还不足以准确理解项目。"
-                "请再开始一次，确认音量指示会随说话变化后，连续说明几句。"
+                "这次没有收到可用的语音内容。"
+                "请确认小窗出现正确的“刚刚听到”文字后再结束，也可以直接在下方输入。"
             )
-            self.history.append(ChatMessage(role="assistant", content=reply))
-            return reply
-        intro = f"我理解到：{summary}。" if summary else "我已经整理完刚才的说明。"
-        if questions:
-            reply = f"{intro}\n" + "\n".join(
-                f"{index}. {question}" for index, question in enumerate(questions, start=1)
-            )
+        elif questions:
+            reply = "我已经记下刚才的信息。先确认两个关键点：" + " ".join(questions)
         else:
-            reply = f"{intro}目前没有必须立刻补充的基础问题，我会继续核对材料。"
-        self.history.append(ChatMessage(role="assistant", content=reply))
+            reply = (
+                "我已经记下刚才的信息。基础信息已经够了，我会继续核对材料，发现关键缺口时再问你。"
+            )
+        self.record_intake_reply(reply)
         return reply
 
     def ask_missing(self) -> list[str]:

@@ -4,7 +4,7 @@
 
 ### Added
 
-- A bundled open-source Faster-Whisper Small model for offline Chinese-English transcription in desktop test builds.
+- A bundled open-source Faster-Whisper Small model and its Silero VAD runtime for offline Chinese-English transcription in desktop test builds.
 - Time-aligned live intake memory that links every transcribed speech segment to the exact screen frame visible when it was spoken and sends both to background understanding.
 - One-button phase-one information intake that starts shared-screen capture and local microphone recording together, then submits the local Faster-Whisper transcript and final visual context when stopped.
 - `BrainSession`, `BrainPhase`, and `BrainMemoryLayer` for a shared three-phase task brain.
@@ -20,6 +20,8 @@
 
 ### Changed
 
+- Live intake now ignores silence hallucinations such as video-style “点赞/转发” phrases, keeps recognized segments out of the chat transcript, and produces one concise Chinese follow-up only after intake ends.
+- Upgrades automatically remove the obsolete raw-transcript echoes and English four-question fallback replies created by earlier desktop builds.
 - Each microphone chunk now carries the capture ID that was current when the audio was emitted, so delayed transcription cannot attach speech to a later screen.
 - Desktop capture now keeps one continuous capture history for the active task instead of replacing its in-memory frame index on every screenshot.
 - Simplified the intake surface to one visible start/stop action; internal checklists, material forms, Agent setup, camera, mute, speaker, and meeting controls are no longer shown to users.

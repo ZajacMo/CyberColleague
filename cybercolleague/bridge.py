@@ -281,15 +281,15 @@ def _dispatch(
         drained = live.drain_intake(timeout=2.0)
         reply = _param_text(params, "reply").strip()
         if reply:
-            from cybercolleague.agent import ChatMessage
-
-            live.history.append(ChatMessage(role="assistant", content=reply))
+            live.record_intake_reply(reply)
         else:
             reply = live.finalize_live_intake()
+        active_segments = getattr(live, "_active_intake_segments", [])
         return {
             "reply": reply,
             "drained": drained,
             "pending_intake": live.pending_intake(),
+            "segments_ingested": len(active_segments) if isinstance(active_segments, list) else 0,
         }
     if method == "managed_chat_record":
         text = _required_param_text(params, "text")
