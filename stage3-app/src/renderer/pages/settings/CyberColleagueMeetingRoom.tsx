@@ -50,6 +50,8 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
   const displayStreamRef = useRef<MediaStream | null>(null)
   const microphoneStreamRef = useRef<MediaStream | null>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const fullSessionRecorderRef = useRef<MediaRecorder | null>(null)
+  const fullSessionAudioRef = useRef<Blob | null>(null)
   const audioChunkIntervalRef = useRef<number | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
   const audioLevelIntervalRef = useRef<number | null>(null)
@@ -178,7 +180,18 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       })
     }
     await voiceChunkQueueRef.current
-    if (voiceChunkErrorRef.current) throw voiceChunkErrorRef.current
+  }, [])
+
+  const stopFullSessionRecorder = useCallback(async () => {
+    const recorder = fullSessionRecorderRef.current
+    fullSessionRecorderRef.current = null
+    if (recorder?.state === 'recording') {
+      await new Promise<void>((resolve) => {
+        recorder.addEventListener('stop', () => resolve(), { once: true })
+        recorder.stop()
+      })
+    }
+    return fullSessionAudioRef.current
   }, [])
 
   const captureDesktopFrame = useCallback(async () => {
@@ -220,6 +233,18 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       // Stop the browser-owned recorder first so its last partial sentence is
       // queued before the bridge creates the final intake reply.
       await stopAudioRecorder()
+      const fullSessionAudio = await stopFullSessionRecorder()
+      if (voiceSegmentCountRef.current === 0 && fullSessionAudio?.size) {
+        // Short rolling chunks are useful for live understanding, but some
+        // microphone/codec combinations only produce a reliable WebM after
+        // the recorder closes. Retry once with the continuous session audio.
+        voiceChunkErrorRef.current = null
+        queueAudioChunk(fullSessionAudio)
+        await voiceChunkQueueRef.current
+      }
+      if (voiceChunkErrorRef.current && voiceSegmentCountRef.current === 0) {
+        throw voiceChunkErrorRef.current
+      }
       const response = (await window.api.cyberColleague.request(
         'voice_capture_stop',
         { source: 'renderer' },
@@ -227,10 +252,6 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       )) as VoiceCaptureStopResponse
       voiceStartedRef.current = false
       applyVoiceActivity(response)
-      if (voiceSegmentCountRef.current === 0) {
-        onError(t('settings.cyberColleague.voiceTranscriptEmpty'))
-        return
-      }
       finishingStep = 'model'
       await window.api.cyberColleague.request('intake_finalize', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
       await onComplete()
@@ -253,7 +274,17 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       setElapsedSeconds(0)
       setState('idle')
     }
-  }, [applyVoiceActivity, onComplete, onError, stopAudioRecorder, stopDisplayStream, stopMicrophoneStream, t])
+  }, [
+    applyVoiceActivity,
+    onComplete,
+    onError,
+    queueAudioChunk,
+    stopAudioRecorder,
+    stopDisplayStream,
+    stopFullSessionRecorder,
+    stopMicrophoneStream,
+    t
+  ])
 
   finishIntakeRef.current = () => void finishIntake()
 
@@ -276,6 +307,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     setVoiceActivity(EMPTY_VOICE_ACTIVITY)
     voiceChunkQueueRef.current = Promise.resolve()
     voiceChunkErrorRef.current = null
+    fullSessionAudioRef.current = null
     captureErrorReportedRef.current = false
     latestCaptureIdRef.current = ''
     setState('starting')
@@ -297,12 +329,26 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
 
     let microphoneStream: MediaStream
     let microphoneRecorder: MediaRecorder
+    let fullSessionRecorder: MediaRecorder | null = null
     try {
       microphoneStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
       if (microphoneStream.getAudioTracks().length === 0) throw new Error('No microphone track')
       microphoneStreamRef.current = microphoneStream
       startMicrophoneMeter(microphoneStream)
       microphoneRecorder = createMicrophoneRecorder(microphoneStream)
+      try {
+        fullSessionRecorder = createMicrophoneRecorder(microphoneStream)
+        fullSessionRecorder.addEventListener('dataavailable', (event) => {
+          const data = (event as BlobEvent).data
+          if (data?.size) fullSessionAudioRef.current = data
+        })
+        fullSessionRecorderRef.current = fullSessionRecorder
+        fullSessionRecorder.start()
+      } catch {
+        // The rolling recorder remains usable on platforms that reject a
+        // second encoder for the same microphone stream.
+        fullSessionRecorderRef.current = null
+      }
     } catch (error) {
       displayStream.getTracks().forEach((track) => track.stop())
       stopMicrophoneStream()
@@ -354,6 +400,9 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       const recorder = mediaRecorderRef.current
       mediaRecorderRef.current = null
       if (recorder?.state === 'recording') recorder.stop()
+      const fullRecorder = fullSessionRecorderRef.current
+      fullSessionRecorderRef.current = null
+      if (fullRecorder?.state === 'recording') fullRecorder.stop()
       stopMicrophoneStream()
       onError(t('settings.cyberColleague.voiceCaptureFailed'))
       setState('idle')
@@ -382,6 +431,9 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       const recorder = mediaRecorderRef.current
       mediaRecorderRef.current = null
       if (recorder?.state === 'recording') recorder.stop()
+      const fullRecorder = fullSessionRecorderRef.current
+      fullSessionRecorderRef.current = null
+      if (fullRecorder?.state === 'recording') fullRecorder.stop()
       stopMicrophoneStream()
       if (voiceStartedRef.current) {
         voiceStartedRef.current = false

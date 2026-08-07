@@ -304,6 +304,21 @@ def test_offline_intake_finalizes_from_the_current_speech_without_waiting_for_an
     assert finalized["result"]["pending_intake"] >= 0
 
 
+def test_intake_snapshot_exposes_current_segments_only_for_internal_model_handoff():
+    bridge = _offline_bridge()
+    bridge.live.session.add_user_goal("完成课程项目")
+    bridge.live._active_intake_segments = ["请先给我一个简单 Demo。", "之后再补完整版本。"]
+
+    snapshot = handle_request(
+        bridge,
+        {"id": 1, "method": "intake_snapshot", "params": {}},
+    )
+
+    assert snapshot["result"]["goal"] == "完成课程项目"
+    assert snapshot["result"]["segments_ingested"] == 2
+    assert snapshot["result"]["transcript"] == ("请先给我一个简单 Demo。\n之后再补完整版本。")
+
+
 def test_managed_chat_record_persists_the_real_external_reply():
     bridge = _bridge()
 

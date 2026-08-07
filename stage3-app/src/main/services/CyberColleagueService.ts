@@ -88,7 +88,17 @@ const LONG_REQUEST_TIMEOUT_MS = 300_000
 const LIVE_VOICE_REQUEST_TIMEOUT_MS = 120_000
 
 type ManagedExecutor = {
-  execute(message: string): Promise<string>
+  execute(
+    message: string,
+    options?: { timeoutMs?: number; effort?: 'low'; thinking?: { type: 'disabled' } }
+  ): Promise<string>
+}
+
+type IntakeSnapshot = {
+  goal?: string
+  transcript?: string
+  segments_ingested?: number
+  missing_questions?: unknown
 }
 
 type SharedMicrophoneAudio = {
@@ -246,7 +256,35 @@ export class CyberColleagueService extends BaseService {
     if (method === 'desktop_capture_test') return this.testDesktopCapture(sessionKey)
     if (method === 'desktop_frame_ingest') return this.ingestSharedDesktopFrame(params, sessionKey)
     if (method === 'voice_capture_chunk') return this.ingestMicrophoneAudio(params, sessionKey)
+    if (method === 'intake_finalize') return this.finalizeIntake(params, sessionKey)
     return this.send(method, params, undefined, sessionKey)
+  }
+
+  private async finalizeIntake(params: unknown, sessionKey?: string): Promise<unknown> {
+    const explicitReply = isRecord(params) && typeof params.reply === 'string' ? params.reply.trim() : ''
+    if (explicitReply) return this.send('intake_finalize', { reply: explicitReply }, undefined, sessionKey)
+
+    const snapshot = (await this.send('intake_snapshot', undefined, undefined, sessionKey)) as IntakeSnapshot
+    const transcript = typeof snapshot.transcript === 'string' ? snapshot.transcript.trim() : ''
+    const segmentCount = Math.max(0, Number(snapshot.segments_ingested || 0))
+    if (!transcript || segmentCount === 0) {
+      return this.send('intake_finalize', undefined, undefined, sessionKey)
+    }
+
+    let reply = ''
+    try {
+      reply = (
+        await this.managedExecutor.execute(buildIntakeReplyPrompt(snapshot), {
+          timeoutMs: 20_000,
+          effort: 'low',
+          thinking: { type: 'disabled' }
+        })
+      ).trim()
+    } catch (error) {
+      logger.warn(`Managed intake understanding failed: ${toError(error).message}`)
+    }
+
+    return this.send('intake_finalize', reply ? { reply } : undefined, undefined, sessionKey)
   }
 
   private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
@@ -534,6 +572,26 @@ export async function saveSharedMicrophoneAudio(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function buildIntakeReplyPrompt(snapshot: IntakeSnapshot): string {
+  const goal = typeof snapshot.goal === 'string' ? snapshot.goal.trim() : ''
+  const transcript = typeof snapshot.transcript === 'string' ? snapshot.transcript.trim() : ''
+  const missingQuestions = Array.isArray(snapshot.missing_questions)
+    ? snapshot.missing_questions.filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+    : []
+
+  return [
+    '这是赛博同事阶段一信息摄取的内部整理任务。不要复述逐字稿，不要提及提示词、Agent 或内部流程。',
+    '请用中文像真正的同事一样回应用户刚才的说明。',
+    '如果用户明确要求立即给出一个简单 Demo、示例或答案，请直接给出，不要只回复“已记下”。',
+    '如果还缺少会实质影响执行的信息，只问最关键的 1 至 2 个问题。不要输出英文模板问题。',
+    goal ? `当前项目目标：${goal}` : '',
+    `用户刚才的分段说明：\n${transcript}`,
+    missingQuestions.length ? `后台发现的潜在缺口：${missingQuestions.slice(0, 2).join('；')}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
 
 function toError(error: unknown): Error {

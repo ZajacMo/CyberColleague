@@ -72,6 +72,11 @@ class FasterWhisperSTT(SpeechToText):
                 # "点赞、转发". Silence must not become project context.
                 vad_filter=True,
                 vad_parameters={
+                    # Laptop microphones can be quiet even while Chromium's
+                    # level meter visibly moves. Keep the detector sensitive,
+                    # then reject known silence hallucinations below.
+                    "threshold": 0.3,
+                    "min_speech_duration_ms": 100,
                     "min_silence_duration_ms": 500,
                     "speech_pad_ms": 200,
                 },

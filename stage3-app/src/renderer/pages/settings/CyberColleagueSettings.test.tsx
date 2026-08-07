@@ -460,6 +460,101 @@ describe('CyberColleagueSettings', () => {
     )
   })
 
+  it('retries the continuous session recording when rolling chunks contain no transcript', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: vi.fn() }],
+      getAudioTracks: () => [{ stop: vi.fn() }]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+    class FallbackMediaRecorder extends EventTarget {
+      static isTypeSupported = vi.fn(() => true)
+      state: RecordingState = 'inactive'
+
+      start() {
+        this.state = 'recording'
+      }
+
+      stop() {
+        this.state = 'inactive'
+        const event = new Event('dataavailable')
+        Object.defineProperty(event, 'data', {
+          value: new Blob(['audio'], { type: 'audio/webm' })
+        })
+        this.dispatchEvent(event)
+        this.dispatchEvent(new Event('stop'))
+      }
+    }
+    vi.stubGlobal('MediaRecorder', FallbackMediaRecorder)
+    const normalRequest = request.getMockImplementation()!
+    let voiceChunkCalls = 0
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'voice_capture_chunk') {
+        voiceChunkCalls += 1
+        return Promise.resolve(
+          voiceChunkCalls === 1
+            ? { segments: [], segments_ingested: 0 }
+            : { segments: ['请给我一个简单 Demo。'], segments_ingested: 1 }
+        )
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
+
+    await waitFor(() => expect(voiceChunkCalls).toBe(2))
+    await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
+    expect(await screen.findByText('我已经理解了课程项目和参考材料。还需要确认截止时间。')).toBeInTheDocument()
+  })
+
+  it('always finalizes with visible feedback when no usable speech was recognized', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    const getDisplayMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [displayTrack],
+      getAudioTracks: () => [],
+      getVideoTracks: () => [displayTrack]
+    })
+    const getUserMedia = vi.fn().mockResolvedValue({
+      getTracks: () => [{ stop: vi.fn() }],
+      getAudioTracks: () => [{ stop: vi.fn() }]
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'voice_capture_stop') return Promise.resolve({ segments_ingested: 0 })
+      if (method === 'intake_finalize') {
+        activeOverview = {
+          ...activeOverview,
+          conversation: [{ role: 'assistant', content: '这次没有收到可用的语音内容，请再试一次。' }]
+        }
+        return Promise.resolve({ reply: '这次没有收到可用的语音内容，请再试一次。' })
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
+    expect(await screen.findByText('这次没有收到可用的语音内容，请再试一次。')).toBeInTheDocument()
+  })
+
   it('does not misreport a recording-device failure as missing permission', async () => {
     const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
     const getDisplayMedia = vi.fn().mockResolvedValue({

@@ -275,6 +275,19 @@ def _dispatch(
             "transcribed": bool(transcript),
             "pending_intake": live.pending_intake(),
         }
+    if method == "intake_snapshot":
+        active_segments = getattr(live, "_active_intake_segments", [])
+        segments = (
+            [str(segment).strip() for segment in active_segments if str(segment).strip()]
+            if isinstance(active_segments, list)
+            else []
+        )
+        return {
+            "goal": str(getattr(live.session.work, "goal", "")).strip(),
+            "transcript": "\n".join(segments),
+            "segments_ingested": len(segments),
+            "missing_questions": list(live.ask_missing_local())[:2],
+        }
     if method == "intake_finalize":
         # Raw speech is the source of truth. Optional checklist enrichment may
         # finish in the background, but it must never hold the visible reply.

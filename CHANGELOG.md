@@ -20,6 +20,8 @@
 
 ### Changed
 
+- Phase-one intake now keeps a continuous microphone recording as a recovery path, always returns visible completion feedback, and asks the managed colleague for one natural response after speech intake ends.
+- Quiet laptop microphone speech uses a more sensitive local VAD threshold while known silence hallucinations remain filtered.
 - Live intake now ignores silence hallucinations such as video-style “点赞/转发” phrases, keeps recognized segments out of the chat transcript, and produces one concise Chinese follow-up only after intake ends.
 - Upgrades automatically remove the obsolete raw-transcript echoes and English four-question fallback replies created by earlier desktop builds.
 - Each microphone chunk now carries the capture ID that was current when the audio was emitted, so delayed transcription cannot attach speech to a later screen.

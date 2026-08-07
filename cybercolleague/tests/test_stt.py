@@ -151,6 +151,8 @@ def test_faster_whisper_transcribe_auto_detects_chinese_and_english(monkeypatch)
                 "beam_size": 5,
                 "vad_filter": True,
                 "vad_parameters": {
+                    "threshold": 0.3,
+                    "min_speech_duration_ms": 100,
                     "min_silence_duration_ms": 500,
                     "speech_pad_ms": 200,
                 },

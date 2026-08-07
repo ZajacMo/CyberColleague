@@ -80,6 +80,14 @@ class BridgeStateStore:
                 if str(question).strip()
             ]
             live._last_attached_capture_id = data.get("last_attached_capture_id") or None
+            live._active_intake_segments = [
+                str(segment).strip()
+                for segment in data.get("active_intake_segments", [])
+                if str(segment).strip()
+            ]
+            live._intake_segment_count = int(
+                data.get("intake_segment_count", len(live._active_intake_segments))
+            )
             live.intake_queue = None
             live.deep_reader = None
             if live.scheduler is not None:
@@ -103,6 +111,8 @@ class BridgeStateStore:
             ],
             "deep_questions": list(live.deep_questions()),
             "last_attached_capture_id": live._last_attached_capture_id,
+            "active_intake_segments": list(getattr(live, "_active_intake_segments", [])),
+            "intake_segment_count": int(getattr(live, "_intake_segment_count", 0)),
         }
         temporary.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True),

@@ -40,6 +40,8 @@ def test_bridge_state_round_trips_workflow_checklist_and_history(tmp_path):
         ChatMessage(role="user", content="Use the latest dataset."),
         ChatMessage(role="assistant", content="I will verify the baseline first."),
     ]
+    original._active_intake_segments = ["First segment", "第二段"]
+    original._intake_segment_count = 2
     store = BridgeStateStore(tmp_path)
 
     path = store.save("agent:session-1", original)
@@ -50,6 +52,8 @@ def test_bridge_state_round_trips_workflow_checklist_and_history(tmp_path):
     assert restored.session.context.items[-1].content == "Accuracy is the primary metric."
     assert restored.checklist.slots[0].value == "accuracy"
     assert restored.history[-1].content == "I will verify the baseline first."
+    assert restored._active_intake_segments == ["First segment", "第二段"]
+    assert restored._intake_segment_count == 2
     assert path.stat().st_mode & 0o777 == 0o600
 
 
