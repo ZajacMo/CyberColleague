@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     asr_api_key: str = Field(default="", alias="ASR_API_KEY")
     asr_base_url: str = Field(default="", alias="ASR_BASE_URL")
     asr_model: str = Field(default="", alias="ASR_MODEL")
+    # Volcengine (Doubao) ASR
+    asr_volc_app_id: str = Field(default="")
+    asr_volc_access_token: str = Field(default="")
+    asr_volc_resource_id: str = Field(default="volc.bigasr.auc_turbo")
 
     # Voice
     whisper_model: str = Field(default="small")

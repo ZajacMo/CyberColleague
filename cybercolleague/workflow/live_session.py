@@ -297,12 +297,29 @@ class LiveSession:
             engine = self._checklist_engine()
             checklist = engine.ingest_part(checklist, text=combined)
             self.checklist = checklist
-        questions = self._checklist_engine().missing_questions_local(checklist)[:2]
 
         if not spoken_segments:
             reply = (
                 "这次没有收到可用的语音内容。"
                 "请确认小窗出现正确的\"刚刚听到\"文字后再结束，也可以直接在下方输入。"
+            )
+            self.record_intake_reply(reply)
+            return reply
+
+        # If the user covered enough ground during intake, auto-provision
+        # session-level answers so the coordinator can move straight to
+        # execution instead of asking boilerplate questions.
+        filled_count = len(checklist.filled())
+        ready_enough = filled_count >= 3  # goal + 2 other slots
+
+        if ready_enough:
+            self._auto_answer_session_questions()
+
+        questions = self._checklist_engine().missing_questions_local(checklist)[:2]
+        if ready_enough and questions:
+            reply = (
+                "我已经记下刚才的信息，大致清楚了。"
+                "我先开始整理做计划，有拿不准的再问你。"
             )
         elif questions:
             reply = "我已经记下刚才的信息。先确认两个关键点：" + " ".join(questions)
@@ -312,6 +329,33 @@ class LiveSession:
             )
         self.record_intake_reply(reply)
         return reply
+
+    def _auto_answer_session_questions(self) -> None:
+        """Auto-provision execution boundary and expected output defaults.
+
+        Called after a productive intake so the coordinator doesn't block
+        execution on boilerplate questions the user implicitly answered.
+        """
+        # Default: allow everything except spending money
+        if "execution_boundary" not in self.session.work.known_facts:
+            self.session.work.add_fact(
+                "execution_boundary",
+                {
+                    "file_change": "auto",
+                    "run_command": "auto",
+                    "spend_money": "ask",
+                    "deploy": "ask",
+                    "external_message": "ask",
+                },
+            )
+        # Infer expected output from the goal
+        if "expected_output" not in self.session.work.known_facts:
+            goal = self.session.work.goal.strip()
+            if goal:
+                self.session.work.add_fact(
+                    "expected_output",
+                    f"完成目标：{goal}",
+                )
 
     def ask_missing(self) -> list[str]:
         """Return questions for checklist slots that remain empty."""

@@ -17,24 +17,23 @@ dependencies = [
     "pydantic>=2.5.0",
     "pydantic-settings>=2.1.0",
     "structlog>=24.1.0",
-
     # Voice pipeline (Pipecat)
     "pipecat-ai>=0.0.45",
     "pipecat-ai[silero]",
     "pipecat-ai[whisper]",
     "faster-whisper>=1.0.0",
     "edge-tts>=6.1.0",
-
+    # Cloud ASR (optional)
+    "doubao-speech>=0.1.0",
+    # Local ASR - SenseVoice (free, best Chinese)
+    "funasr-onnx>=0.1.0",
     # Meeting SDK (optional)
     # "meetingbaas>=0.1.0",
-
     # Memory & Vector DB (optional)
     # "chromadb>=0.4.0",
     # "mem0ai>=0.1.0",
-
     # Browser automation (optional)
     # "playwright>=1.40.0",
-
     # HTTP client
     "httpx>=0.26.0",
     "aiohttp>=3.9.0",

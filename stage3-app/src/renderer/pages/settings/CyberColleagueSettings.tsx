@@ -220,6 +220,14 @@ const CyberColleagueSettings: FC = () => {
                 }
                 setNewTaskPending(false)
                 setReady(true)
+                // After a productive intake, auto-kickoff execution so the
+                // user doesn't need to type another message just to unblock
+                // the managed agent.
+                if (reply && result.persisted) {
+                  setTimeout(() => {
+                    void sendConversationMessage('好的，开始执行。')
+                  }, 300)
+                }
               }}
               onError={setError}
             />

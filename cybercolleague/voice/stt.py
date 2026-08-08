@@ -264,6 +264,140 @@ class OpenAIWhisperSTT(SpeechToText):
         logger.warning("%s; falling back to empty transcript", message)
 
 
+class SenseVoiceSTT(SpeechToText):
+    """Local SenseVoice-Small ONNX — excellent Chinese + code-switching, no GPU needed.
+
+    Alibaba's open-source model (234 MB).  Far better Chinese accuracy than
+    Whisper, handles Chinese-English code-switching naturally, and auto-detects
+    language.  Runs ~17x realtime on CPU.  Free, no API key required.
+    """
+
+    _warned = False
+
+    def __init__(self) -> None:
+        self._model: Any = None
+
+    def transcribe(self, audio_path: str) -> str:
+        """Return transcript text via local SenseVoice-Small ONNX model."""
+        if self._model is None:
+            try:
+                self._load_model()
+            except Exception as exc:  # noqa: BLE001
+                self._warn_once(f"SenseVoice model load failed: {exc}")
+                return ""
+        if self._model is None:
+            return ""
+
+        try:
+            results = self._model(
+                [str(audio_path)],
+                language="auto",
+                use_itn=True,
+            )
+            if results and len(results) > 0:
+                text = str(results[0].get("text", "") if isinstance(results[0], dict) else results[0])
+                return text.strip()
+            return ""
+        except Exception as exc:  # noqa: BLE001
+            self._warn_once(f"SenseVoice transcription failed: {exc}")
+            return ""
+
+    def _load_model(self) -> None:
+        from funasr_onnx import SenseVoiceSmall
+
+        self._model = SenseVoiceSmall(
+            model_dir=os.getenv("SENSEVOICE_MODEL_DIR", "").strip() or None,
+            quantize=True,
+        )
+
+    @classmethod
+    def _warn_once(cls, message: str) -> None:
+        if cls._warned:
+            return
+        cls._warned = True
+        logger.warning("%s; falling back to empty transcript", message)
+
+
+class VolcengineSTT(SpeechToText):
+    """Transcribe via Volcengine (Doubao) BigModel ASR — streaming large-model STT.
+
+    Uses the ``doubao-speech`` package which wraps Volcengine's WebSocket-based
+    BigModel ASR endpoints.  This is the best option for Chinese-English
+    code-switching and noisy laptop-microphone input.
+
+    Requires ``VOLC_APP_ID`` and ``VOLC_ACCESS_TOKEN`` environment variables.
+    Create an app at https://console.volcengine.com/speech/app and copy the
+    credentials.
+    """
+
+    _warned = False
+
+    def __init__(
+        self,
+        *,
+        app_id: str | None = None,
+        access_token: str | None = None,
+        resource_id: str | None = None,
+    ) -> None:
+        try:
+            settings = get_settings()
+        except Exception:  # noqa: BLE001
+            settings = None
+        self.app_id = (
+            app_id
+            or os.getenv("VOLC_APP_ID", "").strip()
+            or getattr(settings, "asr_volc_app_id", "")
+        )
+        self.access_token = (
+            access_token
+            or os.getenv("VOLC_ACCESS_TOKEN", "").strip()
+            or getattr(settings, "asr_volc_access_token", "")
+        )
+        self.resource_id = (
+            resource_id
+            or os.getenv("VOLC_ASR_RESOURCE_ID", "").strip()
+            or getattr(settings, "asr_volc_resource_id", "")
+            or "volc.bigasr.auc_turbo"
+        )
+
+    def transcribe(self, audio_path: str) -> str:
+        """Return transcript text via Volcengine BigModel ASR."""
+        if not self.app_id or not self.access_token:
+            self._warn_once(
+                "Volcengine ASR credentials not configured; "
+                "set VOLC_APP_ID + VOLC_ACCESS_TOKEN in .env"
+            )
+            return ""
+
+        try:
+            from doubao_speech import transcribe
+        except ImportError:
+            self._warn_once(
+                "doubao-speech package is not installed; "
+                "run: uv add doubao-speech"
+            )
+            return ""
+
+        try:
+            text = transcribe(
+                audio_path,
+                app_id=self.app_id,
+                access_token=self.access_token,
+                resource_id=self.resource_id,
+            )
+            return text.strip()
+        except Exception as exc:  # noqa: BLE001
+            self._warn_once(f"Volcengine ASR transcription failed: {exc}")
+            return ""
+
+    @classmethod
+    def _warn_once(cls, message: str) -> None:
+        if cls._warned:
+            return
+        cls._warned = True
+        logger.warning("%s; falling back to empty transcript", message)
+
+
 def default_stt() -> SpeechToText:
     """Pick the speech-to-text backend from settings.asr_provider."""
     try:
@@ -273,6 +407,10 @@ def default_stt() -> SpeechToText:
     provider = getattr(settings, "asr_provider", "local").strip().lower()
     if provider == "openai":
         return OpenAIWhisperSTT()
+    if provider == "sensevoice":
+        return SenseVoiceSTT()
+    if provider == "volcengine":
+        return VolcengineSTT()
     if provider == "none":
         return NullSTT()
     if provider == "local":
