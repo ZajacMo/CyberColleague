@@ -345,6 +345,9 @@ def _dispatch(
         from cybercolleague.workflow import coordinate_collaboration
 
         user_message = _param_text(params, "user_message")
+        # Fill checklist from what the user already said before finding gaps
+        if hasattr(live, "fill_checklist_from_conversation"):
+            live.fill_checklist_from_conversation()
         return coordinate_collaboration(
             _brain_session(live),
             checklist_questions=list(live.ask_missing_local()),
@@ -783,6 +786,9 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
     """Build one UI-ready view of intake and research without mutating the session."""
     brain = _brain_session(live)
     active_checklist = checklist if checklist is not None else getattr(live, "checklist", None)
+    # Auto-fill checklist slots from conversation before listing missing questions
+    if hasattr(live, "fill_checklist_from_conversation"):
+        active_checklist = live.fill_checklist_from_conversation() or active_checklist
     overview = brain.build_brain_handoff()
     overview.update(_checklist_result(active_checklist))
     overview["missing_questions"] = list(live.ask_missing_local())

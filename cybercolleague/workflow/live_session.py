@@ -429,6 +429,39 @@ class LiveSession:
                 )
         return events
 
+    def fill_checklist_from_conversation(self) -> InformationChecklist | None:
+        """Try to fill empty checklist slots from what the user already said.
+
+        Concatenates recent user messages from the live conversation history
+        and feeds them through the checklist ingestion engine.  Returns the
+        updated checklist (or ``None`` when there is no checklist or history).
+
+        Skips the LLM call when the user messages haven't changed since the
+        last fill, or when no slots are unfilled.
+        """
+        if self.checklist is None:
+            return None
+        if not self.checklist.missing():
+            return self.checklist  # all slots already filled
+
+        user_texts: list[str] = []
+        for msg in self.history:
+            if msg.role == "user" and msg.content.strip():
+                user_texts.append(msg.content.strip())
+        if not user_texts:
+            return self.checklist
+
+        combined = "\n".join(user_texts[-20:])
+        # Skip LLM call when nothing changed since the last fill attempt
+        text_hash = hash(combined)
+        if text_hash == getattr(self, "_last_fill_hash", None):
+            return self.checklist
+        self._last_fill_hash = text_hash  # type: ignore[attr-defined]
+
+        engine = self._checklist_engine()
+        self.checklist = engine.ingest_part(self.checklist, text=combined)
+        return self.checklist
+
     def readiness(self):
         """Score execution readiness for the current task.
 
