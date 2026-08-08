@@ -24,9 +24,7 @@ dependencies = [
     "faster-whisper>=1.0.0",
     "edge-tts>=6.1.0",
     # Cloud ASR (optional)
-    "doubao-speech>=0.1.0",
     # Local ASR - SenseVoice (free, best Chinese)
-    "funasr-onnx>=0.1.0",
     # Meeting SDK (optional)
     # "meetingbaas>=0.1.0",
     # Memory & Vector DB (optional)

@@ -22,7 +22,6 @@ const {
   CyberColleagueService,
   resolveBridgeCwd,
   resolveBridgeStateDir,
-  resolveBundledWhisperModel,
   resolvePythonPath,
   saveSharedMicrophoneAudio
 } = await import('../CyberColleagueService')
@@ -476,18 +475,7 @@ describe('CyberColleagueService', () => {
     expect(resolvePythonPath()).toBe('/custom/python')
   })
 
-  it('honors an explicit bundled speech model only when its weights exist', () => {
-    const modelDirectory = mkdtempSync(path.join(tmpdir(), 'cybercolleague-whisper-'))
-    try {
-      process.env.CYBERCOLLEAGUE_WHISPER_MODEL = modelDirectory
-      expect(resolveBundledWhisperModel()).toBeUndefined()
-
-      writeFileSync(path.join(modelDirectory, 'model.bin'), 'weights')
-      expect(resolveBundledWhisperModel()).toBe(modelDirectory)
-    } finally {
-      rmSync(modelDirectory, { recursive: true })
-    }
-  })
+  // bundled Whisper model removed — STT is now cloud-only (Groq)
 
   it('spawns a standalone bridge executable without Python module arguments', async () => {
     const bridge = fakeBridgeProcess()

@@ -714,10 +714,8 @@ def _queue_voice_segments(live: Any, segments: list[str], *, capture_id: str = "
 
 
 def _is_valid_speech(text: str) -> bool:
-    """Return False for known STT hallucinations that should never enter memory."""
-    from cybercolleague.voice.stt import _clean_transcript
-
-    return bool(_clean_transcript(text))
+    """Return False for empty or near-empty STT output."""
+    return bool(text.strip())
 
 
 def _brain_session(live: Any) -> Any:

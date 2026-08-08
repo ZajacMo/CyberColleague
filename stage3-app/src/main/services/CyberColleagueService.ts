@@ -75,14 +75,6 @@ export function resolveBridgeStateDir(): string {
   return process.env.CYBERCOLLEAGUE_STATE_DIR || application.getPath('feature.cybercolleague.state')
 }
 
-export function resolveBundledWhisperModel(cwd: string = resolveBridgeCwd()): string | undefined {
-  const configured = process.env.CYBERCOLLEAGUE_WHISPER_MODEL
-  if (configured && existsSync(path.join(configured, 'model.bin'))) return configured
-
-  const candidate = path.join(cwd, 'faster-whisper-large-v3-turbo')
-  return existsSync(path.join(candidate, 'model.bin')) ? candidate : undefined
-}
-
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const LONG_REQUEST_TIMEOUT_MS = 300_000
 const LIVE_VOICE_REQUEST_TIMEOUT_MS = 120_000
@@ -209,14 +201,12 @@ export class CyberColleagueService extends BaseService {
     try {
       const command = bridgeExecutable || resolvePythonPath(cwd)
       const args = bridgeExecutable ? [] : ['-m', 'cybercolleague.bridge']
-      const bundledWhisperModel = resolveBundledWhisperModel(cwd)
       const bridgeProcess = spawn(command, args, {
         cwd,
         windowsHide: true,
         env: {
           ...process.env,
           PYTHONUNBUFFERED: '1',
-          ...(bundledWhisperModel ? { CYBERCOLLEAGUE_WHISPER_MODEL: bundledWhisperModel } : {})
         }
       })
       this.process = bridgeProcess
