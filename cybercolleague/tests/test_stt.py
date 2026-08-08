@@ -161,9 +161,7 @@ def test_faster_whisper_transcribe_auto_detects_chinese_and_english(monkeypatch)
                 "no_speech_threshold": 0.6,
                 "log_prob_threshold": -1.0,
                 "initial_prompt": (
-                    "The user is describing a project in Chinese or English, including papers, code, "
-                    "datasets, baselines, coursework, and experimental results. "
-                    "以下是用户用中文或英文介绍电脑上的项目、论文、代码、数据集、baseline、课程作业和实验结果。"
+                    "中英双语项目介绍，Chinese-English project discussion，"
                 ),
             },
         )

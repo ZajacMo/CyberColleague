@@ -688,7 +688,11 @@ def _voice_input_status(voice_input: Any) -> dict[str, Any]:
 
 def _queue_voice_segments(live: Any, segments: list[str], *, capture_id: str = "") -> None:
     """Persist speech and queue model-backed understanding without a visible reply."""
-    cleaned = [str(segment).strip() for segment in segments if str(segment).strip()]
+    cleaned = [
+        str(segment).strip()
+        for segment in segments
+        if str(segment).strip() and _is_valid_speech(str(segment).strip())
+    ]
     if not cleaned:
         return
     if live.checklist is None:
@@ -705,6 +709,13 @@ def _queue_voice_segments(live: Any, segments: list[str], *, capture_id: str = "
             capture_id=capture_id,
         )
     live._intake_segment_count = segment_count
+
+
+def _is_valid_speech(text: str) -> bool:
+    """Return False for known STT hallucinations that should never enter memory."""
+    from cybercolleague.voice.stt import _clean_transcript
+
+    return bool(_clean_transcript(text))
 
 
 def _brain_session(live: Any) -> Any:

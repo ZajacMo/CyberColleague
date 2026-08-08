@@ -67,7 +67,10 @@ class FasterWhisperSTT(SpeechToText):
             segments, _info = model.transcribe(
                 audio_path,
                 beam_size=5,
-                language="zh",
+                # Do NOT force language — the small model handles Chinese-English
+                # code-switching ("Word文件", "baseline用哪个") reasonably well
+                # when allowed to auto-detect.  Forcing zh maps English tokens to
+                # near-homophone Chinese characters ("Word" → "词").
                 # Electron sends short rolling chunks. Without VAD, a silent
                 # chunk is often decoded as stock video phrases such as
                 # "点赞、转发". Silence must not become project context.
@@ -85,10 +88,9 @@ class FasterWhisperSTT(SpeechToText):
                 temperature=0,
                 no_speech_threshold=0.6,
                 log_prob_threshold=-1.0,
-                # Prompt must be minimal — a long prompt leaks into the output
-                # when the audio chunk is short or silent, turning it into fake
-                # project context.
-                initial_prompt="中文项目介绍，",
+                # Short bilingual prompt — long prompts leak into silent/short
+                # chunk output as hallucinated text.
+                initial_prompt="中英双语项目介绍，Chinese-English project discussion，",
             )
             transcript = " ".join(
                 segment.text.strip() for segment in segments if segment.text.strip()
