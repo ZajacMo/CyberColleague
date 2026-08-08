@@ -100,6 +100,6 @@ def test_bundle_whisper_model_copies_a_complete_snapshot(tmp_path):
         snapshot_download_fn=lambda **_kwargs: str(snapshot),
     )
 
-    assert bundled == runtime / "faster-whisper-small"
+    assert bundled == runtime / "faster-whisper-large-v3-turbo"
     assert {path.name for path in bundled.iterdir()} == set(WHISPER_REQUIRED_FILES)
     assert (bundled / "model.bin").read_bytes() == b"model:model.bin"

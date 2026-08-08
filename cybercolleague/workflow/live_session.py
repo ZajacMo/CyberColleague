@@ -276,8 +276,8 @@ class LiveSession:
 
     def finalize_live_intake(self) -> str:
         """Produce the first visible colleague response after silent live intake."""
+        # Gather all spoken segments (whether from live intake or history).
         checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
-        questions = self._checklist_engine().missing_questions_local(checklist)[:2]
         active_segments = getattr(self, "_active_intake_segments", None)
         spoken_segments = (
             [str(segment).strip() for segment in active_segments if str(segment).strip()]
@@ -289,10 +289,20 @@ class LiveSession:
                 and item.title.startswith("Live intake segment")
             ]
         )
+        # Drain any still-queued async intake processing, then attempt to fill
+        # remaining empty checklist slots from the spoken segments before we
+        # fall back to asking missing-information questions.
+        if spoken_segments and checklist.missing():
+            combined = "\n".join(spoken_segments[-20:])
+            engine = self._checklist_engine()
+            checklist = engine.ingest_part(checklist, text=combined)
+            self.checklist = checklist
+        questions = self._checklist_engine().missing_questions_local(checklist)[:2]
+
         if not spoken_segments:
             reply = (
                 "这次没有收到可用的语音内容。"
-                "请确认小窗出现正确的“刚刚听到”文字后再结束，也可以直接在下方输入。"
+                "请确认小窗出现正确的\"刚刚听到\"文字后再结束，也可以直接在下方输入。"
             )
         elif questions:
             reply = "我已经记下刚才的信息。先确认两个关键点：" + " ".join(questions)

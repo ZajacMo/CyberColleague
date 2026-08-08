@@ -14,7 +14,7 @@ BRIDGE_NAME = "cybercolleague-bridge"
 PING_REQUEST = '{"id": 1, "method": "ping", "params": {}}\n'
 WHISPER_MODEL_DIRECTORY = "faster-whisper-large-v3-turbo"
 WHISPER_MODEL_REPOSITORY = "deepdml/faster-whisper-large-v3-turbo-ct2"
-WHISPER_REQUIRED_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
+WHISPER_REQUIRED_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.json", "vocabulary.txt", "preprocessor_config.json")
 
 
 def bundle_whisper_model(
@@ -35,12 +35,14 @@ def bundle_whisper_model(
     snapshot = Path(
         snapshot_download_fn(
             repo_id=WHISPER_MODEL_REPOSITORY,
-            allow_patterns=list(WHISPER_REQUIRED_FILES),
+            allow_patterns=["*.json", "*.bin", "*.txt", "*.md"],
         )
     )
     if not _model_is_complete(snapshot):
-        missing = [name for name in WHISPER_REQUIRED_FILES if not (snapshot / name).is_file()]
-        raise FileNotFoundError(f"Whisper model snapshot is incomplete: {', '.join(missing)}")
+        raise FileNotFoundError(
+            f"Whisper model snapshot is incomplete: missing model.bin, config.json, "
+            f"tokenizer.json, or vocabulary file"
+        )
 
     temporary_target = output_dir / f".{WHISPER_MODEL_DIRECTORY}.tmp"
     if temporary_target.exists():
@@ -52,10 +54,18 @@ def bundle_whisper_model(
     return target
 
 
+_MODEL_CORE_FILES = ("config.json", "model.bin", "tokenizer.json")
+
+
 def _model_is_complete(path: Path) -> bool:
-    return all(
+    if not all(
         (path / name).is_file() and (path / name).stat().st_size > 0
-        for name in WHISPER_REQUIRED_FILES
+        for name in _MODEL_CORE_FILES
+    ):
+        return False
+    # Vocabulary: CT2 models use .json, older ones use .txt
+    return (
+        (path / "vocabulary.json").is_file() or (path / "vocabulary.txt").is_file()
     )
 
 
