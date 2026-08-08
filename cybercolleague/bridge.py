@@ -298,11 +298,13 @@ def _dispatch(
         else:
             reply = live.finalize_live_intake()
         active_segments = getattr(live, "_active_intake_segments", [])
+        segment_count = len(active_segments) if isinstance(active_segments, list) else 0
         return {
             "reply": reply,
             "drained": drained,
             "pending_intake": live.pending_intake(),
-            "segments_ingested": len(active_segments) if isinstance(active_segments, list) else 0,
+            "segments_ingested": segment_count,
+            "persisted": segment_count > 0 and bool(reply),
         }
     if method == "managed_chat_record":
         text = _required_param_text(params, "text")
