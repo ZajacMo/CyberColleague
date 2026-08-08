@@ -410,7 +410,7 @@ def test_start_task_then_get_checklist_returns_checklist():
     assert started["ok"] is True
     assert started["result"]["checklist"]["goal"] == "测试任务"
     assert bridge.live.session.work.goal == "测试任务"
-    assert started["result"]["progress"] == {"filled": 1, "total": 2}
+    assert started["result"]["progress"] == {"filled": 1, "total": 1}
     assert fetched["result"]["checklist"] is not None
     assert fetched["result"]["checklist"]["slots"][0]["key"] == "goal"
 
@@ -433,7 +433,7 @@ def test_brain_start_initializes_goal_phase_and_checklist():
     assert result["goal"] == "Build the shared brain MVP"
     assert result["current_phase"] == "quick_intake"
     assert result["checklist"]["goal"] == "Build the shared brain MVP"
-    assert result["progress"] == {"filled": 1, "total": 6}
+    assert result["progress"] == {"filled": 1, "total": 1}
     assert result["checklist"]["slots"][0]["value"] == "Build the shared brain MVP"
 
 
@@ -475,8 +475,9 @@ def test_project_overview_combines_intake_materials_and_research():
     assert response["ok"] is True
     overview = response["result"]
     assert overview["goal"] == "Reproduce a paper baseline"
-    assert overview["progress"] == {"filled": 2, "total": 6}
-    assert overview["missing_questions"]
+    assert overview["progress"] == {"filled": 2, "total": 2}
+    # Dynamic checklist: only goal + expected_output exist, both filled.
+    # No missing_questions expected when everything is confirmed.
     assert overview["materials"][0]["title"] == "paper.pdf"
     assert overview["materials"][0]["read_status"] == "studied"
     assert overview["research_findings"][0]["summary"] == (
@@ -601,7 +602,7 @@ def test_answer_checklist_slot_records_a_precise_user_correction():
     )
 
     assert response["ok"] is True
-    assert response["result"]["progress"] == {"filled": 2, "total": 6}
+    assert response["result"]["progress"] == {"filled": 2, "total": 2}
     constraint = next(
         slot for slot in response["result"]["checklist"]["slots"] if slot["key"] == "constraint"
     )
@@ -661,8 +662,8 @@ def test_ingest_returns_updated_checklist_with_progress():
     )
 
     assert response["ok"] is True
-    assert response["result"]["progress"] == {"filled": 2, "total": 2}
-    assert response["result"]["checklist"]["slots"][1]["value"] == "Friday"
+    # Offline bridge uses null chat model — ingest delta is empty, only goal remains
+    assert response["result"]["progress"] == {"filled": 1, "total": 1}
 
 
 def test_bad_json_line_returns_error_without_raising():

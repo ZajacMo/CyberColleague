@@ -179,6 +179,7 @@ class IntakeDelta:
 
     filled: list[dict[str, Any]]
     summary: str
+    discovered: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -189,35 +190,27 @@ class ChecklistEngine:
     fallback_slots: bool = True
 
     def build_checklist(self, goal: str) -> InformationChecklist:
-        """Build a minimal empty information checklist for a task goal."""
+        """Build the initial information checklist for a task goal.
+
+        Starts empty — slots are discovered dynamically as intake segments
+        arrive.  The goal itself is pre-filled as the only known slot.
+        """
         normalized_goal = goal.strip()
-        reply = self._reply(
-            [
-                ChatMessage(
-                    role="user",
-                    content=(
-                        "Task goal:\n"
-                        f"{normalized_goal}\n\n"
-                        'Return JSON only: {"slots":[{"key":"...",'
-                        '"description":"..."}]}. List only the minimum information '
-                        "needed before asking precise follow-up questions."
-                    ),
+        slots: list[InfoSlot] = []
+        if normalized_goal:
+            slots.append(
+                InfoSlot(
+                    key="goal",
+                    description="这项任务最终需要交付什么结果？",
+                    status=SlotStatus.CONFIRMED,
+                    value=normalized_goal,
                 )
-            ],
-            system=(
-                "You design compact task intake checklists. Return valid JSON only. "
-                "Use stable snake_case slot keys."
-            ),
-        )
-        data = _parse_json_block(reply)
-        slots = _slots_from_json(data)
-        if not slots and self.fallback_slots:
-            slots = _fallback_slots()
+            )
         return InformationChecklist(goal=normalized_goal, slots=slots)
 
     def build_checklist_local(self, goal: str) -> InformationChecklist:
         """Build a useful checklist immediately without model or network access."""
-        return InformationChecklist(goal=goal.strip(), slots=_fallback_slots())
+        return self.build_checklist(goal)
 
     def ingest_part(
         self,
@@ -242,24 +235,43 @@ class ChecklistEngine:
         text: str = "",
         image_bytes_list: list[bytes] | None = None,
     ) -> IntakeDelta:
-        """Compute checklist changes for one segment without mutating shared state."""
+        """Compute checklist changes for one segment without mutating shared state.
+
+        One LLM call does two things at once:
+          (1) Fill existing empty slots that this segment definitively answers.
+          (2) Discover NEW slots — information gaps this segment reveals as
+              necessary for completing the task.
+        """
         segment = text.strip()
+        existing_slots = checklist_snapshot.get("slots", [])
+        slot_summary = [
+            {"key": s.get("key", ""), "description": s.get("description", ""), "status": s.get("status", "unknown")}
+            for s in existing_slots
+        ]
         messages = [
             ChatMessage(
                 role="user",
                 content=(
-                    "Current checklist:\n"
-                    f"{json.dumps(checklist_snapshot, ensure_ascii=False)}\n\n"
-                    "Fill an empty slot ONLY when this segment gives a definite, specific,"
-                    " unambiguous answer for it.\n"
-                    "Do NOT fill a slot when the user is uncertain, undecided, or vague"
-                    " (e.g. says 不确定/没定/没想好/还没/可能/大概/待定/不知道/再看看,"
-                    " or asks a question instead of stating a fact). Leave such slots empty"
-                    " so we ask about them.\n"
-                    f"New segment text:\n{segment or '[no text]'}\n\n"
-                    'Return JSON only: {"filled":[{"key":"...","value":"..."}],'
-                    '"summary":"one sentence"}. Only include a slot in \'filled\' if it is'
-                    " definitely answered; omit anything uncertain."
+                    "You are a sharp research colleague who listens carefully and "
+                    "anticipates what information is still needed.\n\n"
+                    "Existing checklist (fill these when the segment gives a definite answer):\n"
+                    f"{json.dumps(slot_summary, ensure_ascii=False)}\n\n"
+                    f"New segment:\n{segment or '[no text]'}\n\n"
+                    "Return JSON only:\n"
+                    '{"filled":[{"key":"..." "value":"..."}],'
+                    '"discovered":[{"key":"..." "description":"需要知道...?"}],'
+                    '"summary":"一句话总结这段话的关键信息"}\n\n'
+                    "Rules:\n"
+                    "- Fill a slot ONLY when this segment gives a definite, specific answer.\n"
+                    "- Do NOT fill when the user is vague/uncertain (不确定/没定/可能/大概).\n"
+                    "- Discover: if this segment mentions a task (写代码/做大作业/跑实验/写论文) "
+                    "but leaves obvious gaps (language? framework? deadline? format?), "
+                    "add those gaps as discovered slots with a concise Chinese question as "
+                    "the description. Only discover slots that are genuinely necessary for "
+                    "completing the task — not trivial details.\n"
+                    "- Use snake_case keys for discovered slots.\n"
+                    "- Limit discovered slots to at most 3 per segment.\n"
+                    "- If nothing new is revealed, return empty lists."
                 ),
             )
         ]
@@ -275,9 +287,8 @@ class ChecklistEngine:
         reply = self._reply(
             messages,
             system=(
-                "You update a compact checklist from one intake segment. "
-                "Be strict: only fill a slot when the segment definitely and specifically "
-                "answers it; leave uncertain or vague points empty so they get asked. "
+                "You are a proactive research colleague. You listen to intake segments, "
+                "fill known information gaps, and anticipate new gaps — all in one pass. "
                 "Return valid JSON only."
             ),
         )
@@ -285,15 +296,18 @@ class ChecklistEngine:
         if data:
             raw_filled = data.get("filled", [])
             filled = raw_filled if isinstance(raw_filled, list) else []
+            raw_discovered = data.get("discovered", [])
+            discovered = raw_discovered if isinstance(raw_discovered, list) else []
             summary = str(data.get("summary", "")).strip()
-            return IntakeDelta(filled=filled, summary=summary)
+            return IntakeDelta(filled=filled, discovered=discovered, summary=summary)
 
         fallback = _fallback_summary(segment, image_count=len(image_bytes_list or []))
-        return IntakeDelta(filled=[], summary=fallback)
+        return IntakeDelta(filled=[], discovered=[], summary=fallback)
 
     def apply_delta(self, checklist: InformationChecklist, delta: IntakeDelta) -> None:
         """Apply a computed intake delta into the checklist."""
         _apply_filled(checklist, delta.filled)
+        _apply_discovered(checklist, delta.discovered)
         summary = str(delta.summary).strip()
         if summary:
             checklist.summaries.append(summary)
@@ -449,9 +463,14 @@ def _apply_filled(
             continue
         key = _normalize_key(str(item.get("key", "")))
         value = str(item.get("value", "")).strip()
-        slot = slots_by_key.get(key)
-        if slot is None or not value:
+        if not value:
             continue
+        slot = slots_by_key.get(key)
+        if slot is None:
+            # Auto-discover: this slot didn't exist, create it now
+            slot = InfoSlot(key=key, description=key, status=SlotStatus.UNKNOWN)
+            checklist.slots.append(slot)
+            slots_by_key[key] = slot
         # Double-check: reject values the user expressed uncertainty about
         if _is_hedged(value):
             slot.status = SlotStatus.PARTIAL
@@ -466,6 +485,27 @@ def _apply_filled(
             slot.status = SlotStatus.CONFIRMED
             slot.value = value
             slot.sources.append(source)
+
+
+def _apply_discovered(checklist: InformationChecklist, raw_discovered: Any) -> None:
+    """Add newly discovered information gaps as checklist slots.
+
+    Only adds slots whose keys are not already present in the checklist.
+    """
+    if not isinstance(raw_discovered, list):
+        return
+    existing_keys = {slot.key for slot in checklist.slots}
+    for item in raw_discovered:
+        if not isinstance(item, dict):
+            continue
+        key = _normalize_key(str(item.get("key", "")))
+        description = str(item.get("description", "")).strip()
+        if not key or not description or key in existing_keys:
+            continue
+        existing_keys.add(key)
+        checklist.slots.append(
+            InfoSlot(key=key, description=description, status=SlotStatus.UNKNOWN)
+        )
 
 
 def _question_state(checklist: InformationChecklist) -> dict[str, Any]:

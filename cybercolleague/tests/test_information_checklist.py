@@ -66,30 +66,43 @@ def test_definite_value_is_filled():
     assert checklist.slots[0].sources[0].text == "intake segment"
 
 
-def test_build_checklist_uses_model_slots():
-    """Test model JSON creates empty checklist slots."""
+def test_build_checklist_starts_with_goal_only():
+    """build_checklist starts empty with only the goal slot pre-filled."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    checklist = engine.build_checklist("Compare model results")
+    assert checklist.goal == "Compare model results"
+    assert [slot.key for slot in checklist.slots] == ["goal"]
+    assert checklist.slots[0].status == SlotStatus.CONFIRMED
+
+
+def test_build_checklist_with_empty_goal_starts_empty():
+    """Empty goal produces an empty checklist."""
+    checklist = ChecklistEngine(chat_model=FakeChat("")).build_checklist("")
+    assert checklist.goal == ""
+    assert checklist.slots == []
+
+
+def test_slots_are_discovered_during_ingest():
+    """ingest_part discovers new slots from segment content and fills existing ones."""
     engine = ChecklistEngine(
         chat_model=FakeChat(
-            '{"slots":[{"key":"dataset","description":"Which dataset?"},'
-            '{"key":"baseline","description":"Which baseline?"}]}'
+            '{"filled":[{"key":"goal","value":"Build a data structure visualizer"}],'
+            '"discovered":[{"key":"language","description":"用什么编程语言？"},'
+            '{"key":"framework","description":"前端用什么框架？"}],'
+            '"summary":"Using Python for data structures"}'
         )
     )
-
-    checklist = engine.build_checklist("Compare model results")
-
-    assert checklist.goal == "Compare model results"
-    assert [slot.key for slot in checklist.slots] == ["dataset", "baseline"]
-    assert all(slot.is_empty for slot in checklist.slots)
-
-
-def test_build_checklist_falls_back_when_model_empty():
-    """Test empty model output falls back to generic context-role slots."""
-    checklist = ChecklistEngine(chat_model=FakeChat("")).build_checklist("Ship task")
-
+    checklist = InformationChecklist(
+        goal="Build something",
+        slots=[InfoSlot(key="goal", description="Goal?", status=SlotStatus.UNKNOWN)],
+    )
+    engine.ingest_part(checklist, text="用 Python 做数据结构可视化大作业")
+    assert checklist.slots[0].status == SlotStatus.CONFIRMED
+    assert checklist.slots[0].value == "Build a data structure visualizer"
     keys = [slot.key for slot in checklist.slots]
-    assert "goal" in keys
-    assert "current_state" in keys
-    assert "constraint" in keys
+    assert "language" in keys
+    assert "framework" in keys
+    assert [slot.status for slot in checklist.slots if slot.key == "language"] == [SlotStatus.UNKNOWN]
 
 
 def test_ingest_part_fills_slots_and_summarizes():
@@ -177,20 +190,12 @@ def test_local_missing_questions_never_calls_the_model():
 
 
 def test_local_checklist_build_never_calls_the_model():
-    """Test desktop task startup always has an offline checklist fallback."""
+    """build_checklist_local starts with goal only, uses no model calls."""
     chat = FakeChat('{"slots":[{"key":"remote","description":"Remote"}]}')
-
     checklist = ChecklistEngine(chat_model=chat).build_checklist_local("Start now")
-
     assert checklist.goal == "Start now"
-    assert {slot.key for slot in checklist.slots} == {
-        "goal",
-        "current_state",
-        "constraint",
-        "problem",
-        "background",
-        "reference",
-    }
+    assert len(checklist.slots) == 1
+    assert checklist.slots[0].key == "goal"
     assert chat.calls == []
 
 

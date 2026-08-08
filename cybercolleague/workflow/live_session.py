@@ -13,7 +13,7 @@ from cybercolleague.context.desktop_observer import DesktopEvent, DesktopEventTy
 
 from .deep_reading import DeepReader, DeepReadResult
 from .digestion import ClarificationStyle
-from .information_checklist import ChecklistEngine, InformationChecklist, IntakeDelta, SlotStatus
+from .information_checklist import ChecklistEngine, InformationChecklist, InfoSlot, IntakeDelta, SlotStatus
 from .intake_queue import IntakeQueue
 from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
@@ -144,7 +144,11 @@ class LiveSession:
         return self.checklist
 
     def answer_checklist_slot(self, slot_key: str, text: str) -> InformationChecklist:
-        """Record a precise user answer for one visible checklist slot."""
+        """Record a precise user answer for one visible checklist slot.
+
+        If the slot doesn't exist yet, it is auto-created — the checklist
+        grows dynamically as the user provides information.
+        """
         normalized_key = slot_key.strip()
         normalized_text = text.strip()
         if not normalized_key or not normalized_text:
@@ -154,7 +158,8 @@ class LiveSession:
         checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
         slot = next((item for item in checklist.slots if item.key == normalized_key), None)
         if slot is None:
-            raise ValueError(f"unknown checklist slot: {normalized_key}")
+            slot = InfoSlot(key=normalized_key, description=normalized_key, status=SlotStatus.UNKNOWN)
+            checklist.slots.append(slot)
 
         self._checklist_engine().apply_delta(
             checklist,
@@ -276,7 +281,6 @@ class LiveSession:
 
     def finalize_live_intake(self) -> str:
         """Produce the first visible colleague response after silent live intake."""
-        # Gather all spoken segments (whether from live intake or history).
         checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
         active_segments = getattr(self, "_active_intake_segments", None)
         spoken_segments = (
@@ -289,9 +293,8 @@ class LiveSession:
                 and item.title.startswith("Live intake segment")
             ]
         )
-        # Drain any still-queued async intake processing, then attempt to fill
-        # remaining empty checklist slots from the spoken segments before we
-        # fall back to asking missing-information questions.
+        # Final pass: feed the complete transcript through the fill+discover
+        # engine one more time so the LLM sees the full picture.
         if spoken_segments and checklist.missing():
             combined = "\n".join(spoken_segments[-20:])
             engine = self._checklist_engine()
@@ -306,26 +309,26 @@ class LiveSession:
             self.record_intake_reply(reply)
             return reply
 
-        # If the user covered enough ground during intake, auto-provision
-        # session-level answers so the coordinator can move straight to
-        # execution instead of asking boilerplate questions.
+        # Auto-provision session defaults when enough ground has been covered
         filled_count = len(checklist.filled())
-        ready_enough = filled_count >= 3  # goal + 2 other slots
-
-        if ready_enough:
+        if filled_count >= 3:
             self._auto_answer_session_questions()
 
-        questions = self._checklist_engine().missing_questions_local(checklist)[:2]
-        if ready_enough and questions:
+        # All remaining empty slots = genuinely needed information the user
+        # hasn't addressed yet.  Present them as first-round questions.
+        missing_slots = checklist.missing()
+        if missing_slots:
+            questions = [
+                slot.description for slot in missing_slots[:5]
+            ]
             reply = (
-                "我已经记下刚才的信息，大致清楚了。"
-                "我先开始整理做计划，有拿不准的再问你。"
+                "我已经记下刚才的信息。还有几个关键点需要确认："
+                + " ".join(questions)
             )
-        elif questions:
-            reply = "我已经记下刚才的信息。先确认两个关键点：" + " ".join(questions)
         else:
             reply = (
-                "我已经记下刚才的信息。基础信息已经够了，我会继续核对材料，发现关键缺口时再问你。"
+                "我已经记下刚才的信息。基础信息已经够了，"
+                "我会继续核对材料，发现关键缺口时再问你。"
             )
         self.record_intake_reply(reply)
         return reply
