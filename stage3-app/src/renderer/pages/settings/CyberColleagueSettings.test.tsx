@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 
 import type * as CherryStudioUiModule from '@cherrystudio/ui'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type * as ReactI18nextModule from 'react-i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,19 @@ const execute = vi.fn()
 const streamChat = vi.fn()
 const selectFiles = vi.fn()
 const navigate = vi.fn()
+const createVoiceActivityDetector = vi.fn()
+let voiceActivityDetectorOptions:
+  | {
+      onActivity: (probability: number) => void
+      onSpeechEnd: (audio: Blob) => void
+      onSpeechStart: () => void
+    }
+  | undefined
 let activeOverview: Record<string, unknown>
+
+vi.mock('./VoiceActivityCapture', () => ({
+  createVoiceActivityDetector: (...args: unknown[]) => createVoiceActivityDetector(...args)
+}))
 
 vi.mock('@renderer/context/ThemeProvider', () => ({
   useTheme: () => ({ theme: 'light' })
@@ -52,6 +64,7 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.desktopReady': '已成功读取桌面',
     'settings.cyberColleague.desktopTesting': '正在读取当前桌面',
     'settings.cyberColleague.goalLabel': '你希望同事完成什么？',
+    'settings.cyberColleague.goalHint': '请先告诉同事这个新任务要完成什么。',
     'settings.cyberColleague.intakeActive': '正在获取屏幕和语音',
     'settings.cyberColleague.intakeFinalizeFailed': '刚才的信息已经保存，但整理回复没有及时完成。',
     'settings.cyberColleague.intakeFinishing': '正在整理刚才的信息',
@@ -195,6 +208,12 @@ describe('CyberColleagueSettings', () => {
     selectFiles.mockReset()
     navigate.mockReset()
     activeOverview = emptyOverview()
+    voiceActivityDetectorOptions = undefined
+    createVoiceActivityDetector.mockReset()
+    createVoiceActivityDetector.mockImplementation(async (options) => {
+      voiceActivityDetectorOptions = options
+      return { stop: vi.fn(async () => undefined) }
+    })
     request.mockImplementation((method: string, params?: Record<string, string>) => {
       if (method === 'ping') return Promise.resolve({ pong: true })
       if (method === 'desktop_frame_ingest') {
@@ -375,10 +394,21 @@ describe('CyberColleagueSettings', () => {
       audio: false,
       video: { frameRate: 8, displaySurface: 'monitor' }
     })
-    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: false }))
+    await waitFor(() =>
+      expect(getUserMedia).toHaveBeenCalledWith({
+        audio: {
+          autoGainControl: true,
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true
+        },
+        video: false
+      })
+    )
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('voice_capture_start', { source: 'renderer' }, 'desktop:primary')
     )
+    await waitFor(() => expect(voiceActivityDetectorOptions).toBeDefined())
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('desktop_frame_ingest', expect.any(Object), 'desktop:primary')
     )
@@ -406,25 +436,12 @@ describe('CyberColleagueSettings', () => {
       configurable: true,
       value: { getDisplayMedia, getUserMedia }
     })
-    class ChunkMediaRecorder extends EventTarget {
-      static isTypeSupported = vi.fn(() => true)
-      state: RecordingState = 'inactive'
-
-      start() {
-        this.state = 'recording'
+    createVoiceActivityDetector.mockImplementation(async (options) => {
+      voiceActivityDetectorOptions = options
+      return {
+        stop: vi.fn(async () => options.onSpeechEnd(new Blob(['audio'], { type: 'audio/wav' })))
       }
-
-      stop() {
-        this.state = 'inactive'
-        const event = new Event('dataavailable')
-        Object.defineProperty(event, 'data', {
-          value: new Blob(['audio'], { type: 'audio/webm' })
-        })
-        this.dispatchEvent(event)
-        this.dispatchEvent(new Event('stop'))
-      }
-    }
-    vi.stubGlobal('MediaRecorder', ChunkMediaRecorder)
+    })
     const normalRequest = request.getMockImplementation()!
     request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
       if (method === 'desktop_frame_ingest') {
@@ -445,6 +462,7 @@ describe('CyberColleagueSettings', () => {
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('desktop_frame_ingest', expect.any(Object), 'desktop:primary')
     )
+    act(() => voiceActivityDetectorOptions?.onSpeechStart())
     fireEvent.click(screen.getByRole('button', { name: '结束信息摄取' }))
 
     await waitFor(() =>
@@ -453,14 +471,14 @@ describe('CyberColleagueSettings', () => {
         expect.objectContaining({
           capture_id: 'frame-1',
           data_url: expect.stringContaining('data:audio/'),
-          mime_type: 'audio/webm'
+          mime_type: 'audio/wav'
         }),
         'desktop:primary'
       )
     )
   })
 
-  it('retries the continuous session recording when rolling chunks contain no transcript', async () => {
+  it('submits the unfinished phrase when Silero VAD is stopped', async () => {
     activeOverview = populatedOverview()
     const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
     const getDisplayMedia = vi.fn().mockResolvedValue({
@@ -476,35 +494,16 @@ describe('CyberColleagueSettings', () => {
       configurable: true,
       value: { getDisplayMedia, getUserMedia }
     })
-    class FallbackMediaRecorder extends EventTarget {
-      static isTypeSupported = vi.fn(() => true)
-      state: RecordingState = 'inactive'
-
-      start() {
-        this.state = 'recording'
+    createVoiceActivityDetector.mockImplementation(async (options) => {
+      voiceActivityDetectorOptions = options
+      return {
+        stop: vi.fn(async () => options.onSpeechEnd(new Blob(['audio'], { type: 'audio/wav' })))
       }
-
-      stop() {
-        this.state = 'inactive'
-        const event = new Event('dataavailable')
-        Object.defineProperty(event, 'data', {
-          value: new Blob(['audio'], { type: 'audio/webm' })
-        })
-        this.dispatchEvent(event)
-        this.dispatchEvent(new Event('stop'))
-      }
-    }
-    vi.stubGlobal('MediaRecorder', FallbackMediaRecorder)
+    })
     const normalRequest = request.getMockImplementation()!
-    let voiceChunkCalls = 0
     request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
       if (method === 'voice_capture_chunk') {
-        voiceChunkCalls += 1
-        return Promise.resolve(
-          voiceChunkCalls === 1
-            ? { segments: [], segments_ingested: 0 }
-            : { segments: ['请给我一个简单 Demo。'], segments_ingested: 1 }
-        )
+        return Promise.resolve({ segments: ['请给我一个简单 Demo。'], segments_ingested: 1 })
       }
       return normalRequest(method, params, sessionKey)
     })
@@ -513,7 +512,13 @@ describe('CyberColleagueSettings', () => {
     fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
-    await waitFor(() => expect(voiceChunkCalls).toBe(2))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'voice_capture_chunk',
+        expect.objectContaining({ mime_type: 'audio/wav' }),
+        'desktop:primary'
+      )
+    )
     await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
     expect(await screen.findByText('我已经理解了课程项目和参考材料。还需要确认截止时间。')).toBeInTheDocument()
   })
@@ -553,6 +558,38 @@ describe('CyberColleagueSettings', () => {
 
     await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
     expect(await screen.findByText('这次没有收到可用的语音内容，请再试一次。')).toBeInTheDocument()
+  })
+
+  it('shows the completed reply even when the bridge overview has not persisted it yet', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getDisplayMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [displayTrack],
+          getAudioTracks: () => [],
+          getVideoTracks: () => [displayTrack]
+        }),
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: vi.fn() }],
+          getAudioTracks: () => [{ stop: vi.fn() }]
+        })
+      }
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'intake_finalize') {
+        return Promise.resolve({ reply: '回答已生成，即使本地持久化超时也应立即显示。', persisted: false })
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
+
+    expect(await screen.findByText('回答已生成，即使本地持久化超时也应立即显示。')).toBeInTheDocument()
   })
 
   it('does not misreport a recording-device failure as missing permission', async () => {
@@ -733,6 +770,7 @@ describe('CyberColleagueSettings', () => {
     render(<CyberColleagueSettings />)
 
     fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
+    expect(await screen.findByText('请先告诉同事这个新任务要完成什么。')).toBeInTheDocument()
     const input = screen.getByLabelText('给赛博同事发送消息')
     fireEvent.change(input, { target: { value: '验证另一篇论文' } })
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })

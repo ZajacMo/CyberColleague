@@ -102,7 +102,11 @@ class LiveSession:
     def record_intake_reply(self, reply: str) -> None:
         """Persist the single user-visible reply produced after live intake."""
         normalized_reply = reply.strip()
-        if normalized_reply:
+        if normalized_reply and not (
+            self.history
+            and self.history[-1].role == "assistant"
+            and self.history[-1].content == normalized_reply
+        ):
             self.history.append(ChatMessage(role="assistant", content=normalized_reply))
 
     def start_task(self, goal: str) -> InformationChecklist:

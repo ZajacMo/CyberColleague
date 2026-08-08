@@ -20,7 +20,10 @@
 
 ### Changed
 
-- Phase-one intake now keeps a continuous microphone recording as a recovery path, always returns visible completion feedback, and asks the managed colleague for one natural response after speech intake ends.
+- Phase-one intake now uses the open-source Silero browser VAD to create natural pause-delimited 16 kHz WAV utterances instead of repeatedly stopping a `MediaRecorder` on a fixed timer.
+- Stopping intake flushes the final in-progress utterance, returns the generated reply directly to the renderer, and keeps that reply visible even if the bridge persistence acknowledgement times out.
+- “Start new task” now resets the persisted task brain before accepting the next goal, so a new task cannot silently inherit the previous task's goal or conversation.
+- Managed model text deltas are accumulated into complete response blocks instead of retaining only the last streamed delta.
 - Quiet laptop microphone speech uses a more sensitive local VAD threshold while known silence hallucinations remain filtered.
 - Live intake now ignores silence hallucinations such as video-style “点赞/转发” phrases, keeps recognized segments out of the chat transcript, and produces one concise Chinese follow-up only after intake ends.
 - Upgrades automatically remove the obsolete raw-transcript echoes and English four-question fallback replies created by earlier desktop builds.

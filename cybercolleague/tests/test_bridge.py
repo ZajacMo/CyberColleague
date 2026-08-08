@@ -183,7 +183,7 @@ def test_renderer_microphone_chunks_bypass_python_device_capture(monkeypatch):
     )
 
     assert started["result"]["started"] is True
-    assert started["result"]["recorder"] == "ElectronMediaRecorder"
+    assert started["result"]["recorder"] == "SileroVADWeb"
     assert voice_input.stt.warmed is True
     assert chunk["result"]["segments"] == ["这里是中文 and this is English"]
     assert chunk["result"]["segments_ingested"] == 1
@@ -1257,3 +1257,22 @@ def test_brain_start_clears_previous_task_when_goal_changes():
     assert restarted["result"]["goal"] == "Second task"
     assert handoff["result"]["memory_by_layer"]["context"] == []
     assert "First-task secret" not in handoff["result"]["agent_context"]
+
+
+def test_brain_reset_clears_the_previous_task_before_the_user_types_again():
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "First task"}},
+    )
+    handle_request(
+        bridge,
+        {"id": 2, "method": "managed_chat_record", "params": {"text": "Context", "reply": "Reply"}},
+    )
+
+    reset = handle_request(bridge, {"id": 3, "method": "brain_reset", "params": {}})
+
+    assert reset["ok"] is True
+    assert reset["result"]["goal"] == ""
+    assert reset["result"]["conversation"] == []
+    assert bridge.live.session.context.items == []

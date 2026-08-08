@@ -4,6 +4,7 @@ import { CodeInspectorPlugin } from 'code-inspector-plugin'
 import { defineConfig } from 'electron-vite'
 import { resolve } from 'path'
 import { visualizer } from 'rollup-plugin-visualizer'
+import { viteStaticCopy } from 'vite-plugin-static-copy'
 
 // assert not supported by biome
 // import pkg from './package.json' assert { type: 'json' }
@@ -20,6 +21,23 @@ const bundledMainDependencies = new Set(['@vectorstores/libsql'])
 const mainExternalDependencies = Object.keys(pkg.dependencies).filter(
   (dependency) => !bundledMainDependencies.has(dependency)
 )
+const voiceActivityAssetTargets = [
+  {
+    src: resolve('node_modules/@ricky0123/vad-web/dist/silero_vad_v5.onnx'),
+    dest: 'vad',
+    rename: { stripBase: true as const }
+  },
+  {
+    src: resolve('node_modules/@ricky0123/vad-web/dist/vad.worklet.bundle.min.js'),
+    dest: 'vad',
+    rename: { stripBase: true as const }
+  },
+  {
+    src: resolve('node_modules/onnxruntime-web/dist/ort-wasm*'),
+    dest: 'vad',
+    rename: { stripBase: true as const }
+  }
+]
 
 export default defineConfig({
   main: {
@@ -98,6 +116,7 @@ export default defineConfig({
   },
   renderer: {
     plugins: [
+      viteStaticCopy({ targets: voiceActivityAssetTargets }),
       tanstackRouter({
         target: 'react',
         autoCodeSplitting: true,

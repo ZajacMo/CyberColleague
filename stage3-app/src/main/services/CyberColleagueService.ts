@@ -284,7 +284,21 @@ export class CyberColleagueService extends BaseService {
       logger.warn(`Managed intake understanding failed: ${toError(error).message}`)
     }
 
-    return this.send('intake_finalize', reply ? { reply } : undefined, undefined, sessionKey)
+    if (!reply) return this.send('intake_finalize', undefined, undefined, sessionKey)
+
+    try {
+      return await this.send('intake_finalize', { reply }, undefined, sessionKey)
+    } catch (error) {
+      // The managed model reply is already complete and its own session is
+      // persisted. Never hide that useful result just because the local
+      // bridge did not acknowledge the second persistence hop in time.
+      logger.error(`Managed intake reply persistence failed: ${toError(error).message}`)
+      return {
+        reply,
+        persisted: false,
+        persistence_warning: toError(error).message
+      }
+    }
   }
 
   private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
@@ -562,7 +576,13 @@ export async function saveSharedMicrophoneAudio(
     throw new Error('Shared microphone audio chunk has an invalid size')
   }
   const mimeType = audio.mime_type || match[1]
-  const extension = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'm4a' : 'webm'
+  const extension = mimeType.includes('wav')
+    ? 'wav'
+    : mimeType.includes('ogg')
+      ? 'ogg'
+      : mimeType.includes('mp4')
+        ? 'm4a'
+        : 'webm'
   const directory = path.join(workspace, 'voice-captures')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const audioPath = path.join(directory, `${Date.now()}-${randomUUID()}.${extension}`)

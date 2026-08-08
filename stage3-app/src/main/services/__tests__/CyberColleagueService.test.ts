@@ -23,7 +23,8 @@ const {
   resolveBridgeCwd,
   resolveBridgeStateDir,
   resolveBundledWhisperModel,
-  resolvePythonPath
+  resolvePythonPath,
+  saveSharedMicrophoneAudio
 } = await import('../CyberColleagueService')
 const originalBridgeDir = process.env.CYBERCOLLEAGUE_DIR
 const originalBridgeExecutable = process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE
@@ -295,6 +296,26 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
+  it('stores Silero speech segments with their real WAV extension', async () => {
+    vi.useRealTimers()
+    const workspace = mkdtempSync(path.join(tmpdir(), 'cybercolleague-voice-'))
+
+    try {
+      const saved = await saveSharedMicrophoneAudio(workspace, {
+        data_url: 'data:audio/wav;base64,UklGRg==',
+        mime_type: 'audio/wav',
+        capture_id: 'frame-1'
+      })
+
+      expect(saved.path).toMatch(/\.wav$/)
+      expect(saved.mime_type).toBe('audio/wav')
+      expect(saved.bytes).toBe(4)
+    } finally {
+      rmSync(workspace, { force: true, recursive: true })
+      vi.useFakeTimers()
+    }
+  })
+
   it('shares the primary display through a stable Electron source', async () => {
     const setDisplayMediaRequestHandler = vi.fn()
     Object.assign(session.defaultSession, { setDisplayMediaRequestHandler })
@@ -371,6 +392,31 @@ describe('CyberColleagueService', () => {
       timeoutMs: 20_000,
       effort: 'low',
       thinking: { type: 'disabled' }
+    })
+    service.stop()
+  })
+
+  it('returns the managed reply when the bridge persistence acknowledgement fails', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = { execute: vi.fn().mockResolvedValue('这是已经生成的最终回复。') }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    const finalized = service.request('intake_finalize', undefined, 'desktop:primary')
+    bridge.stdout.emit(
+      'data',
+      Buffer.from(
+        '{"id":1,"ok":true,"result":{"goal":"课程项目","transcript":"请给出 Demo。","segments_ingested":1,"missing_questions":[]}}\n'
+      )
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(2))
+    bridge.stdout.emit('data', Buffer.from('{"id":2,"ok":false,"error":"disk busy"}\n'))
+
+    await expect(finalized).resolves.toMatchObject({
+      reply: '这是已经生成的最终回复。',
+      persisted: false,
+      persistence_warning: 'disk busy'
     })
     service.stop()
   })

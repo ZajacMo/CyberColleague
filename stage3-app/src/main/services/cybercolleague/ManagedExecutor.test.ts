@@ -50,7 +50,8 @@ describe('CyberColleagueManagedExecutor', () => {
           start(controller) {
             controller.enqueue({ type: 'text-delta', text: '我先检查内部工作区。' })
             controller.enqueue({ type: 'text-end' })
-            controller.enqueue({ type: 'text-delta', text: '已完成第一轮检查。' })
+            controller.enqueue({ type: 'text-delta', text: '已完成' })
+            controller.enqueue({ type: 'text-delta', text: '第一轮检查。' })
             controller.enqueue({ type: 'text-end' })
             controller.close()
           }

@@ -112,12 +112,24 @@ const CyberColleagueSettings: FC = () => {
     }
   }
 
-  const startNewTask = () => {
-    setNewTaskPending(true)
-    setOverview(EMPTY_OVERVIEW)
-    setChatInput('')
-    setStreamingReply('')
+  const startNewTask = async () => {
+    if (newTaskPending || chatLoading) return
+    setLoading(true)
+    setChatLoading(true)
     setError('')
+    try {
+      await window.api.cyberColleague.request('brain_reset', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+      setNewTaskPending(true)
+      setOverview(EMPTY_OVERVIEW)
+      setChatInput('')
+      setStreamingReply('')
+    } catch (caught) {
+      setNewTaskPending(false)
+      setError(toMessage(caught))
+    } finally {
+      setLoading(false)
+      setChatLoading(false)
+    }
   }
 
   return (
@@ -186,14 +198,27 @@ const CyberColleagueSettings: FC = () => {
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={startNewTask} disabled={newTaskPending}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void startNewTask()}
+              disabled={newTaskPending || chatLoading}
+              loading={loading}>
               <Plus />
               {t('settings.cyberColleague.newTask')}
             </Button>
             <CyberColleagueMeetingRoom
               disabled={ready === false || chatLoading}
-              onComplete={async () => {
-                await loadOverview()
+              onComplete={async (result) => {
+                const reply = textValue(result.reply).trim()
+                if (reply) setOverview((current) => appendAssistantReply(current, reply))
+                try {
+                  const restored = await loadOverview()
+                  if (reply) setOverview(appendAssistantReply(restored, reply))
+                } catch (caught) {
+                  if (!reply) throw caught
+                }
+                setNewTaskPending(false)
                 setReady(true)
               }}
               onError={setError}
@@ -256,6 +281,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function textValue(value: unknown): string {
   return typeof value === 'string' ? value : ''
+}
+
+function appendAssistantReply(overview: ProjectOverview, reply: string): ProjectOverview {
+  const normalized = reply.trim()
+  if (!normalized) return overview
+  const last = overview.conversation.at(-1)
+  if (last?.role === 'assistant' && last.content.trim() === normalized) return overview
+  return {
+    ...overview,
+    conversation: [...overview.conversation, { role: 'assistant', content: normalized }]
+  }
 }
 
 function toMessage(error: unknown): string {

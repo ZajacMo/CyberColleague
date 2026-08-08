@@ -182,7 +182,7 @@ def _dispatch(
             return {
                 "started": True,
                 "recording": True,
-                "recorder": "ElectronMediaRecorder",
+                "recorder": "SileroVADWeb",
                 "transcriber": voice_input.stt.__class__.__name__,
                 "audio_level": 0.0,
                 "speech_active": False,
@@ -309,6 +309,9 @@ def _dispatch(
         reply = _required_param_text(params, "reply")
         live.record_managed_exchange(text, reply)
         return {"reply": reply}
+    if method == "brain_reset":
+        live.reset_task()
+        return _project_overview(live)
     if method == "start_task":
         checklist = live.start_task(_param_text(params, "goal"))
         return _checklist_result(checklist)

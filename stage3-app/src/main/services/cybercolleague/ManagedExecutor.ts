@@ -197,7 +197,7 @@ async function collectAssistantText(stream: ReadableStream): Promise<string> {
     if (part.providerMetadata?.raw?.type === 'user') continue
 
     if (part.type === 'text-delta' && part.text) {
-      currentBlockText = part.text
+      currentBlockText += part.text
     } else if (part.type === 'text-end' && currentBlockText) {
       // Claude Code emits short narration blocks before tool calls. The
       // workspace should expose only the last delivery block; internal
