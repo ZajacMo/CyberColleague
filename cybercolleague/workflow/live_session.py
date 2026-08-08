@@ -429,30 +429,36 @@ class LiveSession:
                 )
         return events
 
-    def fill_checklist_from_conversation(self) -> InformationChecklist | None:
+    def fill_checklist_from_conversation(
+        self,
+        current_message: str = "",
+    ) -> InformationChecklist | None:
         """Try to fill empty checklist slots from what the user already said.
 
-        Concatenates recent user messages from the live conversation history
-        and feeds them through the checklist ingestion engine.  Returns the
-        updated checklist (or ``None`` when there is no checklist or history).
+        Concatenates recent user messages from ``history`` plus an optional
+        ``current_message`` (not yet in history) and feeds them through the
+        checklist ingestion engine.  Returns the updated checklist (or
+        ``None`` when there is no checklist or nothing to process).
 
-        Skips the LLM call when the user messages haven't changed since the
+        Skips the LLM call when the input text hasn't changed since the
         last fill, or when no slots are unfilled.
         """
         if self.checklist is None:
             return None
         if not self.checklist.missing():
-            return self.checklist  # all slots already filled
+            return self.checklist
 
         user_texts: list[str] = []
         for msg in self.history:
             if msg.role == "user" and msg.content.strip():
                 user_texts.append(msg.content.strip())
+        current = current_message.strip()
+        if current:
+            user_texts.append(current)
         if not user_texts:
             return self.checklist
 
         combined = "\n".join(user_texts[-20:])
-        # Skip LLM call when nothing changed since the last fill attempt
         text_hash = hash(combined)
         if text_hash == getattr(self, "_last_fill_hash", None):
             return self.checklist

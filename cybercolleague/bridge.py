@@ -345,9 +345,10 @@ def _dispatch(
         from cybercolleague.workflow import coordinate_collaboration
 
         user_message = _param_text(params, "user_message")
-        # Fill checklist from what the user already said before finding gaps
+        # Fill checklist from history AND the current message (which hasn't
+        # been persisted to history yet when the agent calls this tool).
         if hasattr(live, "fill_checklist_from_conversation"):
-            live.fill_checklist_from_conversation()
+            live.fill_checklist_from_conversation(current_message=user_message)
         return coordinate_collaboration(
             _brain_session(live),
             checklist_questions=list(live.ask_missing_local()),
