@@ -79,7 +79,7 @@ export function resolveBundledWhisperModel(cwd: string = resolveBridgeCwd()): st
   const configured = process.env.CYBERCOLLEAGUE_WHISPER_MODEL
   if (configured && existsSync(path.join(configured, 'model.bin'))) return configured
 
-  const candidate = path.join(cwd, 'faster-whisper-small')
+  const candidate = path.join(cwd, 'faster-whisper-large-v3-turbo')
   return existsSync(path.join(candidate, 'model.bin')) ? candidate : undefined
 }
 

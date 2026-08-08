@@ -12,8 +12,8 @@ from pathlib import Path
 
 BRIDGE_NAME = "cybercolleague-bridge"
 PING_REQUEST = '{"id": 1, "method": "ping", "params": {}}\n'
-WHISPER_MODEL_DIRECTORY = "faster-whisper-small"
-WHISPER_MODEL_REPOSITORY = "Systran/faster-whisper-small"
+WHISPER_MODEL_DIRECTORY = "faster-whisper-large-v3-turbo"
+WHISPER_MODEL_REPOSITORY = "deepdml/faster-whisper-large-v3-turbo-ct2"
 WHISPER_REQUIRED_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 
 
