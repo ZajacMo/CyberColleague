@@ -9,6 +9,7 @@ from pathlib import Path
 from cybercolleague.agent import ChatMessage, ChatModel, default_chat_model
 from cybercolleague.context import ContextImportance, ContextItem, ContextRole, ContextSource
 from cybercolleague.context.capture_store import CaptureRecord, CaptureStore
+from cybercolleague.context.desktop_observer import DesktopEvent, DesktopEventType, DesktopObserver
 
 from .deep_reading import DeepReader, DeepReadResult
 from .digestion import ClarificationStyle
@@ -34,6 +35,7 @@ class LiveSession:
     checklist_engine: ChecklistEngine | None = None
     intake_queue: IntakeQueue | None = None
     deep_reader: DeepReader | None = None
+    desktop_observer: DesktopObserver | None = None
     _last_attached_capture_id: str | None = field(default=None, init=False)
     _deep_questions: list[str] = field(default_factory=list, init=False)
 
@@ -396,6 +398,48 @@ class LiveSession:
             if isinstance(raw_questions, list):
                 questions.extend(str(question).strip() for question in raw_questions)
         self._deep_questions = _dedupe_nonempty(questions)
+
+    def get_timeline(self) -> list[DesktopEvent]:
+        """Return the ordered multimodal timeline from the desktop observer.
+
+        Includes all semantic desktop events (app switches, windows, URLs,
+        pages) alongside screen captures.  When no desktop observer is
+        configured, falls back to a basic timeline reconstructed from
+        session events.
+        """
+        if self.desktop_observer is not None:
+            return self.desktop_observer.get_timeline()
+        return self._reconstruct_timeline_from_events()
+
+    def _reconstruct_timeline_from_events(self) -> list[DesktopEvent]:
+        """Build a basic timeline from session events when DesktopObserver is absent."""
+        events: list[DesktopEvent] = []
+        if self.session.context is not None:
+            screen_items = self.session.context.get_by_source(ContextSource.SCREEN)
+            for item in screen_items:
+                events.append(
+                    DesktopEvent(
+                        event_type=DesktopEventType.SCREEN_CHANGED,
+                        timestamp=item.created_at,
+                        visible_summary=item.content,
+                        screenshot_path=str(item.metadata.get("image_path", "")),
+                        capture_id=str(item.metadata.get("capture_id", "")),
+                        confidence=0.5,
+                    )
+                )
+        return events
+
+    def readiness(self):
+        """Score execution readiness for the current task.
+
+        Returns a ``ReadinessResult`` when a checklist exists, ``None``
+        otherwise.
+        """
+        if self.checklist is None:
+            return None
+        from .readiness import score_readiness
+
+        return score_readiness(self.checklist)
 
     def _system_prompt(self) -> str:
         role = (

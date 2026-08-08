@@ -185,7 +185,7 @@ def test_live_session_study_materials_feeds_read_summary_into_checklist():
     assert checklist.slots[0].status == SlotStatus.FILLED
     assert checklist.slots[0].value == "ImageNet"
     assert engine.texts == ["Dataset is ImageNet."]
-    assert engine.snapshots[0]["slots"][0]["status"] == "empty"
+    assert engine.snapshots[0]["slots"][0]["status"] == "unknown"
     assert live.deep_questions() == ["指标口径是什么？"]
 
 
@@ -211,7 +211,7 @@ def test_live_session_deep_questions_are_deduplicated_and_removable():
 
 
 def test_live_session_study_materials_keeps_strict_hedge_check():
-    """Test hedged deep summaries still do not fill checklist slots."""
+    """Test hedged deep summaries are marked PARTIAL rather than fully confirmed."""
 
     class FakeDeepReader:
         def study_session(self, session):
@@ -244,5 +244,5 @@ def test_live_session_study_materials_keeps_strict_hedge_check():
 
     live.study_materials()
 
-    assert checklist.slots[0].status == SlotStatus.EMPTY
+    assert checklist.slots[0].status == SlotStatus.PARTIAL
     assert checklist.summaries == ["仍不确定"]

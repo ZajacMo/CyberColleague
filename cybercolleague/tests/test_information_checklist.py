@@ -41,8 +41,8 @@ def test_hedged_value_is_not_filled():
 
     engine.ingest_part(checklist, text="数据集我还没定，可能用 LongBench")
 
-    # Uncertain value rejected -> slot stays EMPTY so it gets asked.
-    assert checklist.slots[0].status == SlotStatus.EMPTY
+    # Uncertain value -> slot marked PARTIAL instead of fully confirmed.
+    assert checklist.slots[0].status == SlotStatus.PARTIAL
     assert checklist.missing()
 
 
@@ -60,8 +60,10 @@ def test_definite_value_is_filled():
 
     engine.ingest_part(checklist, text="基座就用 Qwen3-30B-A3B")
 
-    assert checklist.slots[0].status == SlotStatus.FILLED
+    assert checklist.slots[0].status == SlotStatus.CONFIRMED
     assert checklist.slots[0].value == "Qwen3-30B-A3B"
+    assert len(checklist.slots[0].sources) == 1
+    assert checklist.slots[0].sources[0].text == "intake segment"
 
 
 def test_build_checklist_uses_model_slots():
@@ -77,7 +79,7 @@ def test_build_checklist_uses_model_slots():
 
     assert checklist.goal == "Compare model results"
     assert [slot.key for slot in checklist.slots] == ["dataset", "baseline"]
-    assert all(slot.status == SlotStatus.EMPTY for slot in checklist.slots)
+    assert all(slot.is_empty for slot in checklist.slots)
 
 
 def test_build_checklist_falls_back_when_model_empty():
@@ -108,9 +110,9 @@ def test_ingest_part_fills_slots_and_summarizes():
 
     updated = engine.ingest_part(checklist, text="Dataset is ImageNet")
 
-    assert updated.slots[0].status == SlotStatus.FILLED
+    assert updated.slots[0].status == SlotStatus.CONFIRMED
     assert updated.slots[0].value == "Use ImageNet"
-    assert updated.slots[1].status == SlotStatus.EMPTY
+    assert updated.slots[1].is_empty
     assert updated.summaries == ["The user named the dataset."]
 
 
@@ -278,3 +280,105 @@ def test_live_session_checklist_flow_with_fake_engine():
     assert questions == []
     assert fake_engine.started == ["Compare models"]
     assert fake_engine.ingested == [("Dataset is ImageNet", [b"png"])]
+
+
+def test_partial_status_when_hedged():
+    """Hedged values set status to PARTIAL and keep slot in missing()."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"filled":[{"key":"model","value":"可能用 GPT"}],'
+            '"summary":"user unsure about model"}'
+        )
+    )
+    checklist = InformationChecklist(
+        goal="g",
+        slots=[InfoSlot(key="model", description="Which model?", status=SlotStatus.UNKNOWN)],
+    )
+    engine.ingest_part(checklist, text="模型可能用 GPT 吧，还没定")
+    assert checklist.slots[0].status == SlotStatus.PARTIAL
+    assert checklist.slots[0].value == "可能用 GPT"
+    assert checklist.slots[0] in checklist.missing()
+
+
+def test_conflict_detection_when_values_differ():
+    """Two conflicting sources set CONFLICTED status."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"filled":[{"key":"deadline","value":"Friday"}],'
+            '"summary":"deadline Friday"}'
+        )
+    )
+    checklist = InformationChecklist(
+        goal="g",
+        slots=[
+            InfoSlot(
+                key="deadline",
+                description="When?",
+                status=SlotStatus.CONFIRMED,
+                value="Monday",
+                sources=[],
+            )
+        ],
+    )
+    engine.ingest_part(checklist, text="Actually the deadline is Friday")
+    assert checklist.slots[0].status == SlotStatus.CONFLICTED
+    assert checklist.slots[0].value == "Monday"  # original preserved
+    assert len(checklist.slots[0].conflicting_sources) == 1
+    assert checklist.slots[0].conflicting_sources[0].text == "intake segment"
+
+
+def test_completion_ratio_calculation():
+    """completion_ratio() returns correct fraction."""
+    checklist = InformationChecklist(
+        slots=[
+            InfoSlot(key="a", status=SlotStatus.CONFIRMED, description="A"),
+            InfoSlot(key="b", status=SlotStatus.CONFIRMED, description="B"),
+            InfoSlot(key="c", status=SlotStatus.UNKNOWN, description="C"),
+            InfoSlot(key="d", status=SlotStatus.PARTIAL, description="D"),
+        ]
+    )
+    assert checklist.completion_ratio() == 0.5  # 2/4
+
+
+def test_partial_and_conflicted_helpers():
+    """partial() and conflicted() return correct subsets."""
+    checklist = InformationChecklist(
+        slots=[
+            InfoSlot(key="a", status=SlotStatus.CONFIRMED, description="A"),
+            InfoSlot(key="b", status=SlotStatus.PARTIAL, description="B"),
+            InfoSlot(key="c", status=SlotStatus.CONFLICTED, description="C"),
+            InfoSlot(key="d", status=SlotStatus.UNKNOWN, description="D"),
+        ]
+    )
+    assert [s.key for s in checklist.partial()] == ["b"]
+    assert [s.key for s in checklist.conflicted()] == ["c"]
+
+
+def test_slot_serialization_preserves_sources():
+    """Round-trip preserves source lists."""
+    from cybercolleague.workflow.information_checklist import SlotSource
+
+    slot = InfoSlot(
+        key="goal",
+        description="Goal",
+        status=SlotStatus.CONFIRMED,
+        value="Build dashboard",
+        sources=[
+            SlotSource(text="user said at 02:14", source_type="user_speech", confidence=1.0),
+        ],
+    )
+    restored = InfoSlot.from_dict(slot.to_dict())
+    assert restored.status == SlotStatus.CONFIRMED
+    assert restored.value == "Build dashboard"
+    assert len(restored.sources) == 1
+    assert restored.sources[0].text == "user said at 02:14"
+
+
+def test_is_empty_and_is_confirmed_properties():
+    """is_empty and is_confirmed properties work across statuses."""
+    assert InfoSlot(key="a", description="A", status=SlotStatus.UNKNOWN).is_empty
+    assert InfoSlot(key="a", description="A", status=SlotStatus.EMPTY).is_empty
+    assert not InfoSlot(key="a", description="A", status=SlotStatus.PARTIAL).is_empty
+    assert InfoSlot(key="a", description="A", status=SlotStatus.CONFIRMED).is_confirmed
+    assert InfoSlot(key="a", description="A", status=SlotStatus.FILLED).is_confirmed
+    assert not InfoSlot(key="a", description="A", status=SlotStatus.CONFLICTED).is_confirmed

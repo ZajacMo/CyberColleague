@@ -31,6 +31,7 @@ from .information_checklist import (
     InformationChecklist,
     InfoSlot,
     IntakeDelta,
+    SlotSource,
     SlotStatus,
 )
 from .intake_queue import IntakeQueue
@@ -38,6 +39,14 @@ from .live_session import LiveSession
 from .observation import ObservationIngestor
 from .observation_scheduler import ObservationScheduler
 from .planning import PlanStep, StepKind, TaskPlan, build_initial_plan
+from .readiness import (
+    DEFAULT_DIMENSIONS,
+    DEFAULT_HARD_GATES,
+    DEFAULT_KEY_TO_DIMENSION,
+    ReadinessDimension,
+    ReadinessResult,
+    score_readiness,
+)
 from .service import WorkflowService, WorkflowServiceResult
 from .session import WorkflowSession
 from .smoke import run_workflow_smoke
@@ -55,6 +64,9 @@ __all__ = [
     "ClarificationStyle",
     "DEFAULT_BOUNDARY",
     "DEFAULT_DIMENSION",
+    "DEFAULT_DIMENSIONS",
+    "DEFAULT_HARD_GATES",
+    "DEFAULT_KEY_TO_DIMENSION",
     "DeepReadResult",
     "DeepReader",
     "DigestionQueue",
@@ -66,6 +78,9 @@ __all__ = [
     "ObservationIngestor",
     "ObservationScheduler",
     "PlanStep",
+    "ReadinessDimension",
+    "ReadinessResult",
+    "SlotSource",
     "SlotStatus",
     "StepKind",
     "TaskPlan",
@@ -94,6 +109,7 @@ __all__ = [
     "requires_confirmation",
     "restore_workflow_session",
     "run_workflow_smoke",
+    "score_readiness",
     "should_flush_queue",
     "should_surface_now",
 ]

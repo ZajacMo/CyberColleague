@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
@@ -13,10 +14,52 @@ from cybercolleague.context import ContextRole
 
 
 class SlotStatus(Enum):
-    """Whether a checklist slot is still missing or already known."""
+    """How confidently a checklist slot has been filled.
 
-    EMPTY = "empty"
-    FILLED = "filled"
+    ``EMPTY`` and ``FILLED`` are kept for backward compatibility with older
+    serialized sessions.  New code should prefer ``UNKNOWN`` and ``CONFIRMED``.
+    """
+
+    EMPTY = "empty"           # legacy alias for UNKNOWN
+    FILLED = "filled"         # legacy alias for CONFIRMED
+    UNKNOWN = "unknown"       # no information at all
+    PARTIAL = "partial"       # some information, but missing key details
+    CONFIRMED = "confirmed"   # definite, sourced information
+    CONFLICTED = "conflicted" # multiple sources disagree
+
+
+@dataclass
+class SlotSource:
+    """Attribution for where a checklist slot value came from."""
+
+    text: str                        # e.g. "老师要求第3页", "user said at 02:14"
+    source_type: str = "user_speech" # "user_speech", "document", "screen", "web"
+    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    confidence: float = 1.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to JSON-friendly data."""
+        return {
+            "text": self.text,
+            "source_type": self.source_type,
+            "timestamp": self.timestamp.isoformat(),
+            "confidence": self.confidence,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "SlotSource":
+        """Restore from JSON-friendly data."""
+        ts_str = str(data.get("timestamp", ""))
+        try:
+            timestamp = datetime.fromisoformat(ts_str)
+        except (ValueError, TypeError):
+            timestamp = datetime.now(timezone.utc)
+        return cls(
+            text=str(data.get("text", "")).strip(),
+            source_type=str(data.get("source_type", "user_speech")).strip(),
+            timestamp=timestamp,
+            confidence=float(data.get("confidence", 1.0)),
+        )
 
 
 @dataclass
@@ -25,8 +68,20 @@ class InfoSlot:
 
     key: str
     description: str
-    status: SlotStatus = SlotStatus.EMPTY
+    status: SlotStatus = SlotStatus.UNKNOWN
     value: str = ""
+    sources: list[SlotSource] = field(default_factory=list)
+    conflicting_sources: list[SlotSource] = field(default_factory=list)
+
+    @property
+    def is_empty(self) -> bool:
+        """True when the slot has no usable information."""
+        return self.status in {SlotStatus.EMPTY, SlotStatus.UNKNOWN}
+
+    @property
+    def is_confirmed(self) -> bool:
+        """True when the slot carries definite, sourced information."""
+        return self.status in {SlotStatus.CONFIRMED, SlotStatus.FILLED}
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the slot to JSON-friendly data."""
@@ -35,18 +90,29 @@ class InfoSlot:
             "description": self.description,
             "status": self.status.value,
             "value": self.value,
+            "sources": [s.to_dict() for s in self.sources],
+            "conflicting_sources": [s.to_dict() for s in self.conflicting_sources],
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> InfoSlot:
+    def from_dict(cls, data: dict[str, Any]) -> "InfoSlot":
         """Restore a slot from JSON-friendly data."""
-        status = _slot_status(str(data.get("status", SlotStatus.EMPTY.value)))
-        return cls(
+        status = _slot_status(str(data.get("status", SlotStatus.UNKNOWN.value)))
+        slot = cls(
             key=str(data.get("key", "")).strip(),
             description=str(data.get("description", "")).strip(),
             status=status,
             value=str(data.get("value", "")).strip(),
         )
+        slot.sources = [
+            SlotSource.from_dict(s) for s in data.get("sources", []) if isinstance(s, dict)
+        ]
+        slot.conflicting_sources = [
+            SlotSource.from_dict(s)
+            for s in data.get("conflicting_sources", [])
+            if isinstance(s, dict)
+        ]
+        return slot
 
 
 @dataclass
@@ -58,12 +124,34 @@ class InformationChecklist:
     summaries: list[str] = field(default_factory=list)
 
     def filled(self) -> list[InfoSlot]:
-        """Return slots that already have usable information."""
-        return [slot for slot in self.slots if slot.status == SlotStatus.FILLED]
+        """Return slots that are CONFIRMED or FILLED."""
+        return [
+            slot
+            for slot in self.slots
+            if slot.status in {SlotStatus.FILLED, SlotStatus.CONFIRMED}
+        ]
 
     def missing(self) -> list[InfoSlot]:
         """Return slots that still need user-provided information."""
-        return [slot for slot in self.slots if slot.status == SlotStatus.EMPTY]
+        return [
+            slot
+            for slot in self.slots
+            if slot.status not in {SlotStatus.FILLED, SlotStatus.CONFIRMED}
+        ]
+
+    def partial(self) -> list[InfoSlot]:
+        """Return slots that have some information but lack key details."""
+        return [slot for slot in self.slots if slot.status == SlotStatus.PARTIAL]
+
+    def conflicted(self) -> list[InfoSlot]:
+        """Return slots where multiple sources disagree."""
+        return [slot for slot in self.slots if slot.status == SlotStatus.CONFLICTED]
+
+    def completion_ratio(self) -> float:
+        """Return 0.0–1.0 fraction of slots that are CONFIRMED."""
+        if not self.slots:
+            return 0.0
+        return len(self.filled()) / len(self.slots)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the checklist to JSON-friendly data."""
@@ -255,7 +343,7 @@ def _slot_status(value: str) -> SlotStatus:
     try:
         return SlotStatus(value)
     except ValueError:
-        return SlotStatus.EMPTY
+        return SlotStatus.UNKNOWN
 
 
 def _parse_json_block(text: str) -> dict[str, Any]:
@@ -308,7 +396,7 @@ def _fallback_slots() -> list[InfoSlot]:
         ContextRole.REFERENCE: "需要参考哪些文件、图片、链接或已有项目？",
     }
     return [
-        InfoSlot(key=role.value, description=description)
+        InfoSlot(key=role.value, description=description, status=SlotStatus.UNKNOWN)
         for role, description in descriptions.items()
     ]
 
@@ -339,10 +427,23 @@ def _is_hedged(value: str) -> bool:
     return any(marker in lowered for marker in _HEDGE_MARKERS)
 
 
-def _apply_filled(checklist: InformationChecklist, raw_filled: Any) -> None:
+def _apply_filled(
+    checklist: InformationChecklist,
+    raw_filled: Any,
+    *,
+    source_text: str = "",
+    source_type: str = "user_speech",
+) -> None:
+    """Apply filled values with source tracking and conflict detection."""
     if not isinstance(raw_filled, list):
         return
     slots_by_key = {slot.key: slot for slot in checklist.slots}
+    source = SlotSource(
+        text=source_text or "intake segment",
+        source_type=source_type,
+        timestamp=datetime.now(timezone.utc),
+        confidence=1.0,
+    )
     for item in raw_filled:
         if not isinstance(item, dict):
             continue
@@ -351,12 +452,20 @@ def _apply_filled(checklist: InformationChecklist, raw_filled: Any) -> None:
         slot = slots_by_key.get(key)
         if slot is None or not value:
             continue
-        # Double-check: reject values the user expressed uncertainty about, so
-        # the slot stays EMPTY and gets asked. Belt-and-suspenders with the prompt.
+        # Double-check: reject values the user expressed uncertainty about
         if _is_hedged(value):
+            slot.status = SlotStatus.PARTIAL
+            slot.value = value
+            slot.sources.append(source)
             continue
-        slot.status = SlotStatus.FILLED
-        slot.value = value
+        # Conflict detection: different non-empty value from a different source
+        if slot.value and slot.value != value:
+            slot.status = SlotStatus.CONFLICTED
+            slot.conflicting_sources.append(source)
+        else:
+            slot.status = SlotStatus.CONFIRMED
+            slot.value = value
+            slot.sources.append(source)
 
 
 def _question_state(checklist: InformationChecklist) -> dict[str, Any]:

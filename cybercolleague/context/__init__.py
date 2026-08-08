@@ -1,6 +1,7 @@
 """Context intake primitives for desktop collaboration sessions."""
 
 from .capture_store import CaptureRecord, CaptureStore
+from .desktop_observer import DesktopEvent, DesktopEventType, DesktopObserver
 from .events import (
     ContextEvent,
     ContextEventActor,
@@ -45,6 +46,9 @@ __all__ = [
     "AnthropicVisionModel",
     "CaptureRecord",
     "CaptureStore",
+    "DesktopEvent",
+    "DesktopEventType",
+    "DesktopObserver",
     "ContextEvent",
     "ContextEventActor",
     "ContextEventLog",

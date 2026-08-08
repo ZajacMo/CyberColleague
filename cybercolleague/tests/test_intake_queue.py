@@ -121,7 +121,7 @@ def test_apply_delta_keeps_strict_hedge_check():
         IntakeDelta(filled=[{"key": "dataset", "value": "还没定，可能用 LongBench"}], summary="unclear"),
     )
 
-    assert checklist.slots[0].status == SlotStatus.EMPTY
+    assert checklist.slots[0].status == SlotStatus.PARTIAL
     assert checklist.summaries == ["unclear"]
 
 
@@ -139,7 +139,7 @@ def test_compute_delta_does_not_mutate_snapshot_or_checklist():
         summary="named dataset",
     )
     assert snapshot == checklist.to_dict()
-    assert checklist.slots[0].status == SlotStatus.EMPTY
+    assert checklist.slots[0].status == SlotStatus.UNKNOWN
 
 
 def test_single_segment_failure_does_not_break_queue():

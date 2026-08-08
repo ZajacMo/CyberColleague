@@ -605,7 +605,7 @@ def test_answer_checklist_slot_records_a_precise_user_correction():
     constraint = next(
         slot for slot in response["result"]["checklist"]["slots"] if slot["key"] == "constraint"
     )
-    assert constraint["status"] == "filled"
+    assert constraint["status"] == "confirmed"
     assert "public test split" in constraint["value"]
     assert bridge.live.session.context.items[-1].role.value == "constraint"
 
@@ -770,7 +770,7 @@ def test_bridge_records_observed_pdf_with_provenance():
     reference_slot = next(
         slot for slot in response["result"]["checklist"]["slots"] if slot["key"] == "reference"
     )
-    assert reference_slot["status"] == "filled"
+    assert reference_slot["status"] == "confirmed"
     assert "/workspace/results.pdf" in reference_slot["value"]
 
 
