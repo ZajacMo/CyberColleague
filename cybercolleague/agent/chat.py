@@ -12,14 +12,17 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 logger = logging.getLogger(__name__)
 
+_MAX_OPENAI_IMAGE_BYTES = 20 * 1024 * 1024
+
 
 @dataclass
 class ChatMessage:
-    """Represent one chat message with optional PNG image input."""
+    """Represent one chat message with optional raster image input."""
 
     role: str
     content: str
@@ -182,25 +185,24 @@ class OpenAICompatibleChatModel(ChatModel):
         """Return a model reply while preserving useful spoken text."""
         if not self.api_key:
             return ""
-        payload_messages: list[dict[str, str]] = []
+        payload_messages: list[dict[str, Any]] = []
         if system.strip():
             payload_messages.append({"role": "system", "content": system.strip()})
         for message in messages:
-            content = message.content.strip()
-            if not content and message.image_bytes:
-                content = "用户同时提供了一张当前屏幕截图。"
-            if content:
-                payload_messages.append({"role": message.role, "content": content})
+            payload = _openai_message_payload(message)
+            if payload is not None:
+                payload_messages.append(payload)
+        request_payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": payload_messages,
+            "temperature": 0.1,
+            "max_tokens": 1024,
+        }
+        if _is_groq_endpoint(self.base_url):
+            request_payload["reasoning_format"] = "hidden"
         request = Request(
             f"{self.base_url}/chat/completions",
-            data=json.dumps(
-                {
-                    "model": self.model,
-                    "messages": payload_messages,
-                    "temperature": 0.1,
-                    "max_tokens": 1024,
-                }
-            ).encode("utf-8"),
+            data=json.dumps(request_payload).encode("utf-8"),
             headers={
                 "authorization": f"Bearer {self.api_key}",
                 "content-type": "application/json",
@@ -314,6 +316,53 @@ def _extract_response_text(raw: dict[str, Any]) -> str:
             if text:
                 parts.append(text)
     return "\n".join(parts).strip()
+
+
+def _openai_message_payload(message: ChatMessage) -> dict[str, Any] | None:
+    """Build one OpenAI-compatible text or multimodal message."""
+    content = message.content.strip()
+    image_url = _openai_image_data_url(message.image_bytes)
+    if image_url:
+        return {
+            "role": message.role,
+            "content": [
+                {"type": "text", "text": content or "请查看这张当前屏幕截图。"},
+                {"type": "image_url", "image_url": {"url": image_url}},
+            ],
+        }
+    if content:
+        return {"role": message.role, "content": content}
+    return None
+
+
+def _is_groq_endpoint(base_url: str) -> bool:
+    """Return whether the endpoint is hosted by Groq, without trusting URL substrings."""
+    hostname = (urlsplit(base_url).hostname or "").lower()
+    return hostname == "groq.com" or hostname.endswith(".groq.com")
+
+
+def _openai_image_data_url(image_bytes: bytes | None) -> str:
+    """Return a bounded data URL for image formats accepted by vision endpoints."""
+    if not image_bytes or len(image_bytes) > _MAX_OPENAI_IMAGE_BYTES:
+        return ""
+    mime_type = _supported_image_mime(image_bytes)
+    if not mime_type:
+        return ""
+    encoded = base64.b64encode(image_bytes).decode("ascii")
+    return f"data:{mime_type};base64,{encoded}"
+
+
+def _supported_image_mime(image_bytes: bytes) -> str:
+    """Detect supported raster image MIME types from trusted magic bytes."""
+    if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if image_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if image_bytes.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if len(image_bytes) >= 12 and image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
 
 
 def _message_payload(message: ChatMessage) -> dict[str, Any]:

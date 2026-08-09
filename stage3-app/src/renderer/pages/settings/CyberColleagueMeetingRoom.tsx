@@ -24,7 +24,9 @@ type VoiceCaptureActivityResponse = {
   segments?: unknown
   segments_ingested?: number
   segments_failed?: number
+  segments_degraded?: number
   segments_processed?: number
+  segments_understood?: number
   segments_total?: number
   pending_intake?: number
   speech_active?: boolean
@@ -50,10 +52,12 @@ type VoiceActivity = {
 }
 
 type IntakeProgress = {
+  degraded: number
   failed: number
   pending: number
   processed: number
   total: number
+  understood: number
 }
 
 type CyberColleagueMeetingRoomProps = {
@@ -63,7 +67,14 @@ type CyberColleagueMeetingRoomProps = {
 }
 
 const EMPTY_VOICE_ACTIVITY: VoiceActivity = { audioLevel: 0, heardSpeech: false, speaking: false }
-const EMPTY_INTAKE_PROGRESS: IntakeProgress = { failed: 0, pending: 0, processed: 0, total: 0 }
+const EMPTY_INTAKE_PROGRESS: IntakeProgress = {
+  degraded: 0,
+  failed: 0,
+  pending: 0,
+  processed: 0,
+  total: 0,
+  understood: 0
+}
 
 export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: CyberColleagueMeetingRoomProps) {
   const { t } = useTranslation()
@@ -94,6 +105,11 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     if (!response) return
     const total = Math.max(0, Number(response.segments_total || 0))
     const processed = Math.max(0, Number(response.segments_processed || 0))
+    const understood = Math.max(
+      0,
+      Number(typeof response.segments_understood === 'number' ? response.segments_understood : processed)
+    )
+    const degraded = Math.max(0, Number(response.segments_degraded || 0))
     const failed = Math.max(0, Number(response.segments_failed || 0))
     const pending = Math.max(0, Number(response.pending_intake || 0))
     if (total > voiceSegmentCountRef.current) {
@@ -101,10 +117,12 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       setVoiceSegmentCount(total)
     }
     setIntakeProgress((current) => ({
+      degraded: Math.max(current.degraded, degraded),
       failed: Math.max(current.failed, failed),
       pending,
       processed: Math.max(current.processed, processed),
-      total: Math.max(current.total, total)
+      total: Math.max(current.total, total),
+      understood: Math.max(current.understood, understood)
     }))
   }, [])
 
@@ -461,8 +479,9 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
             : t('settings.cyberColleague.microphoneListening')
   const activeMeterBars = Math.min(5, Math.max(voiceActivity.speaking ? 1 : 0, Math.ceil(voiceActivity.audioLevel * 5)))
   const progressTotal = Math.max(voiceSegmentCount, intakeProgress.total)
-  const progressProcessed = Math.min(progressTotal, intakeProgress.processed)
-  const understandingPercent = progressTotal > 0 ? Math.round((progressProcessed / progressTotal) * 100) : 0
+  const progressUnderstood = Math.min(progressTotal, intakeProgress.understood)
+  const deferredSegments = Math.min(progressTotal, intakeProgress.degraded + intakeProgress.failed)
+  const understandingPercent = progressTotal > 0 ? Math.round((progressUnderstood / progressTotal) * 100) : 0
   const finishingPercent =
     finishingStep === 'audio'
       ? 15
@@ -580,10 +599,16 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
                     <span>
                       {intakeProgress.pending > 0
                         ? t('settings.cyberColleague.intakeUnderstandingActive', {
-                            processed: progressProcessed,
+                            processed: progressUnderstood,
                             total: progressTotal
                           })
-                        : t('settings.cyberColleague.intakeUnderstandingCaughtUp', { total: progressTotal })}
+                        : deferredSegments > 0
+                          ? t('settings.cyberColleague.intakeUnderstandingDegraded', {
+                              degraded: deferredSegments,
+                              processed: progressUnderstood,
+                              total: progressTotal
+                            })
+                          : t('settings.cyberColleague.intakeUnderstandingCaughtUp', { total: progressTotal })}
                     </span>
                     <span>{understandingPercent}%</span>
                   </div>

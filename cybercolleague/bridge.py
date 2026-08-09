@@ -171,6 +171,13 @@ def _dispatch(
     if method == "ping":
         return {"pong": True}
     if method == "voice_capture_start":
+        previous_segments = getattr(live, "_active_intake_segments", [])
+        if isinstance(previous_segments, list) and any(
+            str(segment).strip() for segment in previous_segments
+        ):
+            # One intake toggle starts one task. A later toggle must not append
+            # a new assignment to the previous task's checklist and goal.
+            live.reset_task()
         voice_input = _desktop_voice_input(live)
         live.begin_intake_round()
         live._intake_segment_count = 0
@@ -283,11 +290,14 @@ def _dispatch(
             if isinstance(active_segments, list)
             else []
         )
+        checklist_ready = live._finalize_checklist_from_intake() if segments else False
         return {
             "goal": str(getattr(live.session.work, "goal", "")).strip(),
             "transcript": "\n".join(segments),
             "segments_ingested": len(segments),
-            "missing_questions": list(live.ask_missing_local())[:2],
+            "missing_questions": live.intake_blocking_questions()[:2],
+            "checklist_ready": checklist_ready,
+            "readiness_confidence": live.intake_readiness_confidence(),
         }
     if method == "intake_status":
         return live.intake_status()
@@ -305,8 +315,7 @@ def _dispatch(
             live.record_intake_reply(reply)
         else:
             reply = live.finalize_live_intake()
-        checklist = getattr(live, "checklist", None)
-        remaining = len(checklist.missing()) if checklist is not None else 0
+        remaining = len(live.intake_blocking_questions())
         active_segments = getattr(live, "_active_intake_segments", [])
         segment_count = len(active_segments) if isinstance(active_segments, list) else 0
         return {
@@ -317,11 +326,16 @@ def _dispatch(
             "persisted": segment_count > 0 and bool(reply),
             "checklist_ready": checklist_ready,
             "remaining_questions": remaining,
+            "readiness_confidence": live.intake_readiness_confidence(),
         }
     if method == "managed_chat_record":
         text = _required_param_text(params, "text")
         reply = _required_param_text(params, "reply")
         live.record_managed_exchange(text, reply)
+        return {"reply": reply}
+    if method == "execution_reply_record":
+        reply = _required_param_text(params, "reply")
+        live.record_intake_reply(reply)
         return {"reply": reply}
     if method == "brain_reset":
         live.reset_task()
@@ -365,7 +379,7 @@ def _dispatch(
             live.fill_checklist_from_conversation(current_message=user_message)
         return coordinate_collaboration(
             _brain_session(live),
-            checklist_questions=list(live.ask_missing_local()),
+            checklist_questions=_execution_blocking_questions(live),
             deep_questions=list(live.deep_questions()),
             user_message=user_message,
             action_dimension=_param_text(params, "action_dimension") or "routine_local",
@@ -815,7 +829,7 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
         active_checklist = live.fill_checklist_from_conversation() or active_checklist
     overview = brain.build_brain_handoff()
     overview.update(_checklist_result(active_checklist))
-    overview["missing_questions"] = list(live.ask_missing_local())
+    overview["missing_questions"] = _execution_blocking_questions(live)
     overview["deep_questions"] = list(live.deep_questions())
     overview["conversation"] = [
         {"role": str(message.role), "content": str(message.content)}
@@ -907,6 +921,16 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
     overview["materials"] = materials[-20:]
     overview["research_findings"] = research_findings[-20:]
     return overview
+
+
+def _execution_blocking_questions(live: Any) -> list[str]:
+    """Return the same real blockers to intake UI and execution orchestration."""
+    assessed = bool(str(getattr(live, "_intake_assessment_fingerprint", "")).strip())
+    if assessed:
+        questions = getattr(live, "intake_blocking_questions", None)
+        if callable(questions):
+            return list(questions())[:2]
+    return list(live.ask_missing_local())[:2]
 
 
 def _deep_read_result(result: Any) -> dict[str, Any]:

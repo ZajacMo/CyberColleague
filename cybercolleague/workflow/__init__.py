@@ -31,6 +31,7 @@ from .information_checklist import (
     InformationChecklist,
     InfoSlot,
     IntakeDelta,
+    IntakeReadinessAssessment,
     SlotSource,
     SlotStatus,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "InfoSlot",
     "InformationChecklist",
     "IntakeDelta",
+    "IntakeReadinessAssessment",
     "IntakeQueue",
     "LiveSession",
     "ObservationIngestor",

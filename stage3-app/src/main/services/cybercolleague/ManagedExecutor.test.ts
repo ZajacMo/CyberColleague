@@ -125,6 +125,56 @@ describe('CyberColleagueManagedExecutor', () => {
     await expect(executor.execute('继续')).rejects.toThrow('请先在“模型服务”中启用')
   })
 
+  it('creates an isolated session for a newly captured task', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cybercolleague-new-task-'))
+    temporaryRoots.push(root)
+    const managedAgent = {
+      id: 'managed-1',
+      type: 'claude-code',
+      name: 'CyberColleague',
+      configuration: { cybercolleague_managed: true }
+    }
+    const oldSession = { id: 'old-session', agentId: managedAgent.id, agentType: 'claude-code' }
+    const newSession = { id: 'new-session', agentId: managedAgent.id, agentType: 'claude-code' }
+    const sessions = {
+      listSessions: vi.fn().mockResolvedValue({ sessions: [oldSession], total: 1 }),
+      createSession: vi.fn().mockResolvedValue(newSession)
+    }
+    const messages = {
+      createSessionMessage: vi.fn().mockResolvedValue({
+        stream: new ReadableStream({
+          start(controller) {
+            controller.enqueue({ type: 'text-delta', text: '开始新任务。' })
+            controller.close()
+          }
+        }),
+        completion: Promise.resolve({})
+      })
+    }
+    const executor = new CyberColleagueManagedExecutor({
+      agents: {
+        listAgents: vi.fn().mockResolvedValue({ agents: [managedAgent], total: 1 }),
+        createAgent: vi.fn()
+      } as never,
+      sessions: sessions as never,
+      models: { getModels: vi.fn() },
+      messages: messages as never,
+      getPreferredModelId: () => null,
+      getWorkspaceRoot: () => root
+    })
+
+    await expect(executor.execute('执行刚摄取的任务。', { newSession: true })).resolves.toBe('开始新任务。')
+
+    expect(sessions.listSessions).not.toHaveBeenCalled()
+    expect(sessions.createSession).toHaveBeenCalledWith('managed-1', { name: '主要任务' })
+    expect(messages.createSessionMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'new-session' }),
+      expect.objectContaining({ content: '执行刚摄取的任务。' }),
+      expect.any(AbortController),
+      expect.anything()
+    )
+  })
+
   it('aborts a managed turn when its deadline expires', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cybercolleague-executor-timeout-'))
     temporaryRoots.push(root)

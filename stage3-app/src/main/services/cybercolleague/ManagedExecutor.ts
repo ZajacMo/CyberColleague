@@ -41,6 +41,7 @@ export type ManagedExecutionOptions = {
   timeoutMs?: number
   effort?: Options['effort']
   thinking?: Options['thinking']
+  newSession?: boolean
 }
 
 const defaultDependencies: ManagedExecutorDependencies = {
@@ -56,11 +57,21 @@ const defaultDependencies: ManagedExecutorDependencies = {
 }
 
 export class CyberColleagueManagedExecutor {
+  private activeSession: AgentSessionEntity | null = null
+  private freshSessionPending = false
+
   constructor(private readonly dependencies: ManagedExecutorDependencies = defaultDependencies) {}
+
+  beginTask(): void {
+    this.activeSession = null
+    this.freshSessionPending = true
+  }
 
   async execute(message: string, options: ManagedExecutionOptions = {}): Promise<string> {
     const abortController = new AbortController()
-    const execution = this.run(message, abortController, options)
+    const startFresh = Boolean(options.newSession || this.freshSessionPending)
+    this.freshSessionPending = false
+    const execution = this.run(message, abortController, { ...options, newSession: startFresh })
     if (!options.timeoutMs || options.timeoutMs <= 0) return await execution
 
     let timer: NodeJS.Timeout | undefined
@@ -85,7 +96,7 @@ export class CyberColleagueManagedExecutor {
     abortController: AbortController,
     options: ManagedExecutionOptions
   ): Promise<string> {
-    const session = await this.ensureSession()
+    const session = await this.ensureSession(Boolean(options.newSession))
     const messages = await (typeof this.dependencies.messages === 'function'
       ? this.dependencies.messages()
       : this.dependencies.messages)
@@ -106,7 +117,9 @@ export class CyberColleagueManagedExecutor {
     return reply
   }
 
-  private async ensureSession(): Promise<AgentSessionEntity> {
+  private async ensureSession(forceNew: boolean): Promise<AgentSessionEntity> {
+    if (this.activeSession && !forceNew) return this.activeSession
+
     const { agents } = await this.dependencies.agents.listAgents({ limit: 500 })
     let managedAgent = agents.find(isManagedAgent)
 
@@ -114,8 +127,13 @@ export class CyberColleagueManagedExecutor {
       managedAgent = await this.createManagedAgent()
     }
 
-    const { sessions } = await this.dependencies.sessions.listSessions(managedAgent.id, { limit: 1 })
-    if (sessions[0]) return sessions[0]
+    if (!forceNew) {
+      const { sessions } = await this.dependencies.sessions.listSessions(managedAgent.id, { limit: 1 })
+      if (sessions[0]) {
+        this.activeSession = sessions[0]
+        return sessions[0]
+      }
+    }
 
     const session = await this.dependencies.sessions.createSession(managedAgent.id, {
       name: MANAGED_SESSION_NAME
@@ -123,6 +141,7 @@ export class CyberColleagueManagedExecutor {
     if (!session) {
       throw new Error('CyberColleague 无法创建内部执行会话。')
     }
+    this.activeSession = session
     return session
   }
 

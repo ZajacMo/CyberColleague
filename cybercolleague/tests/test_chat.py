@@ -71,6 +71,7 @@ def test_default_chat_model_can_reuse_groq_credentials(monkeypatch):
 
 def test_openai_compatible_chat_payload_keeps_spoken_text(monkeypatch):
     captured: dict[str, object] = {}
+    image_bytes = b"\x89PNG\r\n\x1a\nvisual-payload"
 
     class FakeResponse:
         def __enter__(self):
@@ -96,16 +97,133 @@ def test_openai_compatible_chat_payload_keeps_spoken_text(monkeypatch):
     )
 
     reply = model.reply(
-        [ChatMessage(role="user", content="做一个 Python demo", image_bytes=b"screen")],
+        [ChatMessage(role="user", content="做一个 Python demo", image_bytes=image_bytes)],
         system="Return JSON",
     )
 
     assert reply == "understood"
+    assert captured["payload"]["reasoning_format"] == "hidden"
     assert captured["payload"]["messages"] == [
         {"role": "system", "content": "Return JSON"},
-        {"role": "user", "content": "做一个 Python demo"},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "做一个 Python demo"},
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": (
+                            "data:image/png;base64," + base64.b64encode(image_bytes).decode("ascii")
+                        )
+                    },
+                },
+            ],
+        },
     ]
     assert captured["headers"]["Authorization"] == "Bearer test-key"
+    assert "test-key" not in json.dumps(captured["payload"], ensure_ascii=False)
+
+
+def test_openai_compatible_chat_payload_keeps_plain_text_compatible(monkeypatch):
+    """Text-only messages retain the widely supported string content shape."""
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self) -> bytes:
+            return b'{"choices":[{"message":{"content":"ok"}}]}'
+
+    def fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse()
+
+    monkeypatch.setattr("cybercolleague.agent.chat.urlopen", fake_urlopen)
+    model = OpenAICompatibleChatModel(
+        api_key="secret-not-for-payload",
+        base_url="https://example.invalid/v1",
+        model="vision-test",
+    )
+
+    assert model.reply([ChatMessage(role="user", content="  hello  ")]) == "ok"
+    assert captured["payload"]["messages"] == [{"role": "user", "content": "hello"}]
+    assert "reasoning_format" not in captured["payload"]
+    assert "secret-not-for-payload" not in json.dumps(captured["payload"])
+
+
+def test_openai_compatible_chat_detects_jpeg_image_payload(monkeypatch):
+    """JPEG screenshots are labelled from their bytes instead of assumed to be PNG."""
+    captured: dict[str, object] = {}
+    image_bytes = b"\xff\xd8\xff\xe0jpeg-payload"
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self) -> bytes:
+            return b'{"choices":[{"message":{"content":"seen"}}]}'
+
+    def fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse()
+
+    monkeypatch.setattr("cybercolleague.agent.chat.urlopen", fake_urlopen)
+    model = OpenAICompatibleChatModel(
+        api_key="test-key",
+        base_url="https://example.invalid/v1",
+        model="vision-test",
+    )
+
+    assert (
+        model.reply([ChatMessage(role="user", content="看图", image_bytes=image_bytes)]) == "seen"
+    )
+    image_url = captured["payload"]["messages"][0]["content"][1]["image_url"]["url"]
+    assert image_url == "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii")
+
+
+def test_openai_compatible_chat_omits_unsupported_or_oversized_images(monkeypatch):
+    """Unsafe image bytes degrade to text without expanding the request payload."""
+    captured_payloads: list[dict[str, object]] = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self) -> bytes:
+            return b'{"choices":[{"message":{"content":"ok"}}]}'
+
+    def fake_urlopen(request, timeout):
+        captured_payloads.append(json.loads(request.data.decode("utf-8")))
+        return FakeResponse()
+
+    monkeypatch.setattr("cybercolleague.agent.chat.urlopen", fake_urlopen)
+    monkeypatch.setattr("cybercolleague.agent.chat._MAX_OPENAI_IMAGE_BYTES", 12)
+    model = OpenAICompatibleChatModel(
+        api_key="test-key",
+        base_url="https://example.invalid/v1",
+        model="vision-test",
+    )
+
+    assert model.reply([ChatMessage("user", "unknown", image_bytes=b"not-an-image")]) == "ok"
+    assert (
+        model.reply([ChatMessage("user", "too large", image_bytes=b"\x89PNG\r\n\x1a\n12345")])
+        == "ok"
+    )
+
+    assert [payload["messages"] for payload in captured_payloads] == [
+        [{"role": "user", "content": "unknown"}],
+        [{"role": "user", "content": "too large"}],
+    ]
 
 
 def test_kimi_chat_failure_opens_short_circuit(monkeypatch):

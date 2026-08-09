@@ -1,6 +1,6 @@
 import { Button, Textarea } from '@cherrystudio/ui'
 import { AppLogo } from '@renderer/config/env'
-import { ArrowUp, MessageCircle } from 'lucide-react'
+import { ArrowUp, CircleAlert, LoaderCircle, MessageCircle } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,9 +10,12 @@ export type ConversationTurn = {
   content: string
 }
 
+export type ConversationActivity = 'failed' | 'running'
+
 type ConversationThreadProps = {
   turns: ConversationTurn[]
   streamingReply?: string
+  activity?: ConversationActivity
   className?: string
   emptyAction?: ReactNode
 }
@@ -20,6 +23,7 @@ type ConversationThreadProps = {
 export function ConversationThread({
   turns,
   streamingReply = '',
+  activity,
   className = '',
   emptyAction
 }: ConversationThreadProps) {
@@ -28,9 +32,9 @@ export function ConversationThread({
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [streamingReply, turns.length])
+  }, [activity, streamingReply, turns.length])
 
-  if (turns.length === 0 && !streamingReply) {
+  if (turns.length === 0 && !streamingReply && !activity) {
     return (
       <div
         className={`flex min-h-36 flex-col items-center justify-center gap-3 rounded-xl border border-border-muted border-dashed px-6 py-8 text-center ${className}`}>
@@ -58,7 +62,44 @@ export function ConversationThread({
         <ConversationMessage key={`${turn.role}-${index}-${turn.content.slice(0, 16)}`} turn={turn} />
       ))}
       {streamingReply && <ConversationMessage turn={{ role: 'assistant', content: streamingReply }} streaming />}
+      {activity && <ConversationActivityMessage activity={activity} />}
       <div ref={endRef} />
+    </div>
+  )
+}
+
+function ConversationActivityMessage({ activity }: { activity: ConversationActivity }) {
+  const { t } = useTranslation()
+  const running = activity === 'running'
+
+  return (
+    <div className="flex items-start gap-2.5" role="status">
+      <img src={AppLogo} alt="" className="size-7 shrink-0 rounded-lg" draggable={false} />
+      <div className="max-w-[82%]">
+        <div className="mb-1 text-[11px] text-foreground-muted">{t('settings.cyberColleague.colleagueName')}</div>
+        <div
+          className={`flex items-start gap-2 rounded-xl px-3 py-2 text-left text-sm leading-6 ${
+            running ? 'bg-background-subtle text-foreground' : 'bg-destructive/10 text-destructive'
+          }`}>
+          {running ? (
+            <LoaderCircle className="mt-1 size-4 shrink-0 animate-spin" aria-hidden="true" />
+          ) : (
+            <CircleAlert className="mt-1 size-4 shrink-0" aria-hidden="true" />
+          )}
+          <div>
+            <div className="font-medium">
+              {t(running ? 'settings.cyberColleague.executionStarted' : 'settings.cyberColleague.executionStartFailed')}
+            </div>
+            <div className={running ? 'text-foreground-muted' : ''}>
+              {t(
+                running
+                  ? 'settings.cyberColleague.executionRunning'
+                  : 'settings.cyberColleague.executionStartFailedDescription'
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
@@ -71,7 +112,7 @@ function ConversationMessage({ turn, streaming = false }: { turn: ConversationTu
     <div className={`flex items-start gap-2.5 ${assistant ? '' : 'justify-end'}`}>
       {assistant && <img src={AppLogo} alt="" className="size-7 shrink-0 rounded-lg" draggable={false} />}
       <div className={`max-w-[82%] ${assistant ? '' : 'text-right'}`}>
-        <div className="mb-1 text-foreground-muted text-[11px]">
+        <div className="mb-1 text-[11px] text-foreground-muted">
           {assistant ? t('settings.cyberColleague.colleagueName') : t('settings.cyberColleague.you')}
         </div>
         <div
@@ -127,7 +168,7 @@ export function ConversationComposer({
       <div className="mt-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">{leadingAction}</div>
         <div className="flex items-center gap-2">
-          <span className="hidden text-foreground-muted text-[11px] sm:inline">
+          <span className="hidden text-[11px] text-foreground-muted sm:inline">
             {t('settings.cyberColleague.sendHint')}
           </span>
           <Button

@@ -63,6 +63,10 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.desktopNotTested': '尚未验证是否可以读取桌面',
     'settings.cyberColleague.desktopReady': '已成功读取桌面',
     'settings.cyberColleague.desktopTesting': '正在读取当前桌面',
+    'settings.cyberColleague.executionRunning': '正在执行',
+    'settings.cyberColleague.executionStarted': '任务已开始',
+    'settings.cyberColleague.executionStartFailed': '任务未能开始',
+    'settings.cyberColleague.executionStartFailedDescription': '请查看上方错误并重试',
     'settings.cyberColleague.goalLabel': '你希望同事完成什么？',
     'settings.cyberColleague.goalHint': '请先告诉同事这个新任务要完成什么。',
     'settings.cyberColleague.intakeActive': '正在获取屏幕和语音',
@@ -77,6 +81,8 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.intakeUnderstanding': '语音片段后台理解进度',
     'settings.cyberColleague.intakeUnderstandingActive': '后台正在理解 · 已完成 {{processed}} / {{total}} 段',
     'settings.cyberColleague.intakeUnderstandingCaughtUp': '已在后台理解全部 {{total}} 段',
+    'settings.cyberColleague.intakeUnderstandingDegraded':
+      '已理解 {{processed}} / {{total}} 段，{{degraded}} 段将在结束时综合处理',
     'settings.cyberColleague.intakeWaitingUnderstanding': '正在理解剩余 {{pending}} 段信息',
     'settings.cyberColleague.intakeTitle': '快速了解',
     'settings.cyberColleague.intakeWindowTitle': '阶段一：信息摄取',
@@ -522,6 +528,8 @@ describe('CyberColleagueSettings', () => {
         return Promise.resolve({
           segments_total: 1,
           segments_processed: 1,
+          segments_understood: 0,
+          segments_degraded: 1,
           segments_failed: 0,
           pending_intake: 0
         })
@@ -537,6 +545,9 @@ describe('CyberColleagueSettings', () => {
 
     expect(await screen.findByText('后台正在理解 · 已完成 0 / 1 段')).toBeInTheDocument()
     expect(screen.queryByText('我在听，你继续。')).not.toBeInTheDocument()
+
+    expect(await screen.findByText('已理解 0 / 1 段，1 段将在结束时综合处理')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: '语音片段后台理解进度' })).toHaveAttribute('aria-valuenow', '0')
 
     fireEvent.click(screen.getByRole('button', { name: '结束信息摄取' }))
     expect(await screen.findByRole('progressbar', { name: '正在思考第一轮问题' })).toHaveAttribute(
@@ -761,6 +772,111 @@ describe('CyberColleagueSettings', () => {
     expect(displayTrack.stop).toHaveBeenCalled()
     expect(await screen.findByText('我已经理解了课程项目和参考材料。还需要确认截止时间。')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: '开始信息摄取' })).toBeInTheDocument()
+  })
+
+  it('shows a transient running state until isolated intake execution returns its real result', async () => {
+    activeOverview = populatedOverview()
+    let resolveExecution: ((value: { reply: string }) => void) | undefined
+    const executionPromise = new Promise<{ reply: string }>((resolve) => {
+      resolveExecution = resolve
+    })
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getDisplayMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [displayTrack],
+          getAudioTracks: () => [],
+          getVideoTracks: () => [displayTrack]
+        }),
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: vi.fn() }],
+          getAudioTracks: () => [{ stop: vi.fn() }]
+        })
+      }
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'intake_finalize') {
+        return Promise.resolve({
+          reply: '信息已经足够，我现在直接开始。',
+          persisted: true,
+          checklist_ready: true,
+          remaining_questions: 0
+        })
+      }
+      if (method === 'intake_execute') return executionPromise
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledWith('intake_execute', undefined, 'desktop:primary'))
+    expect(await screen.findByText('任务已开始')).toBeInTheDocument()
+    expect(screen.getByText('正在执行')).toBeInTheDocument()
+    expect(request).not.toHaveBeenCalledWith('brain_start', { goal: '好的，开始执行。' }, 'desktop:primary')
+    expect(streamChat).not.toHaveBeenCalledWith('好的，开始执行。', expect.any(Function), 'desktop:primary')
+    expect(activeOverview.conversation).not.toContainEqual(
+      expect.objectContaining({ content: expect.stringMatching(/任务已开始|正在执行/) })
+    )
+
+    await act(async () => {
+      activeOverview = {
+        ...activeOverview,
+        conversation: [{ role: 'assistant', content: '已经开始搭建课程项目。' }]
+      }
+      resolveExecution?.({ reply: '已经开始搭建课程项目。' })
+      await executionPromise
+    })
+
+    expect(await screen.findByText('已经开始搭建课程项目。')).toBeInTheDocument()
+    expect(screen.queryByText('任务已开始')).not.toBeInTheDocument()
+    expect(screen.queryByText('正在执行')).not.toBeInTheDocument()
+  })
+
+  it('marks a failed intake execution without persisting the temporary status as conversation', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getDisplayMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [displayTrack],
+          getAudioTracks: () => [],
+          getVideoTracks: () => [displayTrack]
+        }),
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: vi.fn() }],
+          getAudioTracks: () => [{ stop: vi.fn() }]
+        })
+      }
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'intake_finalize') {
+        return Promise.resolve({
+          reply: '信息已经足够，我现在直接开始。',
+          persisted: true,
+          checklist_ready: true,
+          remaining_questions: 0
+        })
+      }
+      if (method === 'intake_execute') return Promise.reject(new Error('执行服务暂时不可用'))
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
+
+    expect(await screen.findByText('任务未能开始')).toBeInTheDocument()
+    expect(screen.getByText('请查看上方错误并重试')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('执行服务暂时不可用')
+    expect(activeOverview.conversation).not.toContainEqual(
+      expect.objectContaining({ content: expect.stringMatching(/任务已开始|正在执行|任务未能开始/) })
+    )
   })
 
   it('ends phase one even while an earlier desktop frame ingest is stuck', async () => {

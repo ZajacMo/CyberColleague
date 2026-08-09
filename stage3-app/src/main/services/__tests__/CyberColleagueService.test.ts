@@ -351,7 +351,7 @@ describe('CyberColleagueService', () => {
     await service._doStop()
   })
 
-  it('asks the managed colleague to respond once after pause-delimited intake ends', async () => {
+  it('lets the tool-free intake runtime respond once after pause-delimited intake ends', async () => {
     vi.useRealTimers()
     const bridge = fakeBridgeProcess()
     mockSpawn.mockReturnValue(bridge)
@@ -372,64 +372,42 @@ describe('CyberColleagueService', () => {
 
     const finalized = service.request('intake_finalize', undefined, 'desktop:primary')
     expect(bridge.stdin.write).toHaveBeenCalledTimes(3)
-    const snapshotPayload = JSON.parse(bridge.stdin.write.mock.calls[2][0])
-    expect(snapshotPayload).toMatchObject({
-      method: 'intake_snapshot',
-      session_key: 'desktop:primary'
-    })
-    bridge.stdout.emit(
-      'data',
-      Buffer.from(
-        '{"id":3,"ok":true,"result":{"goal":"课程项目","transcript":"请给我一个简单 Demo。","segments_ingested":1,"missing_questions":[]}}\n'
-      )
-    )
-    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(4))
-    const finalPayload = JSON.parse(bridge.stdin.write.mock.calls[3][0])
+    const finalPayload = JSON.parse(bridge.stdin.write.mock.calls[2][0])
     expect(finalPayload).toMatchObject({
       method: 'intake_finalize',
-      params: { reply: '可以，先给你一个最小可运行 Demo。' },
       session_key: 'desktop:primary'
     })
     bridge.stdout.emit(
       'data',
-      Buffer.from('{"id":4,"ok":true,"result":{"reply":"可以，先给你一个最小可运行 Demo。"}}\n')
+      Buffer.from('{"id":3,"ok":true,"result":{"reply":"可以，先给你一个最小可运行 Demo。"}}\n')
     )
 
     await expect(finalized).resolves.toEqual({ reply: '可以，先给你一个最小可运行 Demo。' })
-    expect(managedExecutor.execute).toHaveBeenCalledWith(expect.stringContaining('请给我一个简单 Demo。'), {
-      timeoutMs: 20_000,
-      effort: 'low',
-      thinking: { type: 'disabled' }
-    })
+    expect(managedExecutor.execute).not.toHaveBeenCalled()
     service.stop()
   })
 
-  it('returns the managed reply when the bridge persistence acknowledgement fails', async () => {
+  it('passes an explicit intake reply straight to the bridge', async () => {
     vi.useRealTimers()
     const bridge = fakeBridgeProcess()
     mockSpawn.mockReturnValue(bridge)
     const managedExecutor = { execute: vi.fn().mockResolvedValue('这是已经生成的最终回复。') }
     const service = new CyberColleagueService(5_000, managedExecutor)
 
-    const finalized = service.request('intake_finalize', undefined, 'desktop:primary')
-    bridge.stdout.emit(
-      'data',
-      Buffer.from(
-        '{"id":1,"ok":true,"result":{"goal":"课程项目","transcript":"请给出 Demo。","segments_ingested":1,"missing_questions":[]}}\n'
-      )
-    )
-    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(2))
-    bridge.stdout.emit('data', Buffer.from('{"id":2,"ok":false,"error":"disk busy"}\n'))
-
-    await expect(finalized).resolves.toMatchObject({
-      reply: '这是已经生成的最终回复。',
-      persisted: false,
-      persistence_warning: 'disk busy'
+    const finalized = service.request('intake_finalize', { reply: '这是已经生成的最终回复。' }, 'desktop:primary')
+    expect(JSON.parse(bridge.stdin.write.mock.calls[0][0])).toMatchObject({
+      method: 'intake_finalize',
+      params: { reply: '这是已经生成的最终回复。' },
+      session_key: 'desktop:primary'
     })
+    bridge.stdout.emit('data', Buffer.from('{"id":1,"ok":true,"result":{"reply":"这是已经生成的最终回复。"}}\n'))
+
+    await expect(finalized).resolves.toEqual({ reply: '这是已经生成的最终回复。' })
+    expect(managedExecutor.execute).not.toHaveBeenCalled()
     service.stop()
   })
 
-  it('falls back to the local bridge reply when managed intake understanding is unavailable', async () => {
+  it('does not reuse the managed execution agent for intake synthesis', async () => {
     vi.useRealTimers()
     const bridge = fakeBridgeProcess()
     mockSpawn.mockReturnValue(bridge)
@@ -451,28 +429,65 @@ describe('CyberColleagueService', () => {
     const finalized = service.request('intake_finalize', undefined, 'desktop:primary')
     expect(bridge.stdin.write).toHaveBeenCalledTimes(3)
     expect(JSON.parse(bridge.stdin.write.mock.calls[2][0])).toMatchObject({
-      method: 'intake_snapshot',
-      session_key: 'desktop:primary'
-    })
-    bridge.stdout.emit(
-      'data',
-      Buffer.from(
-        '{"id":3,"ok":true,"result":{"goal":"课程项目","transcript":"这是停止前的最后一句。","segments_ingested":1,"missing_questions":["截止时间是什么时候？"]}}\n'
-      )
-    )
-    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(4))
-    expect(JSON.parse(bridge.stdin.write.mock.calls[3][0])).toMatchObject({
       method: 'intake_finalize',
       session_key: 'desktop:primary'
     })
-    expect(JSON.parse(bridge.stdin.write.mock.calls[3][0])).not.toHaveProperty('params.reply')
+    bridge.stdout.emit('data', Buffer.from('{"id":3,"ok":true,"result":{"reply":"我理解了最后一句说明。"}}\n'))
+
+    await expect(finalized).resolves.toEqual({ reply: '我理解了最后一句说明。' })
+    expect(managedExecutor.execute).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it('hands a ready intake to a fresh managed execution session without changing its goal', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = {
+      execute: vi.fn().mockResolvedValue('已经开始搭建课程项目。'),
+      beginTask: vi.fn()
+    }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    const execution = service.request('intake_execute', undefined, 'desktop:primary')
+    expect(JSON.parse(bridge.stdin.write.mock.calls[0][0])).toMatchObject({
+      method: 'brain_handoff',
+      session_key: 'desktop:primary'
+    })
     bridge.stdout.emit(
       'data',
-      Buffer.from('{"id":4,"ok":true,"result":{"reply":"我理解了最后一句说明。还需要确认交付时间。"}}\n')
+      Buffer.from('{"id":1,"ok":true,"result":{"goal":"完成数据结构课程设计","agent_context":"目标与屏幕材料摘要"}}\n')
     )
 
-    await expect(finalized).resolves.toEqual({ reply: '我理解了最后一句说明。还需要确认交付时间。' })
-    expect(managedExecutor.execute).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(2))
+    expect(managedExecutor.execute).toHaveBeenCalledWith(
+      expect.stringContaining('当前任务目标：完成数据结构课程设计'),
+      { newSession: true }
+    )
+    expect(managedExecutor.execute.mock.calls[0][0]).toContain('目标与屏幕材料摘要')
+    expect(JSON.parse(bridge.stdin.write.mock.calls[1][0])).toMatchObject({
+      method: 'execution_reply_record',
+      params: { reply: '已经开始搭建课程项目。' },
+      session_key: 'desktop:primary'
+    })
+    bridge.stdout.emit('data', Buffer.from('{"id":2,"ok":true,"result":{"reply":"已经开始搭建课程项目。"}}\n'))
+
+    await expect(execution).resolves.toMatchObject({ reply: '已经开始搭建课程项目。' })
+    service.stop()
+  })
+
+  it('marks the next managed turn as a fresh task when the shared brain resets', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = { execute: vi.fn(), beginTask: vi.fn() }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    const reset = service.request('brain_reset', undefined, 'desktop:primary')
+    expect(managedExecutor.beginTask).toHaveBeenCalledOnce()
+    bridge.stdout.emit('data', Buffer.from('{"id":1,"ok":true,"result":{"goal":""}}\n'))
+
+    await expect(reset).resolves.toEqual({ goal: '' })
     service.stop()
   })
 

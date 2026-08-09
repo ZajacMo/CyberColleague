@@ -229,6 +229,8 @@ def test_intake_status_reports_silent_background_understanding(monkeypatch):
     assert status["result"] == {
         "segments_total": 1,
         "segments_processed": 1,
+        "segments_understood": 0,
+        "segments_degraded": 1,
         "segments_failed": 0,
         "pending_intake": 0,
     }
@@ -241,6 +243,8 @@ def test_intake_status_reports_silent_background_understanding(monkeypatch):
     assert next_round["result"] == {
         "segments_total": 0,
         "segments_processed": 0,
+        "segments_understood": 0,
+        "segments_degraded": 0,
         "segments_failed": 0,
         "pending_intake": 0,
     }
@@ -352,11 +356,46 @@ def test_offline_intake_finalizes_from_the_current_speech_without_waiting_for_an
     )
 
     reply = finalized["result"]["reply"]
-    assert reply.startswith("我已经记下刚才的信息。")
+    assert reply.startswith("我已经理解刚才的信息")
     assert "课程设计需要把实际问题抽象成数据结构" not in reply
     assert "What outcome" not in reply
     assert finalized["result"]["segments_ingested"] == 2
     assert finalized["result"]["pending_intake"] >= 0
+    assert finalized["result"]["checklist_ready"] is True
+    assert finalized["result"]["remaining_questions"] == 0
+
+
+def test_new_voice_intake_does_not_reuse_a_previous_task(monkeypatch):
+    """Starting intake again creates a clean task instead of mixing assignments."""
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            pass
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+    bridge = _offline_bridge()
+    bridge.live.session.add_user_goal("旧的论文预实验")
+    bridge.live.start_task_local("旧的论文预实验")
+    bridge.live._active_intake_segments = ["旧任务说明"]
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+
+    started = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "voice_capture_start",
+            "params": {"source": "renderer"},
+        },
+    )
+
+    assert started["result"]["started"] is True
+    assert bridge.live.session.work.goal == ""
+    assert bridge.live.checklist is None
+    assert bridge.live._active_intake_segments == []
 
 
 def test_intake_snapshot_exposes_current_segments_only_for_internal_model_handoff():
@@ -391,6 +430,22 @@ def test_managed_chat_record_persists_the_real_external_reply():
         ChatMessage(role="user", content="请读取我正在看的论文"),
         ChatMessage(role="assistant", content="我看到了方法图，先确认实验目标。"),
     ]
+
+
+def test_execution_reply_record_persists_only_the_colleague_delivery():
+    bridge = _bridge()
+
+    response = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "execution_reply_record",
+            "params": {"reply": "已经开始搭建课程项目。"},
+        },
+    )
+
+    assert response["result"]["reply"] == "已经开始搭建课程项目。"
+    assert bridge.live.history == [ChatMessage(role="assistant", content="已经开始搭建课程项目。")]
 
 
 def test_collaboration_tick_routes_the_next_active_step():
@@ -450,6 +505,27 @@ def test_collaboration_tick_uses_local_checklist_questions():
 
     assert response["ok"] is True
     assert len(chat.calls) == calls_before_tick
+
+
+def test_collaboration_tick_does_not_revive_optional_questions_after_ready_intake():
+    bridge = _offline_bridge()
+    bridge.live.session.add_user_goal("完成数据结构课程设计并输出 Word")
+    bridge.live.start_task_local("完成数据结构课程设计并输出 Word")
+    bridge.live._active_intake_segments = ["请完成数据结构课程设计，最后输出 Word 文档。"]
+    bridge.live._finalize_checklist_from_intake()
+
+    response = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "collaboration_tick",
+            "params": {"user_message": "好的，开始执行。"},
+        },
+    )
+
+    assert response["ok"] is True
+    assert response["result"]["action"] != "ask_user"
+    assert response["result"].get("question", "") == ""
 
 
 def test_start_task_then_get_checklist_returns_checklist():
@@ -1325,6 +1401,9 @@ def test_brain_reset_clears_the_previous_task_before_the_user_types_again():
         bridge,
         {"id": 2, "method": "managed_chat_record", "params": {"text": "Context", "reply": "Reply"}},
     )
+    bridge.live._active_intake_segments = ["旧语音片段"]
+    bridge.live._intake_segment_count = 1
+    bridge.live._voice_capture_source = "renderer"
 
     reset = handle_request(bridge, {"id": 3, "method": "brain_reset", "params": {}})
 
@@ -1332,3 +1411,6 @@ def test_brain_reset_clears_the_previous_task_before_the_user_types_again():
     assert reset["result"]["goal"] == ""
     assert reset["result"]["conversation"] == []
     assert bridge.live.session.context.items == []
+    assert bridge.live._active_intake_segments == []
+    assert bridge.live._intake_segment_count == 0
+    assert bridge.live._voice_capture_source == ""

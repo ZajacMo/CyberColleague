@@ -89,15 +89,9 @@ const LIVE_VOICE_REQUEST_TIMEOUT_MS = 120_000
 type ManagedExecutor = {
   execute(
     message: string,
-    options?: { timeoutMs?: number; effort?: 'low'; thinking?: { type: 'disabled' } }
+    options?: { timeoutMs?: number; effort?: 'low'; thinking?: { type: 'disabled' }; newSession?: boolean }
   ): Promise<string>
-}
-
-type IntakeSnapshot = {
-  goal?: string
-  transcript?: string
-  segments_ingested?: number
-  missing_questions?: unknown
+  beginTask?: () => void
 }
 
 type SharedMicrophoneAudio = {
@@ -255,48 +249,43 @@ export class CyberColleagueService extends BaseService {
     if (method === 'desktop_frame_ingest') return this.ingestSharedDesktopFrame(params, sessionKey)
     if (method === 'voice_capture_chunk') return this.ingestMicrophoneAudio(params, sessionKey)
     if (method === 'intake_finalize') return this.finalizeIntake(params, sessionKey)
+    if (method === 'intake_execute') return this.executeIntakeTask(sessionKey)
+    if (method === 'brain_reset') this.managedExecutor.beginTask?.()
     return this.send(method, params, undefined, sessionKey)
   }
 
-  private async finalizeIntake(params: unknown, sessionKey?: string): Promise<unknown> {
+  private finalizeIntake(params: unknown, sessionKey?: string): Promise<unknown> {
     const explicitReply = isRecord(params) && typeof params.reply === 'string' ? params.reply.trim() : ''
     if (explicitReply) return this.send('intake_finalize', { reply: explicitReply }, undefined, sessionKey)
+    // Stage-one synthesis is a short, tool-free model call owned by the Python
+    // intake runtime. Reusing the persistent execution agent here mixed tasks,
+    // attempted tools, and could hold the user behind its 20-second timeout.
+    return this.send('intake_finalize', undefined, undefined, sessionKey)
+  }
 
-    const snapshot = (await this.send('intake_snapshot', undefined, undefined, sessionKey)) as IntakeSnapshot
-    const transcript = typeof snapshot.transcript === 'string' ? snapshot.transcript.trim() : ''
-    const segmentCount = Math.max(0, Number(snapshot.segments_ingested || 0))
-    if (!transcript || segmentCount === 0) {
-      return this.send('intake_finalize', undefined, undefined, sessionKey)
-    }
+  private async executeIntakeTask(sessionKey?: string): Promise<unknown> {
+    const handoff = await this.send('brain_handoff', undefined, undefined, sessionKey)
+    const goal = isRecord(handoff) && typeof handoff.goal === 'string' ? handoff.goal.trim() : ''
+    if (!goal) throw new Error('还没有可执行的任务目标，请先完成信息摄取。')
+    const agentContext =
+      isRecord(handoff) && typeof handoff.agent_context === 'string'
+        ? handoff.agent_context.trim().slice(0, 20_000)
+        : ''
 
-    let reply = ''
-    try {
-      reply = (
-        await this.managedExecutor.execute(buildIntakeReplyPrompt(snapshot), {
-          timeoutMs: 20_000,
-          effort: 'low',
-          thinking: { type: 'disabled' }
-        })
-      ).trim()
-    } catch (error) {
-      logger.warn(`Managed intake understanding failed: ${toError(error).message}`)
-    }
-
-    if (!reply) return this.send('intake_finalize', undefined, undefined, sessionKey)
-
-    try {
-      return await this.send('intake_finalize', { reply }, undefined, sessionKey)
-    } catch (error) {
-      // The managed model reply is already complete and its own session is
-      // persisted. Never hide that useful result just because the local
-      // bridge did not acknowledge the second persistence hop in time.
-      logger.error(`Managed intake reply persistence failed: ${toError(error).message}`)
-      return {
-        reply,
-        persisted: false,
-        persistence_warning: toError(error).message
-      }
-    }
+    const message = [
+      '这是一个全新的赛博同事任务，不要沿用其他任务的目标或上下文。',
+      `当前任务目标：${goal}`,
+      '用户的语音、屏幕材料和阶段一理解已保存在共享大脑中。',
+      agentContext ? `阶段一共享任务摘要：\n${agentContext}` : '',
+      '立即调用 mcp__cybercolleague__collaboration_tick，并按照它返回的唯一下一步开始执行。',
+      '不要重新询问已经提供的信息；只有真正阻塞或涉及付费、发布、删除等高风险操作时才询问。'
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const reply = (await this.managedExecutor.execute(message, { newSession: true })).trim()
+    if (!reply) throw new Error('模型没有返回内容，请检查模型服务后重试。')
+    await this.send('execution_reply_record', { reply }, undefined, sessionKey)
+    return { reply, handoff }
   }
 
   private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
@@ -590,26 +579,6 @@ export async function saveSharedMicrophoneAudio(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
-function buildIntakeReplyPrompt(snapshot: IntakeSnapshot): string {
-  const goal = typeof snapshot.goal === 'string' ? snapshot.goal.trim() : ''
-  const transcript = typeof snapshot.transcript === 'string' ? snapshot.transcript.trim() : ''
-  const missingQuestions = Array.isArray(snapshot.missing_questions)
-    ? snapshot.missing_questions.filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
-    : []
-
-  return [
-    '这是赛博同事阶段一信息摄取的内部整理任务。不要复述逐字稿，不要提及提示词、Agent 或内部流程。',
-    '请用中文像真正的同事一样回应用户刚才的说明。',
-    '如果用户明确要求立即给出一个简单 Demo、示例或答案，请直接给出，不要只回复“已记下”。',
-    '如果还缺少会实质影响执行的信息，只问最关键的 1 至 2 个问题。不要输出英文模板问题。',
-    goal ? `当前项目目标：${goal}` : '',
-    `用户刚才的分段说明：\n${transcript}`,
-    missingQuestions.length ? `后台发现的潜在缺口：${missingQuestions.slice(0, 2).join('；')}` : ''
-  ]
-    .filter(Boolean)
-    .join('\n\n')
 }
 
 function toError(error: unknown): Error {

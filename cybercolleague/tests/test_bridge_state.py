@@ -1,5 +1,7 @@
 """Tests for durable desktop bridge sessions."""
 
+import json
+
 from cybercolleague.agent import ChatMessage, ChatModel
 from cybercolleague.bridge import BridgeSession
 from cybercolleague.bridge_state import BridgeStateStore
@@ -72,6 +74,27 @@ def test_bridge_state_ignores_corrupted_or_different_session(tmp_path):
     assert restored.session.work.goal == ""
 
 
+def test_bridge_state_migrates_version_one_without_its_legacy_checklist(tmp_path):
+    """The upgrade preserves task memory but drops the polluted old checklist."""
+    store = BridgeStateStore(tmp_path)
+    original = _offline_bridge().live
+    original.session.add_user_goal("帮我完成论文的预实验")
+    original.checklist = InformationChecklist(
+        goal="帮我完成论文的预实验",
+        slots=[InfoSlot(key="goal", description="What outcome?", value="old")],
+    )
+    path = store.save("desktop:primary", original)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["version"] = 1
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    restored = _offline_bridge().live
+
+    assert store.restore("desktop:primary", restored) is True
+    assert restored.session.work.goal == "帮我完成论文的预实验"
+    assert restored.checklist is None
+
+
 def test_bridge_state_removes_legacy_fake_listening_turns(tmp_path):
     """Old failed conversations do not reappear as fake colleague replies."""
     original = _offline_bridge().live
@@ -100,6 +123,14 @@ def test_bridge_state_removes_legacy_raw_intake_replies(tmp_path):
         ChatMessage(
             role="assistant",
             content=("我理解到：请不吝点赞，转发。\n1. What outcome should this task achieve?"),
+        ),
+        ChatMessage(
+            role="assistant",
+            content=(
+                "我已经记下刚才的信息。还需要确认："
+                "What is the current state or starting point? "
+                "What constraints, requirements, or limits apply?"
+            ),
         ),
         ChatMessage(role="assistant", content="我已经记下刚才的信息。"),
     ]

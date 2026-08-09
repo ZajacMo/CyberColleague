@@ -32,6 +32,8 @@ class IntakeQueue:
     _pending: int = field(default=0, init=False, repr=False)
     _submitted: int = field(default=0, init=False, repr=False)
     _completed: int = field(default=0, init=False, repr=False)
+    _understood: int = field(default=0, init=False, repr=False)
+    _degraded: int = field(default=0, init=False, repr=False)
     _failed: int = field(default=0, init=False, repr=False)
     _closed: bool = field(default=False, init=False, repr=False)
 
@@ -60,6 +62,8 @@ class IntakeQueue:
             return {
                 "submitted": self._submitted,
                 "completed": self._completed,
+                "understood": self._understood,
+                "degraded": self._degraded,
                 "failed": self._failed,
                 "pending": self._pending,
             }
@@ -71,6 +75,8 @@ class IntakeQueue:
                 return False
             self._submitted = 0
             self._completed = 0
+            self._understood = 0
+            self._degraded = 0
             self._failed = 0
             return True
 
@@ -102,10 +108,10 @@ class IntakeQueue:
             return True
 
     def shutdown(self) -> None:
-        """Close the queue and wait for already submitted work to finish."""
+        """Close the queue without blocking a new task on stale model work."""
         with self._condition:
             self._closed = True
-        self._executor.shutdown(wait=True)
+        self._executor.shutdown(wait=False, cancel_futures=True)
 
     def _process(
         self,
@@ -126,6 +132,10 @@ class IntakeQueue:
             with self._condition:
                 self.engine.apply_delta(self.checklist, delta)
                 self._completed += 1
+                if delta.understood:
+                    self._understood += 1
+                else:
+                    self._degraded += 1
         except Exception:  # noqa: BLE001 - one bad segment must not stop intake.
             logger.exception("Failed to process intake segment")
             with self._condition:

@@ -16,7 +16,10 @@ from cybercolleague.workflow import (
     restore_workflow_session,
 )
 
-STATE_VERSION = 1
+# Version 1 persisted the original six-field English checklist as if every
+# field were mandatory.  Restoring it can mix an old assignment into a new
+# intake, so version 2 intentionally starts once from a clean task state.
+STATE_VERSION = 2
 MAX_SAVED_SESSIONS = 128
 MAX_HISTORY_MESSAGES = 100
 LEGACY_LISTENING_PLACEHOLDER = "我在听，你继续。"
@@ -27,13 +30,17 @@ def _is_legacy_intake_reply(content: str) -> bool:
     normalized = content.strip()
     if normalized.startswith("我这次只听清了“"):
         return True
-    return normalized.startswith("我理解到：") and any(
+    has_english_template = any(
         marker in normalized
         for marker in (
             "What outcome should this task achieve?",
             "What is the current state or starting point?",
+            "What constraints, requirements, or limits apply?",
             "\n1. ",
         )
+    )
+    return has_english_template and normalized.startswith(
+        ("我理解到：", "我已经记下刚才的信息。", "我已经理解刚才的信息。")
     )
 
 
@@ -66,13 +73,15 @@ class BridgeStateStore:
         path = self._path(session_key)
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict) or data.get("version") != STATE_VERSION:
+            if not isinstance(data, dict) or data.get("version") not in {1, STATE_VERSION}:
                 return False
             live.session = restore_workflow_session(data["workflow"])
             checklist = data.get("checklist")
-            live.checklist = (
-                InformationChecklist.from_dict(checklist) if isinstance(checklist, dict) else None
-            )
+            # Preserve valid task memory from v1, but never restore its obsolete
+            # English six-field checklist as a set of mandatory questions.
+            live.checklist = None
+            if data.get("version") == STATE_VERSION and isinstance(checklist, dict):
+                live.checklist = InformationChecklist.from_dict(checklist)
             live.history = _without_legacy_placeholder_turns(data.get("history", []))
             live._deep_questions = [
                 str(question)
@@ -88,6 +97,9 @@ class BridgeStateStore:
             live._intake_segment_count = int(
                 data.get("intake_segment_count", len(live._active_intake_segments))
             )
+            reset_assessment = getattr(live, "_reset_intake_assessment", None)
+            if callable(reset_assessment):
+                reset_assessment()
             live.intake_queue = None
             live.deep_reader = None
             if live.scheduler is not None:

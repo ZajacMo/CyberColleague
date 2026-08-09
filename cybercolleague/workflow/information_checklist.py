@@ -178,6 +178,17 @@ class IntakeDelta:
     filled: list[dict[str, Any]]
     summary: str
     discovered: list[dict[str, Any]] = field(default_factory=list)
+    understood: bool = True
+
+
+@dataclass
+class IntakeReadinessAssessment:
+    """Whether live intake contains enough information to start useful work."""
+
+    ready: bool
+    confidence: float
+    blocking_questions: list[str] = field(default_factory=list)
+    inferred_goal: str = ""
 
 
 @dataclass
@@ -260,18 +271,20 @@ class ChecklistEngine:
                     f"New segment:\n{segment or '[no text]'}\n\n"
                     "Return JSON only:\n"
                     '{"filled":[{"key":"...","value":"..."}],'
-                    '"discovered":[{"key":"..." "description":"需要知道...?"}],'
+                    '"discovered":[{"key":"...","description":"需要确认...？"}],'
                     '"summary":"一句话总结这段话的关键信息"}\n\n'
                     "Rules:\n"
                     "- Fill a slot ONLY when this segment gives a definite, specific answer.\n"
                     "- Do NOT fill when the user is vague/uncertain (不确定/没定/可能/大概).\n"
-                    "- Discover: if this segment mentions a task (写代码/做大作业/跑实验/写论文) "
-                    "but leaves obvious gaps (language? framework? deadline? format?), "
-                    "add those gaps as discovered slots with a concise Chinese question as "
-                    "the description. Only discover slots that are genuinely necessary for "
-                    "completing the task — not trivial details.\n"
+                    "- Discover only a gap that could genuinely BLOCK starting useful work. "
+                    "Do not create slots for optional preferences such as framework, format, "
+                    "deadline, background, or references when a competent colleague can use "
+                    "reasonable defaults and revise later.\n"
+                    "- A simple, reversible request with a clear output usually needs no new gap.\n"
+                    "- Write every description in the user's language. If the segment contains "
+                    "Chinese, the description must be Chinese.\n"
                     "- Use snake_case keys for discovered slots.\n"
-                    "- Limit discovered slots to at most 3 per segment.\n"
+                    "- Limit discovered slots to at most 1 per segment.\n"
                     "- If nothing new is revealed, return empty lists."
                 ),
             )
@@ -300,18 +313,135 @@ class ChecklistEngine:
             raw_discovered = data.get("discovered", [])
             discovered = raw_discovered if isinstance(raw_discovered, list) else []
             summary = str(data.get("summary", "")).strip()
-            return IntakeDelta(filled=filled, discovered=discovered, summary=summary)
+            return IntakeDelta(
+                filled=filled,
+                discovered=discovered,
+                summary=summary,
+                understood=True,
+            )
 
         fallback = _fallback_summary(segment, image_count=len(image_bytes_list or []))
-        return IntakeDelta(filled=[], discovered=[], summary=fallback)
+        return IntakeDelta(filled=[], discovered=[], summary=fallback, understood=False)
 
     def apply_delta(self, checklist: InformationChecklist, delta: IntakeDelta) -> None:
         """Apply a computed intake delta into the checklist."""
         _apply_filled(checklist, delta.filled)
         _apply_discovered(checklist, delta.discovered)
+        goal_slot = next((slot for slot in checklist.slots if slot.key == "goal"), None)
+        if goal_slot is not None and goal_slot.is_confirmed and goal_slot.value.strip():
+            checklist.goal = goal_slot.value.strip()
         summary = str(delta.summary).strip()
         if summary:
             checklist.summaries.append(summary)
+
+    def assess_execution_readiness(
+        self,
+        checklist: InformationChecklist,
+        *,
+        transcript: str,
+    ) -> IntakeReadinessAssessment:
+        """Select only gaps that truly prevent useful, safe work from starting.
+
+        The rolling checklist intentionally records more possibilities than should
+        ever be shown to a user.  This final pass separates optional information
+        that a colleague can infer from genuine blockers that require interruption.
+        """
+        normalized_transcript = transcript.strip()
+        if not normalized_transcript:
+            return IntakeReadinessAssessment(
+                ready=False,
+                confidence=0.0,
+                blocking_questions=["你希望我完成什么任务？"],
+            )
+
+        # A concrete, low-risk deliverable should start immediately even if a
+        # model tries to turn the generic checklist back into a questionnaire.
+        # General intent such as "I want to do a course project" is not enough:
+        # the model still needs to decide whether a real blocker remains.
+        if _looks_like_concrete_deliverable(
+            normalized_transcript
+        ) and not _has_consequential_intent(normalized_transcript):
+            return IntakeReadinessAssessment(
+                ready=True,
+                confidence=0.97,
+                inferred_goal=checklist.goal.strip()
+                or " ".join(normalized_transcript.split())[:240],
+            )
+
+        state = {
+            "goal": checklist.goal,
+            "slots": [slot.to_dict() for slot in checklist.slots],
+        }
+        reply = self._reply(
+            [
+                ChatMessage(
+                    role="user",
+                    content=(
+                        "Evaluate whether a capable colleague can START useful work from this "
+                        "intake without interrupting the user.\n\n"
+                        f"Complete intake transcript:\n{normalized_transcript}\n\n"
+                        "Internal checklist candidates (these are hints, not mandatory fields):\n"
+                        f"{json.dumps(state, ensure_ascii=False)}\n\n"
+                        "Return JSON only:\n"
+                        '{"ready":true,"confidence":0.98,"inferred_goal":"...",'
+                        '"blocking_questions":[]}\n\n'
+                        "Rules:\n"
+                        "- Missing optional preferences, current state, background, deadline, "
+                        "framework, format, or references do NOT block a simple reversible task.\n"
+                        "- Use reasonable defaults and revise later whenever that is safe.\n"
+                        "- Ask only when the requested output is genuinely ambiguous, two facts "
+                        "conflict, or guessing could spend money, publish/send externally, delete "
+                        "data, expose secrets, or make useful work impossible.\n"
+                        "- A clear request for a small demo, example, draft, analysis, or local "
+                        "prototype should normally be ready with zero questions.\n"
+                        "- Confidence measures ability to begin useful work, not knowledge of every "
+                        "eventual detail. Ready work must have confidence >= 0.95.\n"
+                        "- Ask at most 2 blocking questions. Each question must use the same "
+                        "language as the user; Chinese intake must produce Chinese questions."
+                    ),
+                )
+            ],
+            system=(
+                "You are an autonomous senior colleague. Avoid questionnaire behavior. "
+                "Do not treat a generic checklist as a form that must be completed. "
+                "Return valid JSON only."
+            ),
+        )
+        data = _parse_json_block(reply)
+        if not data:
+            return _fallback_readiness(checklist, normalized_transcript)
+
+        raw_questions = data.get("blocking_questions", [])
+        questions = _normalize_blocking_questions(
+            raw_questions if isinstance(raw_questions, list) else [],
+            transcript=normalized_transcript,
+        )
+        consequential_context = "\n".join(
+            part for part in (checklist.goal.strip(), normalized_transcript) if part
+        )
+        if _has_consequential_intent(consequential_context) and not questions:
+            # Cost, external publication, deletion, and production changes
+            # always require an explicit user checkpoint.  This deterministic
+            # gate remains in force even if a model incorrectly returns ready.
+            questions = [_consequential_confirmation_question(normalized_transcript)]
+        try:
+            confidence = min(1.0, max(0.0, float(data.get("confidence", 0.0))))
+        except (TypeError, ValueError):
+            confidence = 0.0
+        inferred_goal = str(data.get("inferred_goal", "")).strip()
+
+        # Never keep the user waiting for an invisible reason.  If the model
+        # found no concrete blocker, the task is ready and reasonable defaults
+        # count toward the requested 95% start confidence.
+        ready = not questions
+        if ready:
+            confidence = max(confidence, 0.95)
+        return IntakeReadinessAssessment(
+            ready=ready,
+            confidence=confidence,
+            blocking_questions=questions,
+            inferred_goal=inferred_goal,
+        )
 
     def missing_questions(self, checklist: InformationChecklist) -> list[str]:
         """Ask one concise question for each still-empty slot, using only the checklist."""
@@ -436,6 +566,8 @@ _HEDGE_MARKERS = (
     "unknown",
 )
 
+_ACCUMULATING_SLOT_KEYS = {"background", "reference"}
+
 
 def _is_hedged(value: str) -> bool:
     lowered = value.lower()
@@ -476,6 +608,14 @@ def _apply_filled(
         if _is_hedged(value):
             slot.status = SlotStatus.PARTIAL
             slot.value = value
+            slot.sources.append(source)
+            continue
+        if slot.key in _ACCUMULATING_SLOT_KEYS and slot.value:
+            existing_values = [part.strip() for part in slot.value.split("\n") if part.strip()]
+            if value not in existing_values:
+                existing_values.append(value)
+            slot.status = SlotStatus.CONFIRMED
+            slot.value = "\n".join(existing_values[-20:])
             slot.sources.append(source)
             continue
         # Conflict detection: different non-empty value from a different source
@@ -542,6 +682,200 @@ def _fallback_question(slot: InfoSlot) -> str:
     if description.endswith(("?", "？")):
         return description
     return f"{description}?"
+
+
+def _fallback_readiness(
+    checklist: InformationChecklist,
+    transcript: str,
+) -> IntakeReadinessAssessment:
+    """Degrade safely without reviving the old six-field questionnaire."""
+    known_goal = checklist.goal.strip() or next(
+        (
+            slot.value.strip()
+            for slot in checklist.slots
+            if slot.key == "goal" and slot.is_confirmed and slot.value.strip()
+        ),
+        "",
+    )
+    consequential_context = "\n".join(part for part in (known_goal, transcript) if part)
+    if _has_consequential_intent(consequential_context):
+        return IntakeReadinessAssessment(
+            ready=False,
+            confidence=0.0,
+            blocking_questions=[_consequential_confirmation_question(transcript)],
+            inferred_goal=known_goal or " ".join(transcript.split())[:240],
+        )
+    if _looks_like_concrete_deliverable(transcript):
+        return IntakeReadinessAssessment(
+            ready=True,
+            confidence=0.95,
+            inferred_goal=known_goal or " ".join(transcript.split())[:240],
+        )
+    question = (
+        "为了让我能开始，请确认希望我先交付的具体结果（例如 Demo、草稿、分析结论或本地原型）。"
+        if _contains_cjk(transcript)
+        else "What concrete result should I deliver first (for example, a demo, draft, analysis, or local prototype)?"
+    )
+    return IntakeReadinessAssessment(
+        ready=False,
+        confidence=0.0,
+        blocking_questions=[question],
+    )
+
+
+def _looks_like_concrete_deliverable(text: str) -> bool:
+    """Return whether the user named both an action and a tangible low-risk output."""
+    normalized = text.strip().lower()
+    if not normalized:
+        return False
+
+    chinese_actions = (
+        "帮我",
+        "我要",
+        "我想要",
+        "希望你",
+        "需要你",
+        "给我",
+        "做一个",
+        "写",
+        "生成",
+        "创建",
+        "修改",
+        "修复",
+        "输出",
+        "交付",
+        "要交",
+        "制作",
+        "整理",
+        "列出",
+        "画",
+        "分析",
+        "实现",
+        "告诉我",
+    )
+    chinese_outputs = (
+        "demo",
+        "示例",
+        "例子",
+        "草稿",
+        "初稿",
+        "本地原型",
+        "最小原型",
+        "简单原型",
+        "最小版本",
+        "代码",
+        "脚本",
+        "页面",
+        "网页",
+        "摘要",
+        "总结",
+        "清单",
+        "列表",
+        "表格",
+        "图表",
+        "测试用例",
+        "文档",
+        "报告",
+        "分析结论",
+        "原因",
+        "建议",
+        "结果",
+    )
+    if any(action in normalized for action in chinese_actions) and any(
+        output in normalized for output in chinese_outputs
+    ):
+        return True
+
+    return bool(
+        re.search(
+            r"\b(build|create|write|fix|make|analy[sz]e|implement|give|produce|draft)\b"
+            r".{0,80}\b(demo|example|draft|local prototype|minimal prototype|proof of concept|"
+            r"poc|code|script|page|summary|list|table|chart|test case|document|report|result)\b",
+            normalized,
+            flags=re.DOTALL,
+        )
+    )
+
+
+def _has_consequential_intent(text: str) -> bool:
+    normalized = text.strip().lower()
+    markers = (
+        "花钱",
+        "付费",
+        "购买",
+        "租用",
+        "充值",
+        "部署",
+        "上线",
+        "发布",
+        "发给",
+        "发送给",
+        "删除",
+        "清空",
+        "覆盖",
+        "密码",
+        "密钥",
+        "生产环境",
+        "spend",
+        "purchase",
+        "deploy",
+        "publish",
+        "send to",
+        "delete",
+        "remove all",
+        "password",
+        "secret",
+        "api key",
+        "production",
+    )
+    return any(marker in normalized for marker in markers)
+
+
+def _consequential_confirmation_question(transcript: str) -> str:
+    """Return one deterministic permission question when model assessment is unavailable."""
+    if _contains_cjk(transcript):
+        return "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+    return (
+        "This task may spend money, publish or send externally, delete data, or affect production. "
+        "Please confirm the exact target and whether I am authorized to proceed."
+    )
+
+
+def _normalize_blocking_questions(raw_questions: list[Any], *, transcript: str) -> list[str]:
+    chinese_intake = _contains_cjk(transcript)
+    translations = {
+        "what outcome should this task achieve": "你希望我最终交付什么结果？",
+        "what is the current state or starting point": "目前已经做到哪一步，需要我从哪里开始？",
+        "what constraints, requirements, or limits apply": "有哪些必须遵守的要求或限制？",
+        "what problem or blocker needs to be addressed": "当前有什么会阻止我开始的问题？",
+        "what background context matters for this task": "还有哪项背景会直接影响执行？",
+        "what files, images, links, or references should be used": "有哪份必须使用的材料或参考文件？",
+    }
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for raw_question in raw_questions:
+        question = str(raw_question).strip()
+        if not question:
+            continue
+        if chinese_intake and not _contains_cjk(question):
+            lowered = question.lower().rstrip("?. ")
+            question = next(
+                (translated for marker, translated in translations.items() if marker in lowered),
+                _consequential_confirmation_question(transcript)
+                if _has_consequential_intent(transcript)
+                else "开始前还有一项关键执行条件需要确认，请补充具体的对象、范围或要求。",
+            )
+        if not question or question in seen:
+            continue
+        seen.add(question)
+        normalized.append(question)
+        if len(normalized) == 2:
+            break
+    return normalized
+
+
+def _contains_cjk(text: str) -> bool:
+    return bool(re.search(r"[\u3400-\u9fff]", text))
 
 
 def _normalize_key(value: str) -> str:

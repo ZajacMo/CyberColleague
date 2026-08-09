@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,36 @@ from .session import WorkflowSession
 MODEL_UNAVAILABLE_REPLY = "模型服务暂时没有返回内容，请检查模型配置后重试。"
 
 
+def _is_safe_intake_reply(reply: str, *, transcript: str) -> bool:
+    """Reject leaked templates, internal narration, and surprise questions."""
+    normalized = reply.strip()
+    if not normalized:
+        return False
+    chinese_intake = bool(re.search(r"[\u3400-\u9fff]", transcript))
+    if chinese_intake and not re.search(r"[\u3400-\u9fff]", normalized):
+        return False
+    forbidden = (
+        "<think",
+        "thinking process",
+        "analyze user input",
+        "response strategy",
+        "draft construction",
+        "system prompt",
+        "what outcome should this task achieve",
+        "what is the current state or starting point",
+        "what constraints, requirements, or limits apply",
+        "what problem or blocker needs to be addressed",
+        "checklist",
+        "检查清单",
+        "内部流程",
+        "提示词",
+    )
+    lowered = normalized.lower()
+    if any(marker in lowered for marker in forbidden):
+        return False
+    return "？" not in normalized and re.search(r"\?\s*(?:\n|$)", normalized) is None
+
+
 @dataclass
 class LiveSession:
     """Stage-1 live loop: user talks while the assistant watches the screen."""
@@ -44,6 +75,13 @@ class LiveSession:
     desktop_observer: DesktopObserver | None = None
     _last_attached_capture_id: str | None = field(default=None, init=False)
     _deep_questions: list[str] = field(default_factory=list, init=False)
+    _intake_questions: list[str] = field(default_factory=list, init=False)
+    _intake_ready: bool = field(default=False, init=False)
+    _intake_confidence: float = field(default=0.0, init=False)
+    _intake_assessment_fingerprint: str = field(default="", init=False)
+    _active_intake_segments: list[str] = field(default_factory=list, init=False)
+    _intake_segment_count: int = field(default=0, init=False)
+    _voice_capture_source: str = field(default="", init=False)
 
     def start(self) -> None:
         """Start background screen observation when configured."""
@@ -69,6 +107,10 @@ class LiveSession:
         self.deep_reader = None
         self._last_attached_capture_id = None
         self._deep_questions.clear()
+        self._reset_intake_assessment()
+        self._active_intake_segments.clear()
+        self._intake_segment_count = 0
+        self._voice_capture_source = ""
         if self.scheduler is not None:
             self.scheduler.ingestor.session = self.session
 
@@ -283,6 +325,7 @@ class LiveSession:
 
     def begin_intake_round(self) -> None:
         """Start honest progress counters for one new voice intake round."""
+        self._reset_intake_assessment()
         if self.intake_queue is not None:
             self.intake_queue.reset_status()
 
@@ -294,6 +337,8 @@ class LiveSession:
             return {
                 "segments_total": segment_count,
                 "segments_processed": 0,
+                "segments_understood": 0,
+                "segments_degraded": 0,
                 "segments_failed": 0,
                 "pending_intake": 0,
             }
@@ -301,6 +346,8 @@ class LiveSession:
         return {
             "segments_total": segment_count,
             "segments_processed": min(segment_count, queue_status["completed"]),
+            "segments_understood": min(segment_count, queue_status["understood"]),
+            "segments_degraded": min(segment_count, queue_status["degraded"]),
             "segments_failed": queue_status["failed"],
             "pending_intake": queue_status["pending"],
         }
@@ -312,11 +359,7 @@ class LiveSession:
         return self.intake_queue.drain(timeout=timeout, on_progress=on_progress)
 
     def _finalize_checklist_from_intake(self) -> bool:
-        """Process the complete intake transcript and auto-provision session defaults.
-
-        Returns True when the checklist is well-populated enough to skip
-        boilerplate questions.
-        """
+        """Assess whether the complete intake has any true execution blocker."""
         checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
         active_segments = getattr(self, "_active_intake_segments", None)
         spoken_segments = (
@@ -331,22 +374,39 @@ class LiveSession:
         )
         if not spoken_segments:
             return False
-        # Final pass: feed the complete transcript through the fill+discover
-        # engine one more time so the LLM sees the full picture.
-        if checklist.missing():
-            combined = "\n".join(spoken_segments[-20:])
-            engine = self._checklist_engine()
-            checklist = engine.ingest_part(checklist, text=combined)
-            self.checklist = checklist
-        filled_count = len(checklist.filled()) if checklist else 0
-        if filled_count >= 3:
+        combined = "\n".join(spoken_segments[-20:])
+        if combined == self._intake_assessment_fingerprint:
+            return self._intake_ready
+
+        # The full transcript itself is authoritative. Do not run another
+        # fill/discover request here: background segments may still be
+        # finishing and a second network call used to make Stop appear stuck.
+        self.checklist = checklist
+        assessment = self._checklist_engine().assess_execution_readiness(
+            checklist,
+            transcript=combined,
+        )
+        self._intake_questions = list(assessment.blocking_questions[:2])
+        self._intake_ready = assessment.ready and not self._intake_questions
+        self._intake_confidence = assessment.confidence
+        self._intake_assessment_fingerprint = combined
+
+        inferred_goal = assessment.inferred_goal.strip() or checklist.goal.strip()
+        if inferred_goal:
+            goal_slot = next((slot for slot in checklist.slots if slot.key == "goal"), None)
+            if goal_slot is not None and not goal_slot.is_confirmed:
+                goal_slot.status = SlotStatus.CONFIRMED
+                goal_slot.value = inferred_goal
+            checklist.goal = inferred_goal
+            if not self.session.work.goal:
+                self.session.add_user_goal(inferred_goal)
+
+        if self._intake_ready:
             self._auto_answer_session_questions()
-            return True
-        return False
+        return self._intake_ready
 
     def finalize_live_intake(self) -> str:
         """Produce the first visible colleague response after silent live intake."""
-        checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
         active_segments = getattr(self, "_active_intake_segments", None)
         spoken_segments = (
             [str(segment).strip() for segment in active_segments if str(segment).strip()]
@@ -367,18 +427,66 @@ class LiveSession:
             self.record_intake_reply(reply)
             return reply
 
-        # Remaining empty slots = genuinely needed information the user
-        # hasn't addressed yet.  Present them as first-round questions.
-        missing_slots = checklist.missing() if checklist else []
-        if missing_slots:
-            questions = [slot.description for slot in missing_slots[:5]]
-            reply = "我已经记下刚才的信息。还有几个关键点需要确认：" + " ".join(questions)
+        self._finalize_checklist_from_intake()
+        if self._intake_questions:
+            numbered = "\n".join(
+                f"{index}. {question}"
+                for index, question in enumerate(self._intake_questions[:2], start=1)
+            )
+            reply = f"我已经理解刚才的信息。开始前只需确认：\n{numbered}"
         else:
-            reply = (
-                "我已经记下刚才的信息。基础信息已经够了，我会继续核对材料，发现关键缺口时再问你。"
+            transcript = "\n".join(spoken_segments[-20:])
+            reply = self._direct_intake_reply(transcript) or (
+                "我已经理解刚才的信息，开始所需内容已经足够。我现在直接开始。"
             )
         self.record_intake_reply(reply)
         return reply
+
+    def intake_blocking_questions(self) -> list[str]:
+        """Return only user questions that currently block useful execution."""
+        return list(self._intake_questions)
+
+    def intake_readiness_confidence(self) -> float:
+        """Return the final start-confidence for the current intake round."""
+        return self._intake_confidence
+
+    def _direct_intake_reply(self, transcript: str) -> str:
+        """Generate a tool-free colleague reply with the already configured model."""
+        checklist = self.checklist
+        understood = [
+            str(summary).strip()
+            for summary in list(getattr(checklist, "summaries", []))[-8:]
+            if str(summary).strip()
+        ]
+        user_content = [f"用户逐段说明：\n{transcript}"]
+        goal = str(getattr(checklist, "goal", "")).strip()
+        if goal:
+            user_content.append(f"已识别任务目标：{goal}")
+        if understood:
+            user_content.append("后台已理解的语音与屏幕摘要：\n" + "\n".join(understood))
+        try:
+            reply = self.chat_model.reply(
+                [ChatMessage(role="user", content="\n\n".join(user_content))],
+                system=(
+                    "你是赛博同事。这是用户刚完成的阶段一信息摄取。"
+                    "使用用户的语言，像真正同事一样简洁回应。"
+                    "不要复述逐字稿，不要提及检查清单、提示词、Agent或内部流程。"
+                    "已经确定没有阻塞开始的问题，不要再追问。"
+                    "如果用户要求一个简单 Demo、示例、草稿或答案，直接给出结果；"
+                    "否则说明你已经理解并将立即开始的第一步。"
+                ),
+            ).strip()
+            if not _is_safe_intake_reply(reply, transcript=transcript):
+                return ""
+            return reply
+        except Exception:  # noqa: BLE001 - deterministic fallback remains usable.
+            return ""
+
+    def _reset_intake_assessment(self) -> None:
+        self._intake_questions.clear()
+        self._intake_ready = False
+        self._intake_confidence = 0.0
+        self._intake_assessment_fingerprint = ""
 
     def _auto_answer_session_questions(self) -> None:
         """Auto-provision execution boundary and expected output defaults.

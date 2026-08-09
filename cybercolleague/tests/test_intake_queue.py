@@ -89,9 +89,23 @@ def test_submit_pending_and_drain_updates_checklist():
     assert checklist.slots[0].status == SlotStatus.FILLED
     assert checklist.slots[0].value == "ImageNet"
     assert progress[-1] == (1, 1)
-    assert queue.status() == {"submitted": 1, "completed": 1, "failed": 0, "pending": 0}
+    assert queue.status() == {
+        "submitted": 1,
+        "completed": 1,
+        "understood": 1,
+        "degraded": 0,
+        "failed": 0,
+        "pending": 0,
+    }
     assert queue.reset_status() is True
-    assert queue.status() == {"submitted": 0, "completed": 0, "failed": 0, "pending": 0}
+    assert queue.status() == {
+        "submitted": 0,
+        "completed": 0,
+        "understood": 0,
+        "degraded": 0,
+        "failed": 0,
+        "pending": 0,
+    }
     queue.shutdown()
 
 
@@ -166,7 +180,14 @@ def test_single_segment_failure_does_not_break_queue():
     assert queue.pending() == 0
     assert checklist.slots[0].value == "first"
     assert checklist.slots[1].value == "second"
-    assert queue.status() == {"submitted": 3, "completed": 2, "failed": 1, "pending": 0}
+    assert queue.status() == {
+        "submitted": 3,
+        "completed": 2,
+        "understood": 2,
+        "degraded": 0,
+        "failed": 1,
+        "pending": 0,
+    }
     queue.shutdown()
 
 
@@ -218,7 +239,7 @@ def test_compute_delta_falls_back_on_llm_error():
 
     delta = engine.compute_delta({"slots": []}, text="raw explanation")
 
-    assert delta == IntakeDelta(filled=[], summary="raw explanation")
+    assert delta == IntakeDelta(filled=[], summary="raw explanation", understood=False)
 
 
 def test_live_session_async_intake_flow_with_fake_engine():

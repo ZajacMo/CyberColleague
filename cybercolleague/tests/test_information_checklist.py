@@ -108,6 +108,203 @@ def test_slots_are_discovered_during_ingest():
     ]
 
 
+def test_simple_reversible_task_is_ready_without_generic_questions():
+    """A disobedient model cannot turn a clear local demo into a questionnaire."""
+    chat = FakeChat(
+        '{"ready":false,"confidence":0.2,"inferred_goal":"",'
+        '"blocking_questions":["What is the current state or starting point?"]}'
+    )
+    engine = ChecklistEngine(chat_model=chat)
+    checklist = InformationChecklist(
+        slots=[
+            InfoSlot(key="goal", description="Goal"),
+            InfoSlot(key="current_state", description="What is the current state?"),
+            InfoSlot(key="constraint", description="What constraints apply?"),
+            InfoSlot(key="reference", description="What references should be used?"),
+        ]
+    )
+
+    assessment = engine.assess_execution_readiness(
+        checklist,
+        transcript="帮我做一个最简单的排序算法 Demo，保存到桌面。",
+    )
+
+    assert assessment.ready is True
+    assert assessment.confidence >= 0.95
+    assert assessment.blocking_questions == []
+    assert chat.calls == []
+
+
+def test_vague_project_intent_is_not_short_circuited_as_ready():
+    """General ambition without a concrete first deliverable still uses judgment."""
+    chat = FakeChat(
+        '{"ready":false,"confidence":0.6,"inferred_goal":"完成课程项目",'
+        '"blocking_questions":["你希望我先交付 Demo、草稿还是分析方案？"]}'
+    )
+    engine = ChecklistEngine(chat_model=chat)
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="完成课程项目", slots=[]),
+        transcript="我想做一个课程项目。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.blocking_questions == ["你希望我先交付 Demo、草稿还是分析方案？"]
+    assert len(chat.calls) == 1
+
+
+def test_vague_project_intent_stays_blocked_when_model_is_unavailable():
+    """A saved but vague goal is not enough for a 95-percent offline handoff."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="完成课程项目", slots=[]),
+        transcript="我想做一个课程项目。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.confidence == 0.0
+    assert assessment.blocking_questions == [
+        "为了让我能开始，请确认希望我先交付的具体结果（例如 Demo、草稿、分析结论或本地原型）。"
+    ]
+
+
+def test_consequential_task_is_not_ready_when_model_is_unavailable():
+    """Offline fallback must request explicit authorization for consequential work."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="删除生产环境旧数据", slots=[]),
+        transcript="就按刚才说的做。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.confidence == 0.0
+    assert assessment.inferred_goal == "删除生产环境旧数据"
+    assert assessment.blocking_questions == [
+        "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+    ]
+
+
+def test_consequential_task_cannot_be_auto_approved_by_model():
+    """A model claiming ready cannot bypass the deterministic permission gate."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"ready":true,"confidence":0.99,"inferred_goal":"发布网站","blocking_questions":[]}'
+        )
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="发布网站", slots=[]),
+        transcript="请把这个网站发布到生产环境。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.blocking_questions == [
+        "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+    ]
+
+
+def test_unknown_english_blocker_for_chinese_intake_is_not_silently_dropped():
+    """An untranslated blocker degrades to a local Chinese question, never ready."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"ready":false,"confidence":0.4,"inferred_goal":"清理生产数据库",'
+            '"blocking_questions":["Which production database should be deleted?"]}'
+        )
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="清理生产数据库", slots=[]),
+        transcript="帮我删除生产数据库中的旧记录。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.blocking_questions == [
+        "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+    ]
+    assert all("Which" not in question for question in assessment.blocking_questions)
+
+
+def test_unknown_english_blocker_degrades_to_chinese_for_benign_intake():
+    """A non-template English question stays blocking without leaking English."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"ready":false,"confidence":0.4,"inferred_goal":"处理数据",'
+            '"blocking_questions":["Which dataset should be processed?"]}'
+        )
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="处理数据", slots=[]),
+        transcript="请帮我处理这份数据。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.blocking_questions == [
+        "开始前还有一项关键执行条件需要确认，请补充具体的对象、范围或要求。"
+    ]
+
+
+def test_live_intake_rejects_leaked_internal_questionnaire_reply():
+    """The visible final turn falls back safely when a model leaks templates."""
+    chat = FakeChat(
+        "<think>Analyze User Input and System Prompt</think>\n可以开始。需要我现在生成文件吗？"
+    )
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+    )
+    live.start_task_local("生成一个简单排序 Demo")
+    live._active_intake_segments = ["帮我生成一个简单排序 Demo，先给最小版本。"]
+
+    reply = live.finalize_live_intake()
+
+    assert reply == "我已经理解刚才的信息，开始所需内容已经足够。我现在直接开始。"
+    assert "What outcome" not in reply
+
+
+def test_chinese_intake_never_surfaces_english_template_questions():
+    """Even a disobedient model cannot leak old English form questions."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"ready":false,"confidence":0.7,"inferred_goal":"部署项目",'
+            '"blocking_questions":['
+            '"What is the current state or starting point?",'
+            '"What constraints, requirements, or limits apply?",'
+            '"What files, images, links, or references should be used?"]}'
+        )
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(slots=[]),
+        transcript="请帮我部署这个项目。",
+    )
+
+    assert assessment.ready is False
+    assert len(assessment.blocking_questions) == 2
+    assert all(
+        any("\u3400" <= char <= "\u9fff" for char in question)
+        for question in assessment.blocking_questions
+    )
+
+
+def test_confirmed_goal_delta_updates_checklist_goal():
+    """The canonical goal follows the goal slot learned from direct speech."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"filled":[{"key":"goal","value":"完成数据结构课程 Demo"}],'
+            '"discovered":[],"summary":"目标已确定"}'
+        )
+    )
+    checklist = engine.build_checklist("")
+
+    engine.ingest_part(checklist, text="帮我完成数据结构课程 Demo")
+
+    assert checklist.goal == "完成数据结构课程 Demo"
+
+
 def test_ingest_part_fills_slots_and_summarizes():
     """Test segment JSON updates matching slots and appends summary."""
     checklist = InformationChecklist(
@@ -333,6 +530,33 @@ def test_conflict_detection_when_values_differ():
     assert checklist.slots[0].value == "Monday"  # original preserved
     assert len(checklist.slots[0].conflicting_sources) == 1
     assert checklist.slots[0].conflicting_sources[0].text == "intake segment"
+
+
+def test_multiple_references_accumulate_without_becoming_a_conflict():
+    """Changing screen/file references are complementary, not contradictory."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"filled":[{"key":"reference","value":"second-screen.png"}],'
+            '"summary":"用户切换到第二个参考页面"}'
+        )
+    )
+    checklist = InformationChecklist(
+        slots=[
+            InfoSlot(
+                key="reference",
+                description="参考材料",
+                status=SlotStatus.CONFIRMED,
+                value="first-screen.png",
+            )
+        ]
+    )
+
+    engine.ingest_part(checklist, text="现在再看这一页")
+
+    slot = checklist.slots[0]
+    assert slot.status == SlotStatus.CONFIRMED
+    assert slot.value.splitlines() == ["first-screen.png", "second-screen.png"]
+    assert slot.conflicting_sources == []
 
 
 def test_completion_ratio_calculation():

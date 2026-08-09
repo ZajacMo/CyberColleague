@@ -6,7 +6,12 @@ import { type FC, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SettingGroup, SettingsContentColumn, SettingTitle } from '.'
-import { ConversationComposer, ConversationThread, type ConversationTurn } from './CyberColleagueConversation'
+import {
+  type ConversationActivity,
+  ConversationComposer,
+  ConversationThread,
+  type ConversationTurn
+} from './CyberColleagueConversation'
 import { CyberColleagueMeetingRoom } from './CyberColleagueMeetingRoom'
 
 type ProjectOverview = {
@@ -30,6 +35,7 @@ const CyberColleagueSettings: FC = () => {
   const [streamingReply, setStreamingReply] = useState('')
   const [chatLoading, setChatLoading] = useState(false)
   const [newTaskPending, setNewTaskPending] = useState(false)
+  const [executionActivity, setExecutionActivity] = useState<ConversationActivity>()
 
   const loadOverview = useCallback(async () => {
     const restored = await window.api.cyberColleague.request(
@@ -53,6 +59,7 @@ const CyberColleagueSettings: FC = () => {
       setReady(isPong(ping))
       setOverview(toOverview(restored))
       setNewTaskPending(false)
+      setExecutionActivity(undefined)
     } catch (caught) {
       setReady(false)
       setError(toMessage(caught))
@@ -76,6 +83,7 @@ const CyberColleagueSettings: FC = () => {
     setStreamingReply('')
     setChatLoading(true)
     setError('')
+    setExecutionActivity(undefined)
 
     let streamed = ''
     try {
@@ -123,11 +131,34 @@ const CyberColleagueSettings: FC = () => {
       setOverview(EMPTY_OVERVIEW)
       setChatInput('')
       setStreamingReply('')
+      setExecutionActivity(undefined)
     } catch (caught) {
       setNewTaskPending(false)
       setError(toMessage(caught))
     } finally {
       setLoading(false)
+      setChatLoading(false)
+    }
+  }
+
+  const executeReadyIntake = async () => {
+    if (chatLoading) return
+    setExecutionActivity('running')
+    setChatLoading(true)
+    setError('')
+    try {
+      const result = toExecutionResult(
+        await window.api.cyberColleague.request('intake_execute', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+      )
+      const restored = await loadOverview()
+      if (result.reply && !restored.conversation.some((turn) => turn.content === result.reply)) {
+        setOverview(appendAssistantReply(restored, result.reply))
+      }
+      setExecutionActivity(undefined)
+    } catch (caught) {
+      setExecutionActivity('failed')
+      setError(toMessage(caught))
+    } finally {
       setChatLoading(false)
     }
   }
@@ -221,12 +252,10 @@ const CyberColleagueSettings: FC = () => {
                 setNewTaskPending(false)
                 setReady(true)
                 // After a productive intake, auto-kickoff execution so the
-                // user doesn't need to type another message just to unblock
-                // the managed agent.
+                // user doesn't need to type a placeholder message. This
+                // dedicated handoff also starts an isolated execution session.
                 if (reply && result.persisted && result.checklist_ready && result.remaining_questions === 0) {
-                  setTimeout(() => {
-                    void sendConversationMessage('好的，开始执行。')
-                  }, 300)
+                  void executeReadyIntake()
                 }
               }}
               onError={setError}
@@ -240,7 +269,12 @@ const CyberColleagueSettings: FC = () => {
           </p>
         )}
 
-        <ConversationThread turns={overview.conversation} streamingReply={streamingReply} className="min-h-72" />
+        <ConversationThread
+          turns={overview.conversation}
+          streamingReply={streamingReply}
+          activity={executionActivity}
+          className="min-h-72"
+        />
         <ConversationComposer
           value={chatInput}
           onValueChange={setChatInput}
