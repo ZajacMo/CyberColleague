@@ -279,6 +279,39 @@ class LiveSession:
             return True
         return self.intake_queue.drain(timeout=timeout, on_progress=on_progress)
 
+    def _finalize_checklist_from_intake(self) -> bool:
+        """Process the complete intake transcript and auto-provision session defaults.
+
+        Returns True when the checklist is well-populated enough to skip
+        boilerplate questions.
+        """
+        checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
+        active_segments = getattr(self, "_active_intake_segments", None)
+        spoken_segments = (
+            [str(segment).strip() for segment in active_segments if str(segment).strip()]
+            if isinstance(active_segments, list)
+            else [
+                item.content
+                for item in self.session.context.items
+                if item.source == ContextSource.USER_SPEECH
+                and item.title.startswith("Live intake segment")
+            ]
+        )
+        if not spoken_segments:
+            return False
+        # Final pass: feed the complete transcript through the fill+discover
+        # engine one more time so the LLM sees the full picture.
+        if checklist.missing():
+            combined = "\n".join(spoken_segments[-20:])
+            engine = self._checklist_engine()
+            checklist = engine.ingest_part(checklist, text=combined)
+            self.checklist = checklist
+        filled_count = len(checklist.filled()) if checklist else 0
+        if filled_count >= 3:
+            self._auto_answer_session_questions()
+            return True
+        return False
+
     def finalize_live_intake(self) -> str:
         """Produce the first visible colleague response after silent live intake."""
         checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
@@ -293,13 +326,6 @@ class LiveSession:
                 and item.title.startswith("Live intake segment")
             ]
         )
-        # Final pass: feed the complete transcript through the fill+discover
-        # engine one more time so the LLM sees the full picture.
-        if spoken_segments and checklist.missing():
-            combined = "\n".join(spoken_segments[-20:])
-            engine = self._checklist_engine()
-            checklist = engine.ingest_part(checklist, text=combined)
-            self.checklist = checklist
 
         if not spoken_segments:
             reply = (
@@ -309,18 +335,11 @@ class LiveSession:
             self.record_intake_reply(reply)
             return reply
 
-        # Auto-provision session defaults when enough ground has been covered
-        filled_count = len(checklist.filled())
-        if filled_count >= 3:
-            self._auto_answer_session_questions()
-
-        # All remaining empty slots = genuinely needed information the user
+        # Remaining empty slots = genuinely needed information the user
         # hasn't addressed yet.  Present them as first-round questions.
-        missing_slots = checklist.missing()
+        missing_slots = checklist.missing() if checklist else []
         if missing_slots:
-            questions = [
-                slot.description for slot in missing_slots[:5]
-            ]
+            questions = [slot.description for slot in missing_slots[:5]]
             reply = (
                 "我已经记下刚才的信息。还有几个关键点需要确认："
                 + " ".join(questions)

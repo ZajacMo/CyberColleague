@@ -292,11 +292,18 @@ def _dispatch(
         # Raw speech is the source of truth. Optional checklist enrichment may
         # finish in the background, but it must never hold the visible reply.
         drained = live.drain_intake(timeout=2.0)
+        # Always run the checklist final-pass — fill+discover from the full
+        # intake transcript.  This is a separate concern from generating the
+        # user-visible reply (which the desktop service does via the managed
+        # model).
+        checklist_ready = live._finalize_checklist_from_intake()
         reply = _param_text(params, "reply").strip()
         if reply:
             live.record_intake_reply(reply)
         else:
             reply = live.finalize_live_intake()
+        checklist = getattr(live, "checklist", None)
+        remaining = len(checklist.missing()) if checklist is not None else 0
         active_segments = getattr(live, "_active_intake_segments", [])
         segment_count = len(active_segments) if isinstance(active_segments, list) else 0
         return {
@@ -305,6 +312,8 @@ def _dispatch(
             "pending_intake": live.pending_intake(),
             "segments_ingested": segment_count,
             "persisted": segment_count > 0 and bool(reply),
+            "checklist_ready": checklist_ready,
+            "remaining_questions": remaining,
         }
     if method == "managed_chat_record":
         text = _required_param_text(params, "text")
