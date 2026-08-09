@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from cybercolleague.voice.stt import NullSTT, OpenAIWhisperSTT, default_stt
 
 
@@ -23,6 +25,35 @@ def test_openai_stt_injects_api_key():
     assert stt.api_key == "sk-test-key"
     assert stt.base_url == "https://api.groq.com/openai/v1"
     assert stt.model == "whisper-large-v3"
+
+
+def test_openai_stt_identifies_desktop_client(monkeypatch, tmp_path):
+    """Groq's gateway accepts an identified desktop client request."""
+    audio = tmp_path / "speech.wav"
+    audio.write_bytes(b"RIFF-test-audio")
+    captured = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return json.dumps({"text": "中英双语正常"}).encode()
+
+    def fake_urlopen(req, timeout):
+        captured["request"] = req
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr("cybercolleague.voice.stt.request.urlopen", fake_urlopen)
+    stt = OpenAIWhisperSTT(api_key="sk-test-key", base_url="https://example.test/v1")
+
+    assert stt.transcribe(str(audio)) == "中英双语正常"
+    assert captured["request"].get_header("User-agent") == "CyberColleague/0.2"
+    assert captured["timeout"] == 60
 
 
 def test_default_stt_is_openai():

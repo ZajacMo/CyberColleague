@@ -11,6 +11,7 @@ from cybercolleague.agent.chat import (
     ChatModel,
     KimiChatModel,
     NullChatModel,
+    OpenAICompatibleChatModel,
     default_chat_model,
 )
 
@@ -27,16 +28,13 @@ def test_chat_model_stream_falls_back_to_reply():
         def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
             return "complete"
 
-    assert list(FixedChat().reply_stream([ChatMessage(role="user", content="hi")])) == [
-        "complete"
-    ]
+    assert list(FixedChat().reply_stream([ChatMessage(role="user", content="hi")])) == ["complete"]
 
 
 def test_default_chat_model_uses_null_without_key(monkeypatch):
     """Test default chat gracefully disables network chat without credentials."""
-    monkeypatch.setattr(
-        "cybercolleague.agent.chat._settings_llm_config", lambda: ("", "", "")
-    )
+    monkeypatch.setenv("LLM_PROVIDER", "kimi")
+    monkeypatch.setattr("cybercolleague.agent.chat._settings_llm_config", lambda: ("", "", ""))
     monkeypatch.delenv("KIMI_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
@@ -45,9 +43,8 @@ def test_default_chat_model_uses_null_without_key(monkeypatch):
 
 def test_default_chat_model_uses_kimi_with_key(monkeypatch):
     """Test Kimi credentials enable the Messages-compatible chat model."""
-    monkeypatch.setattr(
-        "cybercolleague.agent.chat._settings_llm_config", lambda: ("", "", "")
-    )
+    monkeypatch.setenv("LLM_PROVIDER", "kimi")
+    monkeypatch.setattr("cybercolleague.agent.chat._settings_llm_config", lambda: ("", "", ""))
     monkeypatch.setenv("KIMI_API_KEY", "test-key")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
@@ -56,6 +53,59 @@ def test_default_chat_model_uses_kimi_with_key(monkeypatch):
     assert isinstance(model, KimiChatModel)
     assert model.api_key == "test-key"
     assert model.timeout == 5.0
+
+
+def test_default_chat_model_can_reuse_groq_credentials(monkeypatch):
+    """Working Groq credentials can power silent intake understanding too."""
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("LLM_OPENAI_API_KEY", "groq-test-key")
+    monkeypatch.setenv("LLM_OPENAI_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setenv("LLM_OPENAI_MODEL", "qwen/test")
+
+    model = default_chat_model()
+
+    assert isinstance(model, OpenAICompatibleChatModel)
+    assert model.api_key == "groq-test-key"
+    assert model.model == "qwen/test"
+
+
+def test_openai_compatible_chat_payload_keeps_spoken_text(monkeypatch):
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self) -> bytes:
+            return b'{"choices":[{"message":{"content":"understood"}}]}'
+
+    def fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        captured["headers"] = dict(request.header_items())
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr("cybercolleague.agent.chat.urlopen", fake_urlopen)
+    model = OpenAICompatibleChatModel(
+        api_key="test-key",
+        base_url="https://api.groq.com/openai/v1",
+        model="qwen/test",
+    )
+
+    reply = model.reply(
+        [ChatMessage(role="user", content="做一个 Python demo", image_bytes=b"screen")],
+        system="Return JSON",
+    )
+
+    assert reply == "understood"
+    assert captured["payload"]["messages"] == [
+        {"role": "system", "content": "Return JSON"},
+        {"role": "user", "content": "做一个 Python demo"},
+    ]
+    assert captured["headers"]["Authorization"] == "Bearer test-key"
 
 
 def test_kimi_chat_failure_opens_short_circuit(monkeypatch):

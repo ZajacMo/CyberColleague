@@ -68,9 +68,16 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.intakeActive': '正在获取屏幕和语音',
     'settings.cyberColleague.intakeFinalizeFailed': '刚才的信息已经保存，但整理回复没有及时完成。',
     'settings.cyberColleague.intakeFinishing': '正在整理刚才的信息',
+    'settings.cyberColleague.intakeFinalizingAudio': '正在完成最后一句识别',
     'settings.cyberColleague.intakeGuide': '边打开材料边自然讲解。',
     'settings.cyberColleague.intakeScreenReading': '正在读取你的屏幕',
     'settings.cyberColleague.intakeStarting': '正在连接屏幕和语音',
+    'settings.cyberColleague.intakePreparingQuestions': '正在思考第一轮问题',
+    'settings.cyberColleague.intakeReplyReady': '第一轮整理已完成',
+    'settings.cyberColleague.intakeUnderstanding': '语音片段后台理解进度',
+    'settings.cyberColleague.intakeUnderstandingActive': '后台正在理解 · 已完成 {{processed}} / {{total}} 段',
+    'settings.cyberColleague.intakeUnderstandingCaughtUp': '已在后台理解全部 {{total}} 段',
+    'settings.cyberColleague.intakeWaitingUnderstanding': '正在理解剩余 {{pending}} 段信息',
     'settings.cyberColleague.intakeTitle': '快速了解',
     'settings.cyberColleague.intakeWindowTitle': '阶段一：信息摄取',
     'settings.cyberColleague.latestResult': '最近结果',
@@ -476,6 +483,71 @@ describe('CyberColleagueSettings', () => {
         'desktop:primary'
       )
     )
+  })
+
+  it('shows real per-segment understanding and first-question progress without chat acknowledgements', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getDisplayMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [displayTrack],
+          getAudioTracks: () => [],
+          getVideoTracks: () => [displayTrack]
+        }),
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: vi.fn() }],
+          getAudioTracks: () => [{ stop: vi.fn() }]
+        })
+      }
+    })
+    let resolveFinalize: ((value: unknown) => void) | undefined
+    const finalizePromise = new Promise((resolve) => {
+      resolveFinalize = resolve
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'voice_capture_chunk') {
+        return Promise.resolve({
+          segments: ['先做一个 Python Demo。'],
+          segments_ingested: 1,
+          segments_total: 1,
+          segments_processed: 0,
+          segments_failed: 0,
+          pending_intake: 1
+        })
+      }
+      if (method === 'intake_status') {
+        return Promise.resolve({
+          segments_total: 1,
+          segments_processed: 1,
+          segments_failed: 0,
+          pending_intake: 0
+        })
+      }
+      if (method === 'intake_finalize') return finalizePromise
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    await waitFor(() => expect(voiceActivityDetectorOptions).toBeDefined())
+    act(() => voiceActivityDetectorOptions?.onSpeechEnd(new Blob(['audio'], { type: 'audio/wav' })))
+
+    expect(await screen.findByText('后台正在理解 · 已完成 0 / 1 段')).toBeInTheDocument()
+    expect(screen.queryByText('我在听，你继续。')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '结束信息摄取' }))
+    expect(await screen.findByRole('progressbar', { name: '正在思考第一轮问题' })).toHaveAttribute(
+      'aria-valuenow',
+      '82'
+    )
+
+    await act(async () => {
+      resolveFinalize?.({ reply: '我先确认截止时间。', persisted: true })
+      await finalizePromise
+    })
   })
 
   it('submits the unfinished phrase when Silero VAD is stopped', async () => {

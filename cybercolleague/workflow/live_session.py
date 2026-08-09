@@ -13,7 +13,13 @@ from cybercolleague.context.desktop_observer import DesktopEvent, DesktopEventTy
 
 from .deep_reading import DeepReader, DeepReadResult
 from .digestion import ClarificationStyle
-from .information_checklist import ChecklistEngine, InformationChecklist, InfoSlot, IntakeDelta, SlotStatus
+from .information_checklist import (
+    ChecklistEngine,
+    InformationChecklist,
+    InfoSlot,
+    IntakeDelta,
+    SlotStatus,
+)
 from .intake_queue import IntakeQueue
 from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
@@ -158,7 +164,9 @@ class LiveSession:
         checklist = self.checklist or InformationChecklist(goal=self.session.work.goal)
         slot = next((item for item in checklist.slots if item.key == normalized_key), None)
         if slot is None:
-            slot = InfoSlot(key=normalized_key, description=normalized_key, status=SlotStatus.UNKNOWN)
+            slot = InfoSlot(
+                key=normalized_key, description=normalized_key, status=SlotStatus.UNKNOWN
+            )
             checklist.slots.append(slot)
 
         self._checklist_engine().apply_delta(
@@ -273,6 +281,30 @@ class LiveSession:
             return 0
         return self.intake_queue.pending()
 
+    def begin_intake_round(self) -> None:
+        """Start honest progress counters for one new voice intake round."""
+        if self.intake_queue is not None:
+            self.intake_queue.reset_status()
+
+    def intake_status(self) -> dict[str, int]:
+        """Expose real silent-understanding progress without model output."""
+        active_segments = getattr(self, "_active_intake_segments", [])
+        segment_count = len(active_segments) if isinstance(active_segments, list) else 0
+        if self.intake_queue is None:
+            return {
+                "segments_total": segment_count,
+                "segments_processed": 0,
+                "segments_failed": 0,
+                "pending_intake": 0,
+            }
+        queue_status = self.intake_queue.status()
+        return {
+            "segments_total": segment_count,
+            "segments_processed": min(segment_count, queue_status["completed"]),
+            "segments_failed": queue_status["failed"],
+            "pending_intake": queue_status["pending"],
+        }
+
     def drain_intake(self, on_progress=None, timeout: float | None = None) -> bool:
         """Wait until queued intake segments have been applied."""
         if self.intake_queue is None:
@@ -330,7 +362,7 @@ class LiveSession:
         if not spoken_segments:
             reply = (
                 "这次没有收到可用的语音内容。"
-                "请确认小窗出现正确的\"刚刚听到\"文字后再结束，也可以直接在下方输入。"
+                '请确认小窗出现正确的"刚刚听到"文字后再结束，也可以直接在下方输入。'
             )
             self.record_intake_reply(reply)
             return reply
@@ -340,14 +372,10 @@ class LiveSession:
         missing_slots = checklist.missing() if checklist else []
         if missing_slots:
             questions = [slot.description for slot in missing_slots[:5]]
-            reply = (
-                "我已经记下刚才的信息。还有几个关键点需要确认："
-                + " ".join(questions)
-            )
+            reply = "我已经记下刚才的信息。还有几个关键点需要确认：" + " ".join(questions)
         else:
             reply = (
-                "我已经记下刚才的信息。基础信息已经够了，"
-                "我会继续核对材料，发现关键缺口时再问你。"
+                "我已经记下刚才的信息。基础信息已经够了，我会继续核对材料，发现关键缺口时再问你。"
             )
         self.record_intake_reply(reply)
         return reply

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -21,6 +21,7 @@ vi.mock('../cybercolleague/ManagedExecutor', () => ({
 const {
   CyberColleagueService,
   resolveBridgeCwd,
+  resolveBridgeEnvFile,
   resolveBridgeStateDir,
   resolvePythonPath,
   saveSharedMicrophoneAudio
@@ -28,6 +29,7 @@ const {
 const originalBridgeDir = process.env.CYBERCOLLEAGUE_DIR
 const originalBridgeExecutable = process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE
 const originalPythonPath = process.env.CYBERCOLLEAGUE_PYTHON
+const originalEnvFile = process.env.CYBERCOLLEAGUE_ENV_FILE
 const originalWhisperModel = process.env.CYBERCOLLEAGUE_WHISPER_MODEL
 
 function fakeBridgeProcess() {
@@ -59,6 +61,7 @@ describe('CyberColleagueService', () => {
     restoreEnv('CYBERCOLLEAGUE_DIR', originalBridgeDir)
     restoreEnv('CYBERCOLLEAGUE_BRIDGE_EXECUTABLE', originalBridgeExecutable)
     restoreEnv('CYBERCOLLEAGUE_PYTHON', originalPythonPath)
+    restoreEnv('CYBERCOLLEAGUE_ENV_FILE', originalEnvFile)
     restoreEnv('CYBERCOLLEAGUE_WHISPER_MODEL', originalWhisperModel)
   })
 
@@ -167,6 +170,12 @@ describe('CyberColleagueService', () => {
 
   it('uses the registered CyberColleague state directory', () => {
     expect(resolveBridgeStateDir()).toBe('/mock/feature.cybercolleague.state')
+  })
+
+  it('keeps API configuration outside the packaged application', () => {
+    process.env.CYBERCOLLEAGUE_ENV_FILE = '/private/CyberColleague/runtime.env'
+
+    expect(resolveBridgeEnvFile('/mock/runtime')).toBe('/private/CyberColleague/runtime.env')
   })
 
   it('tests the same Electron desktop capture backend used by the colleague', async () => {

@@ -50,8 +50,7 @@ def test_definite_value_is_filled():
     """Test a clear, specific answer fills the slot."""
     engine = ChecklistEngine(
         chat_model=FakeChat(
-            '{"filled":[{"key":"base_model","value":"Qwen3-30B-A3B"}],'
-            '"summary":"基座确定"}'
+            '{"filled":[{"key":"base_model","value":"Qwen3-30B-A3B"}],"summary":"基座确定"}'
         )
     )
     checklist = InformationChecklist(
@@ -75,11 +74,13 @@ def test_build_checklist_starts_with_goal_only():
     assert checklist.slots[0].status == SlotStatus.CONFIRMED
 
 
-def test_build_checklist_with_empty_goal_starts_empty():
-    """Empty goal produces an empty checklist."""
+def test_build_checklist_with_empty_goal_keeps_discoverable_goal_slot():
+    """Direct voice intake can discover a goal without a prior chat message."""
     checklist = ChecklistEngine(chat_model=FakeChat("")).build_checklist("")
     assert checklist.goal == ""
-    assert checklist.slots == []
+    assert [slot.key for slot in checklist.slots] == ["goal"]
+    assert checklist.slots[0].status == SlotStatus.UNKNOWN
+    assert checklist.missing() == checklist.slots
 
 
 def test_slots_are_discovered_during_ingest():
@@ -102,7 +103,9 @@ def test_slots_are_discovered_during_ingest():
     keys = [slot.key for slot in checklist.slots]
     assert "language" in keys
     assert "framework" in keys
-    assert [slot.status for slot in checklist.slots if slot.key == "language"] == [SlotStatus.UNKNOWN]
+    assert [slot.status for slot in checklist.slots if slot.key == "language"] == [
+        SlotStatus.UNKNOWN
+    ]
 
 
 def test_ingest_part_fills_slots_and_summarizes():
@@ -181,7 +184,9 @@ def test_missing_questions_falls_back_to_descriptions():
 def test_local_missing_questions_never_calls_the_model():
     """Test coordinator-safe questions are deterministic and offline."""
     chat = FakeChat('{"questions":["model question"]}')
-    checklist = InformationChecklist(slots=[InfoSlot(key="input", description="Which input format")])
+    checklist = InformationChecklist(
+        slots=[InfoSlot(key="input", description="Which input format")]
+    )
 
     questions = ChecklistEngine(chat_model=chat).missing_questions_local(checklist)
 
@@ -235,9 +240,7 @@ def test_information_checklist_serialization_round_trip():
 def test_parse_json_allows_markdown_fence_noise():
     """Test model JSON can be wrapped in common markdown output."""
     engine = ChecklistEngine(
-        chat_model=FakeChat(
-            'Sure.\n```json\n{"slots":[{"key":"goal","description":"Goal?"}]}\n```'
-        )
+        chat_model=FakeChat('Sure.\n```json\n{"slots":[{"key":"goal","description":"Goal?"}]}\n```')
     )
 
     checklist = engine.build_checklist("Goal")
@@ -255,7 +258,9 @@ def test_live_session_checklist_flow_with_fake_engine():
 
         def build_checklist(self, goal: str) -> InformationChecklist:
             self.started.append(goal)
-            return InformationChecklist(goal=goal, slots=[InfoSlot(key="dataset", description="Dataset")])
+            return InformationChecklist(
+                goal=goal, slots=[InfoSlot(key="dataset", description="Dataset")]
+            )
 
         def ingest_part(
             self,
@@ -291,8 +296,7 @@ def test_partial_status_when_hedged():
     """Hedged values set status to PARTIAL and keep slot in missing()."""
     engine = ChecklistEngine(
         chat_model=FakeChat(
-            '{"filled":[{"key":"model","value":"可能用 GPT"}],'
-            '"summary":"user unsure about model"}'
+            '{"filled":[{"key":"model","value":"可能用 GPT"}],"summary":"user unsure about model"}'
         )
     )
     checklist = InformationChecklist(
@@ -309,8 +313,7 @@ def test_conflict_detection_when_values_differ():
     """Two conflicting sources set CONFLICTED status."""
     engine = ChecklistEngine(
         chat_model=FakeChat(
-            '{"filled":[{"key":"deadline","value":"Friday"}],'
-            '"summary":"deadline Friday"}'
+            '{"filled":[{"key":"deadline","value":"Friday"}],"summary":"deadline Friday"}'
         )
     )
     checklist = InformationChecklist(

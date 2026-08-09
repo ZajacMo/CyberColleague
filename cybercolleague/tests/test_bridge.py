@@ -187,8 +187,63 @@ def test_renderer_microphone_chunks_bypass_python_device_capture(monkeypatch):
     assert voice_input.stt.warmed is True
     assert chunk["result"]["segments"] == ["这里是中文 and this is English"]
     assert chunk["result"]["segments_ingested"] == 1
+    assert chunk["result"]["segments_total"] == 1
+    assert chunk["result"]["pending_intake"] >= 0
     assert stopped["result"]["transcript"] == "这里是中文 and this is English"
     assert stopped["result"]["transcribed"] is True
+
+
+def test_intake_status_reports_silent_background_understanding(monkeypatch):
+    """The desktop can show real per-segment progress without visible replies."""
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, _audio_path: str) -> str:
+            return "先做一个 Python 版本"
+
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+    bridge = _bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/desktop-audio.wav", "source": "renderer"},
+        },
+    )
+    assert bridge.live.drain_intake(timeout=2.0)
+
+    status = handle_request(bridge, {"id": 3, "method": "intake_status", "params": {}})
+
+    assert status["result"] == {
+        "segments_total": 1,
+        "segments_processed": 1,
+        "segments_failed": 0,
+        "pending_intake": 0,
+    }
+
+    handle_request(
+        bridge,
+        {"id": 4, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    next_round = handle_request(bridge, {"id": 5, "method": "intake_status", "params": {}})
+    assert next_round["result"] == {
+        "segments_total": 0,
+        "segments_processed": 0,
+        "segments_failed": 0,
+        "pending_intake": 0,
+    }
 
 
 def test_renderer_audio_requests_recover_after_transient_capture_state_is_lost(monkeypatch):

@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     llm_api_key: str = Field(default="", alias="KIMI_API_KEY")
     llm_base_url: str = Field(default="https://api.kimi.com/coding")
     llm_model: str = Field(default="kimi-for-coding")
+    llm_provider: str = Field(default="kimi", alias="LLM_PROVIDER")
+    llm_openai_api_key: str = Field(default="", alias="LLM_OPENAI_API_KEY")
+    llm_openai_base_url: str = Field(default="", alias="LLM_OPENAI_BASE_URL")
+    llm_openai_model: str = Field(default="qwen/qwen3.6-27b", alias="LLM_OPENAI_MODEL")
 
     # ASR provider (openai=Groq/OpenAI, none=disabled)
     asr_provider: str = Field(default="openai", alias="ASR_PROVIDER")
@@ -61,4 +65,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    env_file = os.environ.get("CYBERCOLLEAGUE_ENV_FILE", ".env").strip() or ".env"
+    return Settings(_env_file=env_file)

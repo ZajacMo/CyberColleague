@@ -89,6 +89,9 @@ def test_submit_pending_and_drain_updates_checklist():
     assert checklist.slots[0].status == SlotStatus.FILLED
     assert checklist.slots[0].value == "ImageNet"
     assert progress[-1] == (1, 1)
+    assert queue.status() == {"submitted": 1, "completed": 1, "failed": 0, "pending": 0}
+    assert queue.reset_status() is True
+    assert queue.status() == {"submitted": 0, "completed": 0, "failed": 0, "pending": 0}
     queue.shutdown()
 
 
@@ -118,7 +121,9 @@ def test_apply_delta_keeps_strict_hedge_check():
 
     engine.apply_delta(
         checklist,
-        IntakeDelta(filled=[{"key": "dataset", "value": "还没定，可能用 LongBench"}], summary="unclear"),
+        IntakeDelta(
+            filled=[{"key": "dataset", "value": "还没定，可能用 LongBench"}], summary="unclear"
+        ),
     )
 
     assert checklist.slots[0].status == SlotStatus.PARTIAL
@@ -161,6 +166,49 @@ def test_single_segment_failure_does_not_break_queue():
     assert queue.pending() == 0
     assert checklist.slots[0].value == "first"
     assert checklist.slots[1].value == "second"
+    assert queue.status() == {"submitted": 3, "completed": 2, "failed": 1, "pending": 0}
+    queue.shutdown()
+
+
+def test_default_queue_processes_speech_in_order_with_fresh_snapshots():
+    """Segment N sees checklist changes discovered by segment N-1."""
+
+    class SnapshotEngine(FakeQueueEngine):
+        def __init__(self) -> None:
+            super().__init__()
+            self.snapshots: list[dict] = []
+
+        def compute_delta(
+            self,
+            checklist_snapshot: dict,
+            *,
+            text: str = "",
+            image_bytes_list: list[bytes] | None = None,
+        ) -> IntakeDelta:
+            self.snapshots.append(checklist_snapshot)
+            if text == "discover language":
+                return IntakeDelta(
+                    filled=[],
+                    discovered=[{"key": "language", "description": "使用什么语言？"}],
+                    summary=text,
+                )
+            return IntakeDelta(filled=[{"key": "language", "value": "Python"}], summary=text)
+
+        def apply_delta(self, checklist: InformationChecklist, delta: IntakeDelta) -> None:
+            ChecklistEngine(chat_model=FakeChat("")).apply_delta(checklist, delta)
+
+    checklist = InformationChecklist()
+    engine = SnapshotEngine()
+    queue = IntakeQueue(engine=engine, checklist=checklist)
+
+    queue.submit(text="discover language")
+    queue.submit(text="Python")
+
+    assert queue.drain()
+    assert engine.snapshots[0]["slots"] == []
+    assert engine.snapshots[1]["slots"][0]["key"] == "language"
+    assert checklist.slots[0].value == "Python"
+    assert checklist.slots[0].status == SlotStatus.CONFIRMED
     queue.shutdown()
 
 

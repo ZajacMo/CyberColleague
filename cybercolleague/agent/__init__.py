@@ -2,7 +2,14 @@
 
 from typing import TYPE_CHECKING, Any
 
-from .chat import ChatMessage, ChatModel, KimiChatModel, NullChatModel, default_chat_model
+from .chat import (
+    ChatMessage,
+    ChatModel,
+    KimiChatModel,
+    NullChatModel,
+    OpenAICompatibleChatModel,
+    default_chat_model,
+)
 
 if TYPE_CHECKING:
     from .core import CyberColleagueAgent
@@ -13,6 +20,7 @@ __all__ = [
     "CyberColleagueAgent",
     "KimiChatModel",
     "NullChatModel",
+    "OpenAICompatibleChatModel",
     "default_chat_model",
 ]
 

@@ -75,6 +75,13 @@ export function resolveBridgeStateDir(): string {
   return process.env.CYBERCOLLEAGUE_STATE_DIR || application.getPath('feature.cybercolleague.state')
 }
 
+export function resolveBridgeEnvFile(cwd: string = resolveBridgeCwd()): string {
+  if (process.env.CYBERCOLLEAGUE_ENV_FILE) return process.env.CYBERCOLLEAGUE_ENV_FILE
+
+  const privateEnv = path.join(resolveBridgeStateDir(), 'runtime.env')
+  return existsSync(privateEnv) ? privateEnv : path.join(cwd, '.env')
+}
+
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const LONG_REQUEST_TIMEOUT_MS = 300_000
 const LIVE_VOICE_REQUEST_TIMEOUT_MS = 120_000
@@ -207,6 +214,7 @@ export class CyberColleagueService extends BaseService {
         env: {
           ...process.env,
           PYTHONUNBUFFERED: '1',
+          CYBERCOLLEAGUE_ENV_FILE: resolveBridgeEnvFile(cwd)
         }
       })
       this.process = bridgeProcess

@@ -172,6 +172,7 @@ def _dispatch(
         return {"pong": True}
     if method == "voice_capture_start":
         voice_input = _desktop_voice_input(live)
+        live.begin_intake_round()
         live._intake_segment_count = 0
         live._active_intake_segments = []
         if _param_text(params, "source") == "renderer":
@@ -227,9 +228,9 @@ def _dispatch(
         return {
             "segments": segments,
             "segments_ingested": len(segments),
-            "pending_intake": live.pending_intake(),
             "recording": True,
             "has_detected_speech": bool(transcript),
+            **live.intake_status(),
         }
     if method == "voice_capture_poll":
         voice_input = _desktop_voice_input(live)
@@ -288,6 +289,8 @@ def _dispatch(
             "segments_ingested": len(segments),
             "missing_questions": list(live.ask_missing_local())[:2],
         }
+    if method == "intake_status":
+        return live.intake_status()
     if method == "intake_finalize":
         # Raw speech is the source of truth. Optional checklist enrichment may
         # finish in the background, but it must never hold the visible reply.

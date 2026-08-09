@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { createVoiceActivityDetector, type VoiceActivityDetector } from './VoiceActivityCapture'
 
 type IntakeState = 'idle' | 'starting' | 'active' | 'finishing'
+type FinishingStep = 'audio' | 'understanding' | 'questions' | 'complete'
 
 type DesktopCaptureResponse = {
   captured?: boolean
@@ -22,6 +23,10 @@ type VoiceCaptureActivityResponse = {
   has_detected_speech?: boolean
   segments?: unknown
   segments_ingested?: number
+  segments_failed?: number
+  segments_processed?: number
+  segments_total?: number
+  pending_intake?: number
   speech_active?: boolean
 }
 
@@ -32,7 +37,9 @@ type VoiceCaptureStartResponse = VoiceCaptureActivityResponse & {
 type VoiceCaptureStopResponse = VoiceCaptureActivityResponse
 
 export type IntakeFinalizeResponse = {
+  checklist_ready?: boolean
   persisted?: boolean
+  remaining_questions?: number
   reply?: string
 }
 
@@ -42,6 +49,13 @@ type VoiceActivity = {
   speaking: boolean
 }
 
+type IntakeProgress = {
+  failed: number
+  pending: number
+  processed: number
+  total: number
+}
+
 type CyberColleagueMeetingRoomProps = {
   disabled?: boolean
   onComplete: (response: IntakeFinalizeResponse) => Promise<void> | void
@@ -49,6 +63,7 @@ type CyberColleagueMeetingRoomProps = {
 }
 
 const EMPTY_VOICE_ACTIVITY: VoiceActivity = { audioLevel: 0, heardSpeech: false, speaking: false }
+const EMPTY_INTAKE_PROGRESS: IntakeProgress = { failed: 0, pending: 0, processed: 0, total: 0 }
 
 export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: CyberColleagueMeetingRoomProps) {
   const { t } = useTranslation()
@@ -63,33 +78,89 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
   const finishingRef = useRef(false)
   const captureBusyRef = useRef(false)
   const captureErrorReportedRef = useRef(false)
+  const intakeStatusBusyRef = useRef(false)
   const latestCaptureIdRef = useRef('')
   const speechCaptureIdRef = useRef('')
   const finishIntakeRef = useRef<() => void>(() => undefined)
   const [state, setState] = useState<IntakeState>('idle')
+  const [finishingStep, setFinishingStep] = useState<FinishingStep>('audio')
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [voiceActivity, setVoiceActivity] = useState<VoiceActivity>(EMPTY_VOICE_ACTIVITY)
   const [voiceSegmentCount, setVoiceSegmentCount] = useState(0)
   const [latestTranscript, setLatestTranscript] = useState('')
+  const [intakeProgress, setIntakeProgress] = useState<IntakeProgress>(EMPTY_INTAKE_PROGRESS)
 
-  const applyVoiceActivity = useCallback((response?: VoiceCaptureActivityResponse) => {
+  const applyIntakeProgress = useCallback((response?: VoiceCaptureActivityResponse) => {
     if (!response) return
-    const ingested = Math.max(0, Number(response.segments_ingested || 0))
-    if (ingested > 0) {
-      voiceSegmentCountRef.current += ingested
-      setVoiceSegmentCount(voiceSegmentCountRef.current)
+    const total = Math.max(0, Number(response.segments_total || 0))
+    const processed = Math.max(0, Number(response.segments_processed || 0))
+    const failed = Math.max(0, Number(response.segments_failed || 0))
+    const pending = Math.max(0, Number(response.pending_intake || 0))
+    if (total > voiceSegmentCountRef.current) {
+      voiceSegmentCountRef.current = total
+      setVoiceSegmentCount(total)
     }
-    const segments = Array.isArray(response.segments)
-      ? response.segments.filter((segment): segment is string => typeof segment === 'string' && Boolean(segment.trim()))
-      : []
-    if (segments.length > 0) setLatestTranscript(segments.at(-1)?.trim() || '')
-    setVoiceActivity((current) => ({
-      audioLevel:
-        typeof response.audio_level === 'number' ? Math.min(1, Math.max(0, response.audio_level)) : current.audioLevel,
-      heardSpeech: Boolean(response.has_detected_speech) || current.heardSpeech,
-      speaking: Boolean(response.speech_active)
+    setIntakeProgress((current) => ({
+      failed: Math.max(current.failed, failed),
+      pending,
+      processed: Math.max(current.processed, processed),
+      total: Math.max(current.total, total)
     }))
   }, [])
+
+  const applyVoiceActivity = useCallback(
+    (response?: VoiceCaptureActivityResponse) => {
+      if (!response) return
+      const ingested = Math.max(0, Number(response.segments_ingested || 0))
+      if (ingested > 0) {
+        voiceSegmentCountRef.current += ingested
+        setVoiceSegmentCount(voiceSegmentCountRef.current)
+      }
+      const segments = Array.isArray(response.segments)
+        ? response.segments.filter(
+            (segment): segment is string => typeof segment === 'string' && Boolean(segment.trim())
+          )
+        : []
+      if (segments.length > 0) setLatestTranscript(segments.at(-1)?.trim() || '')
+      setVoiceActivity((current) => ({
+        audioLevel:
+          typeof response.audio_level === 'number'
+            ? Math.min(1, Math.max(0, response.audio_level))
+            : current.audioLevel,
+        heardSpeech: Boolean(response.has_detected_speech) || current.heardSpeech,
+        speaking: Boolean(response.speech_active)
+      }))
+      applyIntakeProgress(response)
+    },
+    [applyIntakeProgress]
+  )
+
+  const refreshIntakeProgress = useCallback(async () => {
+    if (intakeStatusBusyRef.current) return null
+    intakeStatusBusyRef.current = true
+    try {
+      const response = (await window.api.cyberColleague.request(
+        'intake_status',
+        undefined,
+        CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+      )) as VoiceCaptureActivityResponse
+      applyIntakeProgress(response)
+      return response
+    } catch {
+      return null
+    } finally {
+      intakeStatusBusyRef.current = false
+    }
+  }, [applyIntakeProgress])
+
+  const waitForBackgroundUnderstanding = useCallback(async () => {
+    const deadline = Date.now() + 8_000
+    while (Date.now() < deadline) {
+      const status = await refreshIntakeProgress()
+      if (!status || Math.max(0, Number(status.pending_intake || 0)) === 0) return
+      await delay(250)
+    }
+  }, [refreshIntakeProgress])
 
   const stopDisplayStream = useCallback(() => {
     const stream = displayStreamRef.current
@@ -166,6 +237,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     if (finishingRef.current || !voiceStartedRef.current) return
     finishingRef.current = true
     setState('finishing')
+    setFinishingStep('audio')
     stopDisplayStream()
 
     let finishingStep: 'voice' | 'model' = 'voice'
@@ -184,12 +256,16 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       )) as VoiceCaptureStopResponse
       voiceStartedRef.current = false
       applyVoiceActivity(response)
+      setFinishingStep('understanding')
+      await waitForBackgroundUnderstanding()
       finishingStep = 'model'
+      setFinishingStep('questions')
       const finalized = (await window.api.cyberColleague.request(
         'intake_finalize',
         undefined,
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as IntakeFinalizeResponse
+      setFinishingStep('complete')
       await onComplete(finalized || {})
     } catch (error) {
       voiceStartedRef.current = false
@@ -210,7 +286,16 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       setElapsedSeconds(0)
       setState('idle')
     }
-  }, [applyVoiceActivity, onComplete, onError, stopDisplayStream, stopMicrophoneStream, stopVoiceActivityDetector, t])
+  }, [
+    applyVoiceActivity,
+    onComplete,
+    onError,
+    stopDisplayStream,
+    stopMicrophoneStream,
+    stopVoiceActivityDetector,
+    t,
+    waitForBackgroundUnderstanding
+  ])
 
   finishIntakeRef.current = () => void finishIntake()
 
@@ -226,6 +311,8 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     setVoiceSegmentCount(0)
     setLatestTranscript('')
     setVoiceActivity(EMPTY_VOICE_ACTIVITY)
+    setIntakeProgress(EMPTY_INTAKE_PROGRESS)
+    setFinishingStep('audio')
     voiceChunkQueueRef.current = Promise.resolve()
     voiceChunkErrorRef.current = null
     captureErrorReportedRef.current = false
@@ -339,6 +426,12 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     }
   }, [captureDesktopFrame, state])
 
+  useEffect(() => {
+    if (state !== 'active') return
+    const interval = window.setInterval(() => void refreshIntakeProgress(), 1000)
+    return () => window.clearInterval(interval)
+  }, [refreshIntakeProgress, state])
+
   useEffect(
     () => () => {
       stopDisplayStream()
@@ -367,6 +460,25 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
             ? t('settings.cyberColleague.microphoneNoSignal')
             : t('settings.cyberColleague.microphoneListening')
   const activeMeterBars = Math.min(5, Math.max(voiceActivity.speaking ? 1 : 0, Math.ceil(voiceActivity.audioLevel * 5)))
+  const progressTotal = Math.max(voiceSegmentCount, intakeProgress.total)
+  const progressProcessed = Math.min(progressTotal, intakeProgress.processed)
+  const understandingPercent = progressTotal > 0 ? Math.round((progressProcessed / progressTotal) * 100) : 0
+  const finishingPercent =
+    finishingStep === 'audio'
+      ? 15
+      : finishingStep === 'understanding'
+        ? 25 + Math.round(understandingPercent * 0.4)
+        : finishingStep === 'questions'
+          ? 82
+          : 100
+  const finishingLabel =
+    finishingStep === 'audio'
+      ? t('settings.cyberColleague.intakeFinalizingAudio')
+      : finishingStep === 'understanding'
+        ? t('settings.cyberColleague.intakeWaitingUnderstanding', { pending: intakeProgress.pending })
+        : finishingStep === 'questions'
+          ? t('settings.cyberColleague.intakePreparingQuestions')
+          : t('settings.cyberColleague.intakeReplyReady')
 
   return (
     <>
@@ -401,7 +513,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
                   {state === 'starting'
                     ? t('settings.cyberColleague.intakeStarting')
                     : state === 'finishing'
-                      ? t('settings.cyberColleague.intakeFinishing')
+                      ? finishingLabel
                       : t('settings.cyberColleague.intakeActive', { duration: formatDuration(elapsedSeconds) })}
                 </p>
               </div>
@@ -462,6 +574,31 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
                   {t('settings.cyberColleague.voiceLatestTranscript', { text: latestTranscript })}
                 </p>
               )}
+              {state === 'active' && progressTotal > 0 && (
+                <div className="px-1 pt-3" role="status" aria-live="polite">
+                  <div className="flex items-center justify-between gap-3 text-[11px] text-foreground-muted">
+                    <span>
+                      {intakeProgress.pending > 0
+                        ? t('settings.cyberColleague.intakeUnderstandingActive', {
+                            processed: progressProcessed,
+                            total: progressTotal
+                          })
+                        : t('settings.cyberColleague.intakeUnderstandingCaughtUp', { total: progressTotal })}
+                    </span>
+                    <span>{understandingPercent}%</span>
+                  </div>
+                  <ProgressBar value={understandingPercent} label={t('settings.cyberColleague.intakeUnderstanding')} />
+                </div>
+              )}
+              {state === 'finishing' && (
+                <div className="px-1 pt-3" role="status" aria-live="polite">
+                  <div className="flex items-center justify-between gap-3 text-[11px] text-foreground-muted">
+                    <span>{finishingLabel}</span>
+                    <span>{finishingPercent}%</span>
+                  </div>
+                  <ProgressBar value={finishingPercent} label={finishingLabel} />
+                </div>
+              )}
               <p className="px-1 pt-3 text-foreground-muted text-xs leading-5">
                 {t('settings.cyberColleague.intakeGuide')}
               </p>
@@ -503,6 +640,28 @@ function formatDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   const remainder = seconds % 60
   return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
+}
+
+function ProgressBar({ label, value }: { label: string; value: number }) {
+  const normalized = Math.min(100, Math.max(0, value))
+  return (
+    <div
+      className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={normalized}>
+      <div
+        className="h-full rounded-full bg-success transition-[width] duration-300"
+        style={{ width: `${normalized}%` }}
+      />
+    </div>
+  )
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds))
 }
 
 async function captureSharedDesktopFrame(video: HTMLVideoElement): Promise<{

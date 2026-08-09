@@ -20,20 +20,20 @@ class SlotStatus(Enum):
     serialized sessions.  New code should prefer ``UNKNOWN`` and ``CONFIRMED``.
     """
 
-    EMPTY = "empty"           # legacy alias for UNKNOWN
-    FILLED = "filled"         # legacy alias for CONFIRMED
-    UNKNOWN = "unknown"       # no information at all
-    PARTIAL = "partial"       # some information, but missing key details
-    CONFIRMED = "confirmed"   # definite, sourced information
-    CONFLICTED = "conflicted" # multiple sources disagree
+    EMPTY = "empty"  # legacy alias for UNKNOWN
+    FILLED = "filled"  # legacy alias for CONFIRMED
+    UNKNOWN = "unknown"  # no information at all
+    PARTIAL = "partial"  # some information, but missing key details
+    CONFIRMED = "confirmed"  # definite, sourced information
+    CONFLICTED = "conflicted"  # multiple sources disagree
 
 
 @dataclass
 class SlotSource:
     """Attribution for where a checklist slot value came from."""
 
-    text: str                        # e.g. "老师要求第3页", "user said at 02:14"
-    source_type: str = "user_speech" # "user_speech", "document", "screen", "web"
+    text: str  # e.g. "老师要求第3页", "user said at 02:14"
+    source_type: str = "user_speech"  # "user_speech", "document", "screen", "web"
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     confidence: float = 1.0
 
@@ -47,7 +47,7 @@ class SlotSource:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "SlotSource":
+    def from_dict(cls, data: dict[str, Any]) -> SlotSource:
         """Restore from JSON-friendly data."""
         ts_str = str(data.get("timestamp", ""))
         try:
@@ -95,7 +95,7 @@ class InfoSlot:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "InfoSlot":
+    def from_dict(cls, data: dict[str, Any]) -> InfoSlot:
         """Restore a slot from JSON-friendly data."""
         status = _slot_status(str(data.get("status", SlotStatus.UNKNOWN.value)))
         slot = cls(
@@ -126,9 +126,7 @@ class InformationChecklist:
     def filled(self) -> list[InfoSlot]:
         """Return slots that are CONFIRMED or FILLED."""
         return [
-            slot
-            for slot in self.slots
-            if slot.status in {SlotStatus.FILLED, SlotStatus.CONFIRMED}
+            slot for slot in self.slots if slot.status in {SlotStatus.FILLED, SlotStatus.CONFIRMED}
         ]
 
     def missing(self) -> list[InfoSlot]:
@@ -192,20 +190,19 @@ class ChecklistEngine:
     def build_checklist(self, goal: str) -> InformationChecklist:
         """Build the initial information checklist for a task goal.
 
-        Starts empty — slots are discovered dynamically as intake segments
-        arrive.  The goal itself is pre-filled as the only known slot.
+        Starts with a goal slot — slots are discovered dynamically as intake
+        segments arrive.  When no goal was typed before intake, the first
+        useful speech segment can fill the still-unknown goal slot.
         """
         normalized_goal = goal.strip()
-        slots: list[InfoSlot] = []
-        if normalized_goal:
-            slots.append(
-                InfoSlot(
-                    key="goal",
-                    description="这项任务最终需要交付什么结果？",
-                    status=SlotStatus.CONFIRMED,
-                    value=normalized_goal,
-                )
+        slots = [
+            InfoSlot(
+                key="goal",
+                description="这项任务最终需要交付什么结果？",
+                status=SlotStatus.CONFIRMED if normalized_goal else SlotStatus.UNKNOWN,
+                value=normalized_goal,
             )
+        ]
         return InformationChecklist(goal=normalized_goal, slots=slots)
 
     def build_checklist_local(self, goal: str) -> InformationChecklist:
@@ -245,7 +242,11 @@ class ChecklistEngine:
         segment = text.strip()
         existing_slots = checklist_snapshot.get("slots", [])
         slot_summary = [
-            {"key": s.get("key", ""), "description": s.get("description", ""), "status": s.get("status", "unknown")}
+            {
+                "key": s.get("key", ""),
+                "description": s.get("description", ""),
+                "status": s.get("status", "unknown"),
+            }
             for s in existing_slots
         ]
         messages = [
@@ -258,7 +259,7 @@ class ChecklistEngine:
                     f"{json.dumps(slot_summary, ensure_ascii=False)}\n\n"
                     f"New segment:\n{segment or '[no text]'}\n\n"
                     "Return JSON only:\n"
-                    '{"filled":[{"key":"..." "value":"..."}],'
+                    '{"filled":[{"key":"...","value":"..."}],'
                     '"discovered":[{"key":"..." "description":"需要知道...?"}],'
                     '"summary":"一句话总结这段话的关键信息"}\n\n'
                     "Rules:\n"

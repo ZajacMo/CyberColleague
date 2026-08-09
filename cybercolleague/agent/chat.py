@@ -61,7 +61,9 @@ class KimiChatModel(ChatModel):
             or os.getenv("ANTHROPIC_BASE_URL")
             or "https://api.kimi.com/coding/v1"
         ).rstrip("/")
-        self.model = model or os.getenv("LLM_MODEL") or os.getenv("ANTHROPIC_MODEL", "kimi-for-coding")
+        self.model = (
+            model or os.getenv("LLM_MODEL") or os.getenv("ANTHROPIC_MODEL", "kimi-for-coding")
+        )
         self.timeout = timeout
         self.failure_cooldown_seconds = max(0.0, failure_cooldown_seconds)
         self._unavailable_until = 0.0
@@ -158,6 +160,70 @@ class KimiChatModel(ChatModel):
         logger.warning("%s; falling back to empty chat reply", message)
 
 
+class OpenAICompatibleChatModel(ChatModel):
+    """Text chat over an OpenAI-compatible endpoint such as Groq."""
+
+    _warned = False
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        base_url: str,
+        model: str,
+        timeout: float = 15.0,
+    ) -> None:
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout = timeout
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        """Return a model reply while preserving useful spoken text."""
+        if not self.api_key:
+            return ""
+        payload_messages: list[dict[str, str]] = []
+        if system.strip():
+            payload_messages.append({"role": "system", "content": system.strip()})
+        for message in messages:
+            content = message.content.strip()
+            if not content and message.image_bytes:
+                content = "用户同时提供了一张当前屏幕截图。"
+            if content:
+                payload_messages.append({"role": message.role, "content": content})
+        request = Request(
+            f"{self.base_url}/chat/completions",
+            data=json.dumps(
+                {
+                    "model": self.model,
+                    "messages": payload_messages,
+                    "temperature": 0.1,
+                    "max_tokens": 1024,
+                }
+            ).encode("utf-8"),
+            headers={
+                "authorization": f"Bearer {self.api_key}",
+                "content-type": "application/json",
+                "user-agent": "CyberColleague/0.2",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except (OSError, URLError, json.JSONDecodeError) as exc:
+            self._warn_once(f"OpenAI-compatible chat request failed: {exc}")
+            return ""
+        return _extract_openai_response_text(raw)
+
+    @classmethod
+    def _warn_once(cls, message: str) -> None:
+        if cls._warned:
+            return
+        cls._warned = True
+        logger.warning("%s; falling back to empty chat reply", message)
+
+
 class NullChatModel(ChatModel):
     """Offline chat model that returns no reply."""
 
@@ -182,7 +248,39 @@ def _settings_llm_config() -> tuple[str, str, str]:
 
 
 def default_chat_model() -> ChatModel:
-    """Return Kimi chat when configured, otherwise a null chat model."""
+    """Return the configured chat adapter, otherwise a null chat model."""
+    try:
+        from cybercolleague.config import get_settings
+
+        settings = get_settings()
+    except Exception:  # noqa: BLE001
+        settings = None
+    provider = (
+        (os.getenv("LLM_PROVIDER", "") or getattr(settings, "llm_provider", "kimi")).strip().lower()
+    )
+    if provider in {"groq", "openai"}:
+        api_key = (
+            os.getenv("LLM_OPENAI_API_KEY", "")
+            or getattr(settings, "llm_openai_api_key", "")
+            or getattr(settings, "asr_api_key", "")
+        )
+        base_url = (
+            os.getenv("LLM_OPENAI_BASE_URL", "")
+            or getattr(settings, "llm_openai_base_url", "")
+            or getattr(settings, "asr_base_url", "")
+        )
+        model = (
+            os.getenv("LLM_OPENAI_MODEL", "")
+            or getattr(settings, "llm_openai_model", "")
+            or "qwen/qwen3.6-27b"
+        )
+        if api_key and base_url:
+            return OpenAICompatibleChatModel(
+                api_key=api_key,
+                base_url=base_url,
+                model=model,
+            )
+
     api_key, base_url, model = _settings_llm_config()
     api_key = api_key or os.getenv("KIMI_API_KEY") or os.getenv("ANTHROPIC_API_KEY", "")
     if api_key:
@@ -192,6 +290,20 @@ def default_chat_model() -> ChatModel:
             model=model or None,
         )
     return NullChatModel()
+
+
+def _extract_openai_response_text(raw: dict[str, Any]) -> str:
+    choices = raw.get("choices", [])
+    if not isinstance(choices, list) or not choices:
+        return ""
+    first = choices[0]
+    if not isinstance(first, dict):
+        return ""
+    message = first.get("message", {})
+    if not isinstance(message, dict):
+        return ""
+    content = message.get("content", "")
+    return content.strip() if isinstance(content, str) else ""
 
 
 def _extract_response_text(raw: dict[str, Any]) -> str:
@@ -231,7 +343,7 @@ def _extract_sse_text(line: bytes | str) -> str:
     stripped = line.strip()
     if not stripped or not stripped.startswith("data:"):
         return ""
-    data = stripped[len("data:"):].strip()
+    data = stripped[len("data:") :].strip()
     if not data or data == "[DONE]":
         return ""
     try:

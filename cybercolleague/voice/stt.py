@@ -75,6 +75,7 @@ class OpenAIWhisperSTT(SpeechToText):
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "Content-Type": content_type,
+                    "User-Agent": "CyberColleague/0.2",
                 },
                 method="POST",
             )

@@ -223,7 +223,7 @@ const CyberColleagueSettings: FC = () => {
                 // After a productive intake, auto-kickoff execution so the
                 // user doesn't need to type another message just to unblock
                 // the managed agent.
-                if (reply && result.persisted) {
+                if (reply && result.persisted && result.checklist_ready && result.remaining_questions === 0) {
                   setTimeout(() => {
                     void sendConversationMessage('好的，开始执行。')
                   }, 300)
