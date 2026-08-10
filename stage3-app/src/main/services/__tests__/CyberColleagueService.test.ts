@@ -304,6 +304,44 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
+  it('routes a spoken clarification through the dedicated intake answer method', async () => {
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const microphoneAudioSave = vi.fn().mockResolvedValue({
+      path: '/mock/voice/answer.wav',
+      mime_type: 'audio/wav',
+      bytes: 64
+    })
+    const service = new CyberColleagueService(50, undefined, undefined, undefined, microphoneAudioSave)
+    const audio = {
+      data_url: 'data:audio/wav;base64,UklGRg==',
+      mime_type: 'audio/wav'
+    }
+
+    const response = service.request('intake_answer_chunk', audio, 'desktop:primary')
+    await Promise.resolve()
+    await Promise.resolve()
+    const payload = JSON.parse(bridge.stdin.write.mock.calls[0][0])
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":1,"ok":true,"result":{"transcript":"交付一个本地 Demo","transcribed":true}}\n')
+    )
+
+    await expect(response).resolves.toEqual({ transcript: '交付一个本地 Demo', transcribed: true })
+    expect(payload).toMatchObject({
+      method: 'intake_answer_chunk',
+      params: {
+        path: '/mock/voice/answer.wav',
+        mime_type: 'audio/wav',
+        bytes: 64,
+        source: 'renderer'
+      },
+      session_key: 'desktop:primary'
+    })
+    expect(payload.params).not.toHaveProperty('data_url')
+    service.stop()
+  })
+
   it('stores Silero speech segments with their real WAV extension', async () => {
     vi.useRealTimers()
     const workspace = mkdtempSync(path.join(tmpdir(), 'cybercolleague-voice-'))

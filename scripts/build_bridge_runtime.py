@@ -43,6 +43,8 @@ def build_bridge_runtime(
             "sounddevice",
             "--hidden-import",
             "onnxruntime",
+            "--collect-all",
+            "opencc",
             "--exclude-module",
             "torch",
             "--exclude-module",

@@ -193,6 +193,36 @@ def test_renderer_microphone_chunks_bypass_python_device_capture(monkeypatch):
     assert stopped["result"]["transcribed"] is True
 
 
+def test_spoken_intake_answer_stays_in_the_current_task(monkeypatch):
+    """A spoken clarification is transcribed, understood, and shown as a user turn."""
+
+    class FakeVoiceInput:
+        def transcribe_file(self, audio_path: str) -> str:
+            assert audio_path == "/tmp/intake-answer.wav"
+            return "交付一个本地 Demo"
+
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+    bridge = _bridge()
+
+    answered = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "intake_answer_chunk",
+            "params": {"path": "/tmp/intake-answer.wav"},
+        },
+    )
+
+    assert answered["result"]["transcript"] == "交付一个本地 Demo"
+    assert answered["result"]["segments"] == ["交付一个本地 Demo"]
+    assert answered["result"]["segments_ingested"] == 1
+    assert answered["result"]["transcribed"] is True
+    assert bridge.live.history[-1] == ChatMessage(role="user", content="交付一个本地 Demo")
+    assert bridge.live.drain_intake(timeout=2.0)
+
+
 def test_intake_status_reports_silent_background_understanding(monkeypatch):
     """The desktop can show real per-segment progress without visible replies."""
 

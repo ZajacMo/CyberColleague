@@ -241,6 +241,24 @@ def _dispatch(
             "has_detected_speech": bool(transcript),
             **live.intake_status(),
         }
+    if method == "intake_answer_chunk":
+        audio_path = _required_param_text(params, "path")
+        voice_input = _desktop_voice_input(live)
+        transcribe_file = getattr(voice_input, "transcribe_file", None)
+        if not callable(transcribe_file):
+            raise ValueError("voice transcriber cannot accept desktop audio")
+        transcript = str(transcribe_file(audio_path)).strip()
+        segments = [transcript] if transcript else []
+        _queue_voice_segments(live, segments)
+        if transcript:
+            live.record_intake_answer(transcript)
+        return {
+            "transcript": transcript,
+            "segments": segments,
+            "segments_ingested": len(segments),
+            "transcribed": bool(transcript),
+            **live.intake_status(),
+        }
     if method == "voice_capture_poll":
         voice_input = _desktop_voice_input(live)
         transcribe_ready = getattr(voice_input, "transcribe_ready_segments", None)

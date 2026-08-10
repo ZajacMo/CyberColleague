@@ -34,6 +34,7 @@ def test_build_bridge_runtime_uses_platform_artifact_and_smoke_tests_it(tmp_path
     for required_pair in (
         ("--hidden-import", "sounddevice"),
         ("--hidden-import", "onnxruntime"),
+        ("--collect-all", "opencc"),
         ("--exclude-module", "torch"),
         ("--exclude-module", "tensorflow"),
         ("--paths", str(tmp_path)),

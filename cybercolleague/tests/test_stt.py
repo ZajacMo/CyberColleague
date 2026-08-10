@@ -41,7 +41,7 @@ def test_openai_stt_identifies_desktop_client(monkeypatch, tmp_path):
             return None
 
         def read(self):
-            return json.dumps({"text": "中英双语正常"}).encode()
+            return json.dumps({"text": "剛剛記錄的是繁體字，保留 Python API"}).encode()
 
     def fake_urlopen(req, timeout):
         captured["request"] = req
@@ -51,9 +51,12 @@ def test_openai_stt_identifies_desktop_client(monkeypatch, tmp_path):
     monkeypatch.setattr("cybercolleague.voice.stt.request.urlopen", fake_urlopen)
     stt = OpenAIWhisperSTT(api_key="sk-test-key", base_url="https://example.test/v1")
 
-    assert stt.transcribe(str(audio)) == "中英双语正常"
+    assert stt.transcribe(str(audio)) == "刚刚记录的是繁体字，保留 Python API"
     assert captured["request"].get_header("User-agent") == "CyberColleague/0.2"
     assert captured["timeout"] == 60
+    payload = captured["request"].data.decode("utf-8")
+    assert 'name="prompt"' in payload
+    assert "请用简体中文记录中文语音" in payload
 
 
 def test_default_stt_is_openai():

@@ -10,9 +10,14 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from urllib import request
 
+from opencc import OpenCC
+
 from cybercolleague.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+_TRADITIONAL_TO_SIMPLIFIED = OpenCC("t2s")
+_SIMPLIFIED_CHINESE_PROMPT = "请用简体中文记录中文语音，保留原本出现的英文术语、代码名称和缩写。"
 
 
 class SpeechToText(ABC):
@@ -85,7 +90,7 @@ class OpenAIWhisperSTT(SpeechToText):
             self._warn_once(f"ASR transcription failed: {exc}")
             return ""
 
-        return _extract_transcript_text(body)
+        return _to_simplified_chinese(_extract_transcript_text(body))
 
     def _multipart_body(self, audio_path: str) -> tuple[bytes, str]:
         path = Path(audio_path)
@@ -97,6 +102,11 @@ class OpenAIWhisperSTT(SpeechToText):
                 f"--{boundary}\r\n"
                 'Content-Disposition: form-data; name="model"\r\n\r\n'
                 f"{self.model}\r\n"
+            ).encode(),
+            (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="prompt"\r\n\r\n'
+                f"{_SIMPLIFIED_CHINESE_PROMPT}\r\n"
             ).encode(),
             (
                 f"--{boundary}\r\n"
@@ -138,3 +148,9 @@ def _extract_transcript_text(body: str) -> str:
         return ""
     text = data.get("text") if isinstance(data, dict) else ""
     return text.strip() if isinstance(text, str) else ""
+
+
+def _to_simplified_chinese(text: str) -> str:
+    """Normalize Chinese ASR output while leaving English and code untouched."""
+    normalized = text.strip()
+    return _TRADITIONAL_TO_SIMPLIFIED.convert(normalized).strip() if normalized else ""

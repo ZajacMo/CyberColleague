@@ -12,8 +12,9 @@ import {
   ConversationThread,
   type ConversationTurn
 } from './CyberColleagueConversation'
-import { CyberColleagueMeetingRoom } from './CyberColleagueMeetingRoom'
+import { CyberColleagueMeetingRoom, type IntakeFinalizeResponse } from './CyberColleagueMeetingRoom'
 import { CyberColleaguePermissionPrompt } from './CyberColleaguePermissionPrompt'
+import { CyberColleagueVoiceQuestion } from './CyberColleagueVoiceQuestion'
 
 type ProjectOverview = {
   goal: string
@@ -45,6 +46,7 @@ const CyberColleagueSettings: FC = () => {
   const [newTaskPending, setNewTaskPending] = useState(false)
   const [executionActivity, setExecutionActivity] = useState<ConversationActivity>()
   const [executionId, setExecutionId] = useState('')
+  const [voiceQuestion, setVoiceQuestion] = useState<{ id: number; text: string }>()
 
   const loadOverview = useCallback(async () => {
     const restored = await window.api.cyberColleague.request(
@@ -70,6 +72,7 @@ const CyberColleagueSettings: FC = () => {
       setReady(isPong(ping))
       setOverview(toOverview(restored))
       setNewTaskPending(false)
+      setVoiceQuestion(undefined)
       if (executionStatus.status === 'starting' || executionStatus.status === 'running') {
         setExecutionId(executionStatus.executionId)
         setExecutionActivity('running')
@@ -104,6 +107,7 @@ const CyberColleagueSettings: FC = () => {
     setChatLoading(true)
     setError('')
     setExecutionActivity(undefined)
+    setVoiceQuestion(undefined)
 
     let streamed = ''
     try {
@@ -153,6 +157,7 @@ const CyberColleagueSettings: FC = () => {
       setStreamingReply('')
       setExecutionActivity(undefined)
       setExecutionId('')
+      setVoiceQuestion(undefined)
     } catch (caught) {
       setNewTaskPending(false)
       setError(toMessage(caught))
@@ -192,6 +197,39 @@ const CyberColleagueSettings: FC = () => {
       setChatLoading(false)
       setError('')
     }
+  }
+
+  const completeIntakeRound = async (result: IntakeFinalizeResponse) => {
+    const reply = textValue(result.reply).trim()
+    if (reply) setOverview((current) => appendAssistantReply(current, reply))
+    try {
+      const restored = await loadOverview()
+      if (reply) setOverview(appendAssistantReply(restored, reply))
+    } catch (caught) {
+      if (!reply) throw caught
+    }
+    setNewTaskPending(false)
+    setReady(true)
+
+    const remainingQuestions = Math.max(0, Number(result.remaining_questions || 0))
+    if (reply && remainingQuestions > 0) {
+      setVoiceQuestion({ id: Date.now(), text: reply })
+      return
+    }
+
+    setVoiceQuestion(undefined)
+    if (reply && result.persisted && result.checklist_ready && remainingQuestions === 0) {
+      void executeReadyIntake()
+    }
+  }
+
+  const finishVoiceAnswer = async () => {
+    const finalized = (await window.api.cyberColleague.request(
+      'intake_finalize',
+      undefined,
+      CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+    )) as IntakeFinalizeResponse
+    await completeIntakeRound(finalized || {})
   }
 
   useEffect(() => {
@@ -320,31 +358,14 @@ const CyberColleagueSettings: FC = () => {
               variant="outline"
               size="sm"
               onClick={() => void startNewTask()}
-              disabled={newTaskPending || chatLoading}
+              disabled={newTaskPending || chatLoading || Boolean(voiceQuestion)}
               loading={loading}>
               <Plus />
               {t('settings.cyberColleague.newTask')}
             </Button>
             <CyberColleagueMeetingRoom
-              disabled={ready === false || chatLoading}
-              onComplete={async (result) => {
-                const reply = textValue(result.reply).trim()
-                if (reply) setOverview((current) => appendAssistantReply(current, reply))
-                try {
-                  const restored = await loadOverview()
-                  if (reply) setOverview(appendAssistantReply(restored, reply))
-                } catch (caught) {
-                  if (!reply) throw caught
-                }
-                setNewTaskPending(false)
-                setReady(true)
-                // After a productive intake, auto-kickoff execution so the
-                // user doesn't need to type a placeholder message. This
-                // dedicated handoff also starts an isolated execution session.
-                if (reply && result.persisted && result.checklist_ready && result.remaining_questions === 0) {
-                  void executeReadyIntake()
-                }
-              }}
+              disabled={ready === false || chatLoading || Boolean(voiceQuestion)}
+              onComplete={completeIntakeRound}
               onError={setError}
             />
           </div>
@@ -369,6 +390,14 @@ const CyberColleagueSettings: FC = () => {
           }
           className="min-h-72"
         />
+        {voiceQuestion && (
+          <CyberColleagueVoiceQuestion
+            key={voiceQuestion.id}
+            question={voiceQuestion.text}
+            onAnswered={() => finishVoiceAnswer()}
+            onError={setError}
+          />
+        )}
         <CyberColleaguePermissionPrompt visible={executionActivity === 'running'} />
         <ConversationComposer
           value={chatInput}

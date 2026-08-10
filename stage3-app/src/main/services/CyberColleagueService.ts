@@ -258,7 +258,8 @@ export class CyberColleagueService extends BaseService {
   request(method: string, params?: unknown, sessionKey?: string): Promise<unknown> {
     if (method === 'desktop_capture_test') return this.testDesktopCapture(sessionKey)
     if (method === 'desktop_frame_ingest') return this.ingestSharedDesktopFrame(params, sessionKey)
-    if (method === 'voice_capture_chunk') return this.ingestMicrophoneAudio(params, sessionKey)
+    if (method === 'voice_capture_chunk') return this.ingestMicrophoneAudio(params, sessionKey, 'voice_capture_chunk')
+    if (method === 'intake_answer_chunk') return this.ingestMicrophoneAudio(params, sessionKey, 'intake_answer_chunk')
     if (method === 'intake_finalize') return this.finalizeIntake(params, sessionKey)
     if (method === 'intake_execute') return this.startIntakeExecution(sessionKey)
     if (method === 'intake_execution_status') return Promise.resolve(this.intakeExecutionStatus())
@@ -424,13 +425,17 @@ export class CyberColleagueService extends BaseService {
     }
   }
 
-  private async ingestMicrophoneAudio(params: unknown, sessionKey?: string): Promise<unknown> {
+  private async ingestMicrophoneAudio(
+    params: unknown,
+    sessionKey: string | undefined,
+    bridgeMethod: 'voice_capture_chunk' | 'intake_answer_chunk'
+  ): Promise<unknown> {
     if (!isSharedMicrophoneAudio(params)) throw new Error('Shared microphone audio payload is invalid')
     const audio = await this.microphoneAudioSave(resolveBridgeStateDir(), params)
     const captureId = params.capture_id?.trim()
     try {
       return await this.send(
-        'voice_capture_chunk',
+        bridgeMethod,
         {
           path: audio.path,
           mime_type: audio.mime_type,

@@ -159,6 +159,16 @@ class LiveSession:
         ):
             self.history.append(ChatMessage(role="assistant", content=normalized_reply))
 
+    def record_intake_answer(self, answer: str) -> None:
+        """Expose a spoken clarification as a normal user conversation turn."""
+        normalized_answer = answer.strip()
+        if normalized_answer and not (
+            self.history
+            and self.history[-1].role == "user"
+            and self.history[-1].content == normalized_answer
+        ):
+            self.history.append(ChatMessage(role="user", content=normalized_answer))
+
     def start_task(self, goal: str) -> InformationChecklist:
         """Start optional rolling checklist intake for a task goal."""
         return self._start_task(goal, local=False)
