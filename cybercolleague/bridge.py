@@ -729,6 +729,44 @@ def _dispatch(
         task_id = getattr(getattr(live, "session", None), "work", None)
         task_id = getattr(task_id, "id", "default") if task_id else "default"
         return {"text": recall_all_text(task_id)}
+    # ── Task sync → SchedulerService bridge ──────────────────────
+    if method == "task_pending":
+        from cybercolleague.memory.stores import TaskStore
+
+        task_id = _resolve_task_id(live)
+        store = TaskStore.for_task(task_id)
+        tasks = store.list_pending()
+        return {
+            "tasks": [
+                {
+                    "task_id": t.task_id,
+                    "description": t.description,
+                    "schedule": t.schedule,
+                    "repeat": t.repeat,
+                    "trigger": t.trigger,
+                }
+                for t in tasks
+            ]
+        }
+    if method == "task_mark_done":
+        from cybercolleague.memory.stores import TaskStore
+
+        task_id = _resolve_task_id(live)
+        store = TaskStore.for_task(task_id)
+        store.mark_done(_param_text(params, "task_id"))
+        return {"marked_done": True}
+    if method == "task_add":
+        from cybercolleague.memory.stores import TaskStore
+
+        task_id = _resolve_task_id(live)
+        store = TaskStore.for_task(task_id)
+        entry = store.add(
+            description=_required_param_text(params, "description"),
+            schedule=_param_text(params, "schedule") or "",
+            repeat=_param_text(params, "repeat") or "",
+            trigger=_param_text(params, "trigger") or "",
+        )
+        return {"task_id": entry.task_id, "description": entry.description}
     # ── Steering commands (UnifyAI SteerableToolHandle pattern) ──
     if method == "execution_pause":
         import asyncio as _asyncio
@@ -938,6 +976,17 @@ def _memory_consolidator(live: Any) -> MemoryConsolidator:
             config=MemoryConfig(chunk_size=15, knowledge=True, contacts=True, tasks=True),
         )
     return _consolidators[task_key]
+
+
+def _resolve_task_id(live: Any) -> str:
+    """Resolve a stable task ID from the live session."""
+    work = getattr(getattr(live, "session", None), "work", None)
+    if work is not None:
+        tid = getattr(work, "id", "")
+        if tid:
+            return str(tid)
+    goal = getattr(work, "goal", "") if work else ""
+    return str(goal).strip()[:80] or "default"
 
 
 def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, Any]:

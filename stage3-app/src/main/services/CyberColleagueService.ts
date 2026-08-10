@@ -256,11 +256,18 @@ export class CyberColleagueService extends BaseService {
 
   private finalizeIntake(params: unknown, sessionKey?: string): Promise<unknown> {
     const explicitReply = isRecord(params) && typeof params.reply === 'string' ? params.reply.trim() : ''
-    if (explicitReply) return this.send('intake_finalize', { reply: explicitReply }, undefined, sessionKey)
-    // Stage-one synthesis is a short, tool-free model call owned by the Python
-    // intake runtime. Reusing the persistent execution agent here mixed tasks,
-    // attempted tools, and could hold the user behind its 20-second timeout.
-    return this.send('intake_finalize', undefined, undefined, sessionKey)
+    const result = explicitReply
+      ? this.send('intake_finalize', { reply: explicitReply }, undefined, sessionKey)
+      : this.send('intake_finalize', undefined, undefined, sessionKey)
+    // After intake is finalized, sync extracted tasks from the Python
+    // TaskStore to the native Cherry Studio task scheduler so the user
+    // can get scheduled runs from anything they committed to in speech.
+    result
+      .then(() => {
+        this.syncTasksFromBridge('managed', sessionKey).catch(() => {})
+      })
+      .catch(() => {})
+    return result
   }
 
   private async executeIntakeTask(sessionKey?: string): Promise<unknown> {
@@ -516,6 +523,63 @@ export class CyberColleagueService extends BaseService {
     return method === 'study_materials'
       ? Math.max(this.requestTimeoutMs, LONG_REQUEST_TIMEOUT_MS)
       : this.requestTimeoutMs
+  }
+
+  /**
+   * Pull pending tasks from the Python TaskStore and create native
+   * Cherry Studio scheduled tasks. Called after intake finalize and
+   * periodically to keep the SchedulerService in sync with what the
+   * LLM extracted from conversations.
+   */
+  async syncTasksFromBridge(agentId: string, sessionKey?: string): Promise<number> {
+    try {
+      const result = (await this.request('task_pending', undefined, sessionKey)) as {
+        tasks?: Array<{
+          task_id: string
+          description: string
+          schedule: string
+          repeat: string
+          trigger: string
+        }>
+      }
+      const tasks = result?.tasks ?? []
+      if (!tasks.length) return 0
+
+      const { agentTaskService } = await import('@data/services/AgentTaskService')
+      const { SchedulerService } = await import('./agents/services/SchedulerService')
+      let created = 0
+
+      for (const task of tasks) {
+        // Skip tasks already synced (by description match)
+        const existing = await agentTaskService.listTasks(agentId)
+        if (existing.tasks.some((t) => t.prompt?.includes(task.description.slice(0, 40)))) {
+          continue
+        }
+
+        const scheduleType = task.schedule.includes('every') || task.repeat ? 'interval' : 'cron'
+        const scheduleValue = task.schedule || task.repeat || 'daily'
+        await agentTaskService.createTask(agentId, {
+          name: task.description.slice(0, 60),
+          prompt: task.description,
+          scheduleType,
+          scheduleValue
+        })
+        // Also mark as synced in Python TaskStore
+        await this.request('task_mark_done', { task_id: task.task_id }, sessionKey).catch(() => {})
+        created++
+      }
+
+      if (created > 0) {
+        SchedulerService.getInstance().syncScheduler()
+        logger.info('Synced tasks from bridge to scheduler', { agentId, created })
+      }
+      return created
+    } catch (error) {
+      logger.warn('Failed to sync tasks from bridge', {
+        error: error instanceof Error ? error.message : String(error)
+      })
+      return 0
+    }
   }
 
   private restartAfterTimeout(error: Error, bridgeProcess: ChildProcessWithoutNullStreams): void {

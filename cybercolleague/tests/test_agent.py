@@ -1,79 +1,90 @@
-"""Tests for CyberColleagueAgent (Hermes-backed)."""
+"""Tests for CyberColleagueAgent (CodeAct-backed, Hermes-free)."""
 
-import asyncio
-import sys
-from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
-
-# Check if Hermes is available before importing agent
-HERMES_AVAILABLE = False
-try:
-    hermes_root = Path("/opt/hermes")
-    if str(hermes_root) not in sys.path:
-        sys.path.insert(0, str(hermes_root))
-    import run_agent  # noqa: F401
-    HERMES_AVAILABLE = True
-except Exception:
-    pass
 
 from cybercolleague.agent.core import CyberColleagueAgent
 from cybercolleague.meeting.state import MeetingStatus
 
 
-@pytest.mark.skipif(not HERMES_AVAILABLE, reason="Hermes not installed at /opt/hermes")
 class TestCyberColleagueAgent:
-    """Test CyberColleagueAgent wrapping Hermes AIAgent."""
+    """Test CyberColleagueAgent wrapping CodeActActor."""
 
     @pytest.fixture
     def agent(self):
-        """Create agent instance."""
-        return CyberColleagueAgent()
+        """Create agent instance with mocked LLM."""
+        with patch("cybercolleague.agent.core.default_chat_model") as mock_model:
+            mock_model.return_value.chat = AsyncMock(
+                return_value="Agent response"
+            )
+            return CyberColleagueAgent()
 
     def test_initialization(self, agent):
-        """Test agent initializes with Hermes."""
+        """Test agent initializes with CodeActActor."""
         assert agent is not None
         assert agent.status == MeetingStatus.IDLE
-        assert agent._agent is not None  # Hermes AIAgent
+        assert agent._actor is not None
 
     @pytest.mark.asyncio
-    async def test_chat(self, agent):
-        """Test basic chat through Hermes."""
-        response = await agent.process("你好，请简短回复")
+    async def test_process_basic(self, agent):
+        """Test basic message processing."""
+        response = await agent.process("Hello, please respond briefly")
         assert isinstance(response, str)
         assert len(response) > 0
 
     @pytest.mark.asyncio
-    async def test_tool_call(self, agent):
-        """Test tool calling through Hermes."""
-        import os
-
-        test_file = "/tmp/test_cc_tool.txt"
+    async def test_process_with_context(self, agent):
+        """Test processing with enriched context."""
         response = await agent.process(
-            f"请用 write_file 工具创建 {test_file}，内容 Test tool execution"
+            "Evaluate this",
+            context={
+                "transcript": "Previous discussion about API design",
+                "decisions": [{"topic": "auth", "choice": "JWT"}],
+            },
         )
-        assert "已写入" in response or "创建" in response
-        
-        # Verify file
-        assert os.path.exists(test_file)
-        with open(test_file) as f:
-            assert "Test tool execution" in f.read()
+        assert isinstance(response, str)
 
     def test_state_management(self, agent):
         """Test meeting state transitions."""
-        # Valid: IDLE → CONNECTING → JOINED
         agent.transition(MeetingStatus.CONNECTING)
         assert agent.status == MeetingStatus.CONNECTING
-        
+
         agent.transition(MeetingStatus.JOINED)
         assert agent.status == MeetingStatus.JOINED
 
-        agent.add_transcript("测试发言", "测试用户")
+        agent.add_transcript("Test utterance", "Test user")
         assert len(agent.state.transcript) == 1
 
-        agent.add_decision("测试决策")
+        agent.add_decision("Test decision")
         assert len(agent.state.decisions) == 1
-        
-        agent.add_action_item("测试待办", "测试负责人")
+
+        agent.add_action_item("Test action item", "Test assignee")
         assert len(agent.state.action_items) == 1
+
+    @pytest.mark.asyncio
+    async def test_process_error_handling(self, agent):
+        """Test error handling in process method."""
+        agent._actor.run = AsyncMock(side_effect=RuntimeError("LLM down"))
+        response = await agent.process("test")
+        assert isinstance(response, str)
+        assert "error" in response.lower()
+
+    def test_enrich_prompt_empty_context(self, agent):
+        """Test prompt enrichment with no context."""
+        result = agent._enrich_prompt("hello")
+        assert result == "hello"
+
+    def test_enrich_prompt_with_context(self, agent):
+        """Test prompt enrichment with full context."""
+        result = agent._enrich_prompt(
+            "Task",
+            context={
+                "transcript": "Meeting transcript",
+                "decisions": [{"key": "val"}],
+                "action_items": ["Do thing"],
+            },
+        )
+        assert "Task" in result
+        assert "Meeting transcript" in result
+        assert "Do thing" in result

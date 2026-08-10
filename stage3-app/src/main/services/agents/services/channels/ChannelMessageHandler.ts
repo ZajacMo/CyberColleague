@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
+import { application } from '@application'
 import { agentChannelService as channelService } from '@data/services/AgentChannelService'
 import { agentService } from '@data/services/AgentService'
 import { agentSessionService as sessionService } from '@data/services/AgentSessionService'
@@ -413,6 +414,13 @@ export class ChannelMessageHandler {
           )
           break
         }
+        case 'pause':
+        case 'resume':
+        case 'stop':
+        case 'status': {
+          await this.handleSteeringCommand(adapter, command)
+          break
+        }
       }
     } catch (error) {
       logger.error('Error handling command', {
@@ -420,8 +428,62 @@ export class ChannelMessageHandler {
         command: command.command,
         error: error instanceof Error ? error.message : String(error)
       })
+  /**
+   * Route steering commands (/pause, /resume, /stop, /status) to the
+   * Python bridge so channel users can steer live desktop execution.
+   */
+  private async handleSteeringCommand(
+    adapter: ChannelAdapter,
+    command: ChannelCommandEvent
+  ): Promise<void> {
+    const bridgeMethod = `execution_${command.command}` as string
+    const methodLabel =
+      command.command === 'pause'
+        ? 'Pausing'
+        : command.command === 'resume'
+          ? 'Resuming'
+          : command.command === 'stop'
+            ? 'Stopping'
+            : 'Checking'
+    try {
+      const ccService = application.getOptional('CyberColleagueService') as {
+        request: (method: string, params?: unknown) => Promise<unknown>
+      } | null
+      if (!ccService) {
+        await adapter.sendMessage(command.chatId, '⚠️ CyberColleague is not running.')
+        return
+      }
+      const result = (await ccService.request(bridgeMethod, {
+        task_id: 'default',
+        ...(command.command === 'stop' ? { reason: `Channel stop from ${command.userName}` } : {})
+      })) as Record<string, unknown>
+
+      const ok = result?.paused || result?.resumed || result?.stopped
+      if (ok) {
+        await adapter.sendMessage(
+          command.chatId,
+          `✅ ${methodLabel} task. ${typeof result?.state === 'string' ? `State: ${result.state}` : ''}`
+        )
+      } else if (command.command === 'status') {
+        const handles = (result?.active_handles ?? {}) as Record<string, string>
+        const lines = Object.entries(handles).map(([tid, state]) => `- ${tid}: ${state}`)
+        await adapter.sendMessage(
+          command.chatId,
+          lines.length ? `*Active executions:*\n${lines.join('\n')}` : 'No active executions.'
+        )
+      } else {
+        await adapter.sendMessage(
+          command.chatId,
+          `⚠️ Cannot ${command.command}: ${String(result?.reason ?? 'no active task')}`
+        )
+      }
+    } catch (error) {
+      logger.error('Steering command failed', {
+        command: command.command,
+        error: error instanceof Error ? error.message : String(error)
+      })
       adapter
-        .sendMessage(command.chatId, '⚠️ An error occurred while processing the command. Please try again later.')
+        .sendMessage(command.chatId, '⚠️ Steering command failed. Check that the bridge is running.')
         .catch((sendErr) => {
           logger.debug('Failed to send error notification to channel', {
             chatId: command.chatId,
