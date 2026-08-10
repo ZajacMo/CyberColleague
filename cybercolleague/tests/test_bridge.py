@@ -1020,6 +1020,33 @@ def test_bridge_attaches_an_electron_desktop_capture_to_the_next_conversation(tm
     assert messages[-1].image_bytes.startswith(b"\x89PNG")
 
 
+def test_bridge_keeps_native_ocr_text_with_the_desktop_capture(tmp_path):
+    """Native OCR makes screen text usable even when the execution model has no vision."""
+    from PIL import Image
+
+    capture_path = tmp_path / "electron-screen.png"
+    Image.new("RGB", (32, 20), color="white").save(capture_path)
+    bridge = _bridge()
+
+    captured = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "ingest_desktop_capture",
+            "params": {
+                "path": str(capture_path),
+                "capture_dir": str(tmp_path / "conversation-captures"),
+                "ocr_text": "置顶：设计 MoE 解码框架；梳理 SSD 实验框架",
+            },
+        },
+    )
+
+    assert captured["ok"] is True
+    assert captured["result"]["items"][0]["content"] == (
+        "置顶：设计 MoE 解码框架；梳理 SSD 实验框架"
+    )
+
+
 def test_live_voice_segment_is_linked_to_the_screen_visible_when_it_was_spoken(
     monkeypatch,
     tmp_path,

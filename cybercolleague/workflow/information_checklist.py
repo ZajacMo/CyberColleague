@@ -307,9 +307,11 @@ class ChecklistEngine:
             ),
         )
         data = _parse_json_block(reply)
+        deterministic_filled = _explicit_facts_from_segment(segment)
         if data:
             raw_filled = data.get("filled", [])
             filled = raw_filled if isinstance(raw_filled, list) else []
+            filled = _merge_filled_facts(filled, deterministic_filled)
             raw_discovered = data.get("discovered", [])
             discovered = raw_discovered if isinstance(raw_discovered, list) else []
             summary = str(data.get("summary", "")).strip()
@@ -321,7 +323,12 @@ class ChecklistEngine:
             )
 
         fallback = _fallback_summary(segment, image_count=len(image_bytes_list or []))
-        return IntakeDelta(filled=[], discovered=[], summary=fallback, understood=False)
+        return IntakeDelta(
+            filled=deterministic_filled,
+            discovered=[],
+            summary=fallback,
+            understood=False,
+        )
 
     def apply_delta(self, checklist: InformationChecklist, delta: IntakeDelta) -> None:
         """Apply a computed intake delta into the checklist."""
@@ -601,7 +608,10 @@ def _apply_filled(
         slot = slots_by_key.get(key)
         if slot is None:
             # Auto-discover: this slot didn't exist, create it now
-            slot = InfoSlot(key=key, description=key, status=SlotStatus.UNKNOWN)
+            description = {
+                "output_format": "最终交付格式",
+            }.get(key, key)
+            slot = InfoSlot(key=key, description=description, status=SlotStatus.UNKNOWN)
             checklist.slots.append(slot)
             slots_by_key[key] = slot
         # Double-check: reject values the user expressed uncertainty about
@@ -745,6 +755,15 @@ def _looks_like_concrete_deliverable(text: str) -> bool:
         "输出",
         "交付",
         "要交",
+        "记录",
+        "提取",
+        "识别",
+        "读取",
+        "保存",
+        "转换",
+        "检查",
+        "对比",
+        "查找",
         "制作",
         "整理",
         "列出",
@@ -775,6 +794,19 @@ def _looks_like_concrete_deliverable(text: str) -> bool:
         "图表",
         "测试用例",
         "文档",
+        "word",
+        "docx",
+        "pdf",
+        "ppt",
+        "pptx",
+        "excel",
+        "xlsx",
+        "markdown",
+        "文件",
+        "内容",
+        "文字",
+        "标题",
+        "答案",
         "报告",
         "分析结论",
         "原因",
@@ -865,6 +897,8 @@ def _normalize_blocking_questions(raw_questions: list[Any], *, transcript: str) 
                 if _has_consequential_intent(transcript)
                 else "开始前还有一项关键执行条件需要确认，请补充具体的对象、范围或要求。",
             )
+        if _question_is_already_answered(question, transcript):
+            continue
         if not question or question in seen:
             continue
         seen.add(question)
@@ -872,6 +906,57 @@ def _normalize_blocking_questions(raw_questions: list[Any], *, transcript: str) 
         if len(normalized) == 2:
             break
     return normalized
+
+
+def _explicit_facts_from_segment(text: str) -> list[dict[str, str]]:
+    """Extract high-confidence facts that must not depend on model availability."""
+    output_format = _named_output_format(text)
+    return [{"key": "output_format", "value": output_format}] if output_format else []
+
+
+def _merge_filled_facts(
+    model_facts: list[Any], deterministic_facts: list[dict[str, str]]
+) -> list[Any]:
+    """Prefer explicit local facts while preserving other model-derived fields."""
+    deterministic_keys = {fact["key"] for fact in deterministic_facts}
+    retained = [
+        fact
+        for fact in model_facts
+        if not isinstance(fact, dict)
+        or _normalize_key(str(fact.get("key", ""))) not in deterministic_keys
+    ]
+    return [*retained, *deterministic_facts]
+
+
+def _named_output_format(text: str) -> str:
+    normalized = text.lower()
+    formats = (
+        (r"\b(?:word|docx?)\b|word\s*文档", "Word 文档"),
+        (r"\bpdf\b|pdf\s*文件", "PDF 文件"),
+        (r"\b(?:pptx?|powerpoint)\b|幻灯片", "PowerPoint 演示文稿"),
+        (r"\b(?:xlsx?|excel)\b|电子表格", "Excel 工作簿"),
+        (r"\bmarkdown\b|\.md\b", "Markdown 文档"),
+    )
+    return next((label for pattern, label in formats if re.search(pattern, normalized)), "")
+
+
+def _question_is_already_answered(question: str, transcript: str) -> bool:
+    """Suppress a blocker when the authoritative transcript already contains its fact."""
+    normalized_question = question.lower()
+    asks_for_output = any(
+        marker in normalized_question
+        for marker in (
+            "交付",
+            "具体结果",
+            "结果形式",
+            "输出形式",
+            "output",
+            "outcome",
+            "deliver",
+            "result format",
+        )
+    )
+    return asks_for_output and _looks_like_concrete_deliverable(transcript)
 
 
 def _contains_cjk(text: str) -> bool:

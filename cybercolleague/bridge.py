@@ -14,11 +14,14 @@ from cybercolleague.memory import MemoryConfig, MemoryConsolidator
 ChunkWriter = Callable[[dict[str, Any]], None]
 
 
-class _EmptyScreenTextExtractor:
-    """Avoid a second OCR pass when Electron already supplied the screen frame."""
+class _ProvidedScreenTextExtractor:
+    """Return OCR text already extracted by the native desktop app."""
+
+    def __init__(self, text: str = "") -> None:
+        self.text = text
 
     def extract(self, _image_bytes: bytes) -> str:
-        return ""
+        return self.text
 
 
 class BridgeSession:
@@ -587,6 +590,7 @@ def _dispatch(
             else image_path.parent / "conversation-captures"
         )
         brain = _brain_session(live)
+        ocr_text = _param_text(params, "ocr_text").strip()
         capture_root = capture_base.resolve() / brain.work.id
         observer = getattr(live, "_desktop_screen_observer", None)
         if (
@@ -598,13 +602,14 @@ def _dispatch(
             observer = ScreenObserver(
                 capture_store=capture_store,
                 capture_fn=image_path.read_bytes,
-                text_extractor=_EmptyScreenTextExtractor(),
+                text_extractor=_ProvidedScreenTextExtractor(ocr_text),
                 use_vision=False,
             )
             live._desktop_screen_observer = observer
         else:
             capture_store = observer.capture_store
             observer.capture_fn = image_path.read_bytes
+            observer.text_extractor = _ProvidedScreenTextExtractor(ocr_text)
         items = ObservationIngestor(session=brain, observer=observer).ingest_once()
         for item in items:
             live.ingest_context_item(item)

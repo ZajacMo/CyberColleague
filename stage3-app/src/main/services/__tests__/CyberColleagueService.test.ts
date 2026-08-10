@@ -49,6 +49,13 @@ function fakeBridgeProcess() {
   return process
 }
 
+async function flushMicrotasksUntil(predicate: () => boolean): Promise<void> {
+  for (let index = 0; index < 20 && !predicate(); index += 1) {
+    await Promise.resolve()
+  }
+  expect(predicate()).toBe(true)
+}
+
 describe('CyberColleagueService', () => {
   beforeEach(() => {
     CyberColleagueService.resetInstances()
@@ -187,11 +194,11 @@ describe('CyberColleagueService', () => {
       width: 1728,
       height: 1117
     })
-    const service = new CyberColleagueService(50, undefined, desktopCapture)
+    const desktopTextExtract = vi.fn().mockResolvedValue('屏幕上的置顶项目')
+    const service = new CyberColleagueService(50, undefined, desktopCapture, undefined, undefined, desktopTextExtract)
 
     const response = service.request('desktop_capture_test', undefined, 'desktop:primary')
-    await Promise.resolve()
-    await Promise.resolve()
+    await flushMicrotasksUntil(() => bridge.stdin.write.mock.calls.length > 0)
     const payload = JSON.parse(bridge.stdin.write.mock.calls[0][0])
     bridge.stdout.emit(
       'data',
@@ -216,7 +223,8 @@ describe('CyberColleagueService', () => {
         path: '/mock/captures/screen.png',
         capture_dir: '/mock/feature.cybercolleague.state/conversation-captures',
         width: 1728,
-        height: 1117
+        height: 1117,
+        ocr_text: '屏幕上的置顶项目'
       },
       session_key: 'desktop:primary'
     })
@@ -232,7 +240,8 @@ describe('CyberColleagueService', () => {
       width: 1920,
       height: 1080
     })
-    const service = new CyberColleagueService(50, undefined, undefined, sharedFrameSave)
+    const desktopTextExtract = vi.fn().mockResolvedValue('置顶：设计 MoE 解码框架；梳理 SSD 实验框架')
+    const service = new CyberColleagueService(50, undefined, undefined, sharedFrameSave, undefined, desktopTextExtract)
     const frame = {
       data_url: 'data:image/jpeg;base64,c2NyZWVu',
       width: 1920,
@@ -240,8 +249,7 @@ describe('CyberColleagueService', () => {
     }
 
     const response = service.request('desktop_frame_ingest', frame, 'desktop:primary')
-    await Promise.resolve()
-    await Promise.resolve()
+    await flushMicrotasksUntil(() => bridge.stdin.write.mock.calls.length > 0)
     const payload = JSON.parse(bridge.stdin.write.mock.calls[0][0])
     bridge.stdout.emit('data', Buffer.from('{"id":1,"ok":true,"result":{"captured":true}}\n'))
 
@@ -251,13 +259,15 @@ describe('CyberColleagueService', () => {
       capture: { path: '/mock/captures/shared-screen.jpg', width: 1920, height: 1080 }
     })
     expect(sharedFrameSave).toHaveBeenCalledWith('/mock/feature.cybercolleague.state', frame)
+    expect(desktopTextExtract).toHaveBeenCalledWith('/mock/captures/shared-screen.jpg')
     expect(payload).toMatchObject({
       method: 'ingest_desktop_capture',
       params: {
         path: '/mock/captures/shared-screen.jpg',
         capture_dir: '/mock/feature.cybercolleague.state/conversation-captures',
         width: 1920,
-        height: 1080
+        height: 1080,
+        ocr_text: '置顶：设计 MoE 解码框架；梳理 SSD 实验框架'
       }
     })
     service.stop()
@@ -501,7 +511,7 @@ describe('CyberColleagueService', () => {
     await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(2))
     expect(managedExecutor.execute).toHaveBeenCalledWith(
       expect.stringContaining('当前任务目标：完成数据结构课程设计'),
-      { newSession: true, timeoutMs: 300_000 }
+      { newSession: true, timeoutMs: 1_800_000 }
     )
     expect(managedExecutor.execute.mock.calls[0][0]).toContain('目标与屏幕材料摘要')
     await expect(service.request('intake_execution_status')).resolves.toMatchObject({ status: 'running' })

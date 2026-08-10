@@ -135,6 +135,46 @@ def test_simple_reversible_task_is_ready_without_generic_questions():
     assert chat.calls == []
 
 
+def test_word_delivery_and_requested_titles_are_not_asked_for_again():
+    """Word output stated during intake fills the hole even when the model is offline."""
+    chat = FakeChat("")
+    engine = ChecklistEngine(chat_model=chat)
+    checklist = InformationChecklist(
+        slots=[InfoSlot(key="goal", description="这项任务最终需要交付什么结果？")]
+    )
+    transcript = "把屏幕左边置顶的四个小标题识别并记录下来，最终输出一个 Word 文档到我的桌面。"
+
+    engine.ingest_part(checklist, text=transcript)
+    assessment = engine.assess_execution_readiness(checklist, transcript=transcript)
+
+    output_format = next(slot for slot in checklist.slots if slot.key == "output_format")
+    assert output_format.is_confirmed
+    assert output_format.value == "Word 文档"
+    assert assessment.ready is True
+    assert assessment.confidence >= 0.95
+    assert assessment.blocking_questions == []
+
+
+def test_model_cannot_reask_an_output_already_named_in_the_transcript():
+    """A stale model blocker is removed when the user's own words already answer it."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"ready":false,"confidence":0.2,"inferred_goal":"生成并发送文档",'
+            '"blocking_questions":["请确认希望交付的具体结果。"]}'
+        )
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="生成并发送文档", slots=[]),
+        transcript="把四个标题写进 Word 文档，然后发送给导师。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.blocking_questions == [
+        "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+    ]
+
+
 def test_vague_project_intent_is_not_short_circuited_as_ready():
     """General ambition without a concrete first deliverable still uses judgment."""
     chat = FakeChat(

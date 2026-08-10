@@ -1,14 +1,16 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { systemOcrService } from '@main/services/ocr/builtin/SystemOcrService'
 import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
 import { IpcChannel } from '@shared/IpcChannel'
+import { FILE_TYPE, type ImageFileMetadata } from '@types'
 import { desktopCapturer, screen, session } from 'electron'
 
 import {
@@ -84,6 +86,7 @@ export function resolveBridgeEnvFile(cwd: string = resolveBridgeCwd()): string {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const LONG_REQUEST_TIMEOUT_MS = 300_000
+const MANAGED_EXECUTION_TIMEOUT_MS = 30 * 60_000
 const LIVE_VOICE_REQUEST_TIMEOUT_MS = 120_000
 
 type ManagedExecutor = {
@@ -137,7 +140,8 @@ export class CyberColleagueService extends BaseService {
     private readonly microphoneAudioSave: (
       workspace: string,
       audio: SharedMicrophoneAudio
-    ) => Promise<SavedMicrophoneAudio> = saveSharedMicrophoneAudio
+    ) => Promise<SavedMicrophoneAudio> = saveSharedMicrophoneAudio,
+    private readonly desktopTextExtract: (imagePath: string) => Promise<string> = extractSystemScreenText
   ) {
     super()
   }
@@ -327,6 +331,7 @@ export class CyberColleagueService extends BaseService {
       '这是一个全新的赛博同事任务，不要沿用其他任务的目标或上下文。',
       `当前任务目标：${goal}`,
       '用户的语音、屏幕材料和阶段一理解已保存在共享大脑中。',
+      '优先使用共享大脑中已经提取的屏幕文字；不要用 Bash 反复检查截图格式。',
       agentContext ? `阶段一共享任务摘要：\n${agentContext}` : '',
       '立即调用 mcp__cybercolleague__collaboration_tick，并按照它返回的唯一下一步开始执行。',
       '不要重新询问已经提供的信息；只有真正阻塞或涉及付费、发布、删除等高风险操作时才询问。'
@@ -338,7 +343,7 @@ export class CyberColleagueService extends BaseService {
     const reply = (
       await this.managedExecutor.execute(message, {
         newSession: true,
-        timeoutMs: LONG_REQUEST_TIMEOUT_MS
+        timeoutMs: MANAGED_EXECUTION_TIMEOUT_MS
       })
     ).trim()
     if (!this.isIntakeExecutionActive(executionId)) return
@@ -384,13 +389,15 @@ export class CyberColleagueService extends BaseService {
 
   private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
     const capture = await this.desktopCapture(resolveBridgeStateDir())
+    const ocrText = await this.extractDesktopText(capture.path)
     const observation = await this.send(
       'ingest_desktop_capture',
       {
         path: capture.path,
         capture_dir: path.join(resolveBridgeStateDir(), 'conversation-captures'),
         width: capture.width,
-        height: capture.height
+        height: capture.height,
+        ocr_text: ocrText
       },
       undefined,
       sessionKey
@@ -406,13 +413,15 @@ export class CyberColleagueService extends BaseService {
   private async ingestSharedDesktopFrame(params: unknown, sessionKey?: string): Promise<unknown> {
     if (!isSharedDesktopFrame(params)) throw new Error('Shared desktop frame payload is invalid')
     const capture = await this.sharedFrameSave(resolveBridgeStateDir(), params)
+    const ocrText = await this.extractDesktopText(capture.path)
     const observation = await this.send(
       'ingest_desktop_capture',
       {
         path: capture.path,
         capture_dir: path.join(resolveBridgeStateDir(), 'conversation-captures'),
         width: capture.width,
-        height: capture.height
+        height: capture.height,
+        ocr_text: ocrText
       },
       undefined,
       sessionKey
@@ -422,6 +431,18 @@ export class CyberColleagueService extends BaseService {
       capture,
       observation,
       backend: 'shared_display_stream'
+    }
+  }
+
+  private async extractDesktopText(imagePath: string): Promise<string> {
+    try {
+      return (await this.desktopTextExtract(imagePath)).trim().slice(0, 12_000)
+    } catch (error) {
+      logger.warn('System OCR failed for a CyberColleague desktop frame', {
+        imagePath,
+        error: error instanceof Error ? error.message : String(error)
+      })
+      return ''
     }
   }
 
@@ -706,6 +727,22 @@ function isSharedMicrophoneAudio(value: unknown): value is SharedMicrophoneAudio
   if (!isRecord(value)) return false
   if (typeof value.capture_id !== 'undefined' && typeof value.capture_id !== 'string') return false
   return typeof value.data_url === 'string' && value.data_url.startsWith('data:audio/')
+}
+
+export async function extractSystemScreenText(imagePath: string): Promise<string> {
+  const fileStats = await stat(imagePath)
+  const file: ImageFileMetadata = {
+    id: imagePath,
+    name: path.basename(imagePath),
+    origin_name: path.basename(imagePath),
+    path: imagePath,
+    size: fileStats.size,
+    ext: path.extname(imagePath).toLowerCase(),
+    type: FILE_TYPE.IMAGE,
+    created_at: new Date(fileStats.birthtimeMs || fileStats.ctimeMs).toISOString(),
+    count: 1
+  }
+  return (await systemOcrService.ocr(file)).text
 }
 
 export async function saveSharedMicrophoneAudio(

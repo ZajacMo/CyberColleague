@@ -90,7 +90,7 @@ describe('CyberColleagueManagedExecutor', () => {
         name: 'CyberColleague',
         model: 'kimi:kimi-k2',
         accessiblePaths: [path.join(root, 'cybercolleague')],
-        allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write'],
+        allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'],
         configuration: expect.objectContaining({
           cybercolleague_managed: true,
           permission_mode: 'acceptEdits'
@@ -244,7 +244,7 @@ describe('CyberColleagueManagedExecutor', () => {
       id: 'managed-1',
       type: 'claude-code',
       name: 'CyberColleague',
-      allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write'],
+      allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'],
       configuration: { cybercolleague_managed: true, permission_mode: 'acceptEdits' }
     }
     const managedSession = {

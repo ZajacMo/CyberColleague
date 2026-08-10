@@ -14,7 +14,13 @@ const logger = loggerService.withContext('CyberColleagueManagedExecutor')
 const MANAGED_AGENT_MARKER = 'cybercolleague_managed'
 const MANAGED_AGENT_NAME = 'CyberColleague'
 const MANAGED_SESSION_NAME = '主要任务'
-const MANAGED_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write']
+// The managed colleague is intentionally the end-to-end execution surface.
+// Bash is included here so non-consequential local work (inspecting captured
+// files, running document-generation scripts and verifying outputs) does not
+// deadlock on an approval prompt that is hidden outside the normal agent chat.
+// The execution prompt still requires explicit confirmation for consequential
+// actions, and the SDK-wide deny list remains in force.
+const MANAGED_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash']
 
 type AgentStore = Pick<typeof agentService, 'createAgent' | 'listAgents'> &
   Partial<Pick<typeof agentService, 'updateAgent'>>
