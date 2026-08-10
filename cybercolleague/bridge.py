@@ -9,6 +9,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from cybercolleague.memory import MemoryConfig, MemoryConsolidator
+
 ChunkWriter = Callable[[dict[str, Any]], None]
 
 
@@ -310,11 +312,24 @@ def _dispatch(
         # user-visible reply (which the desktop service does via the managed
         # model).
         checklist_ready = live._finalize_checklist_from_intake()
+        # Feed all intake segments to the background memory consolidator.
+        # This adapts UnifyAI's MemoryManager chunked-consolidation pattern:
+        # accumulated speech is extracted into typed Knowledge/Contact/Task
+        # stores that persist across sessions.
+        consolidator = _memory_consolidator(live)
+        for seg in getattr(live, "_active_intake_segments", []) or []:
+            consolidator.feed({"role": "user", "content": str(seg)})
         reply = _param_text(params, "reply").strip()
         if reply:
             live.record_intake_reply(reply)
         else:
             reply = live.finalize_live_intake()
+        # Schedule a background flush so durable memory extraction doesn't
+        # block the visible reply.  (In the sync bridge we can't truly
+        # background it, but the flush is fast — single LLM call.)
+        import asyncio as _asyncio
+
+        _asyncio.run(consolidator.flush())
         remaining = len(live.intake_blocking_questions())
         active_segments = getattr(live, "_active_intake_segments", [])
         segment_count = len(active_segments) if isinstance(active_segments, list) else 0
@@ -377,6 +392,10 @@ def _dispatch(
         # been persisted to history yet when the agent calls this tool).
         if hasattr(live, "fill_checklist_from_conversation"):
             live.fill_checklist_from_conversation(current_message=user_message)
+        # Feed the user message to the memory consolidator so durable
+        # facts, decisions, and commitments are extracted in the background.
+        if user_message:
+            _memory_consolidator(live).feed({"role": "user", "content": user_message})
         return coordinate_collaboration(
             _brain_session(live),
             checklist_questions=_execution_blocking_questions(live),
@@ -691,6 +710,86 @@ def _dispatch(
             "pending_steps": list(brain.work.pending_steps),
             "open_questions": list(brain.work.open_questions),
         }
+    # ── Memory consolidation (UnifyAI MemoryManager pattern) ──────
+    if method == "memory_feed":
+        text = _param_text(params, "text")
+        role = params.get("role", "user") if isinstance(params, dict) else "user"
+        consolidator = _memory_consolidator(live)
+        consolidator.feed({"role": str(role), "content": text})
+        return {"fed": True, "buffered": consolidator._message_count}
+    if method == "memory_flush":
+        import asyncio as _asyncio
+
+        consolidator = _memory_consolidator(live)
+        counts = _asyncio.run(consolidator.flush())
+        return {"flushed": True, "counts": counts}
+    if method == "memory_recall":
+        from cybercolleague.memory.stores import recall_all_text
+
+        task_id = getattr(getattr(live, "session", None), "work", None)
+        task_id = getattr(task_id, "id", "default") if task_id else "default"
+        return {"text": recall_all_text(task_id)}
+    # ── Steering commands (UnifyAI SteerableToolHandle pattern) ──
+    if method == "execution_pause":
+        import asyncio as _asyncio
+
+        from cybercolleague.agent.steering import get_handle_registry
+
+        task_id = _param_text(params, "task_id") or "default"
+        registry = get_handle_registry()
+        handle = _asyncio.run(registry.get(task_id))
+        if handle and handle.is_active:
+            _asyncio.run(handle.pause())
+            return {"paused": True, "task_id": task_id, "state": handle.state.name}
+        return {"paused": False, "task_id": task_id, "reason": "no active handle"}
+    if method == "execution_resume":
+        import asyncio as _asyncio
+
+        from cybercolleague.agent.steering import get_handle_registry
+
+        task_id = _param_text(params, "task_id") or "default"
+        registry = get_handle_registry()
+        handle = _asyncio.run(registry.get(task_id))
+        if handle and handle.state.name == "PAUSED":
+            _asyncio.run(handle.resume())
+            return {"resumed": True, "task_id": task_id, "state": handle.state.name}
+        return {"resumed": False, "task_id": task_id, "reason": "not paused"}
+    if method == "execution_interject":
+        import asyncio as _asyncio
+
+        from cybercolleague.agent.steering import get_handle_registry
+
+        task_id = _param_text(params, "task_id") or "default"
+        message = _param_text(params, "message")
+        if not message:
+            raise ValueError("message is required for execution_interject")
+        registry = get_handle_registry()
+        handle = _asyncio.run(registry.get(task_id))
+        if handle and handle.is_active:
+            _asyncio.run(handle.interject(message))
+            return {"interjected": True, "task_id": task_id}
+        return {"interjected": False, "task_id": task_id, "reason": "no active handle"}
+    if method == "execution_stop":
+        import asyncio as _asyncio
+
+        from cybercolleague.agent.steering import get_handle_registry
+
+        task_id = _param_text(params, "task_id") or "default"
+        reason = _param_text(params, "reason") or "user requested stop"
+        registry = get_handle_registry()
+        handle = _asyncio.run(registry.get(task_id))
+        if handle and handle.is_active:
+            _asyncio.run(handle.stop(reason))
+            return {"stopped": True, "task_id": task_id, "reason": reason}
+        return {"stopped": False, "task_id": task_id, "reason": "no active handle"}
+    if method == "execution_status":
+        import asyncio as _asyncio
+
+        from cybercolleague.agent.steering import get_handle_registry
+
+        registry = get_handle_registry()
+        active = _asyncio.run(registry.list_active())
+        return {"active_handles": {tid: s.name for tid, s in active.items()}}
     raise ValueError(f"unknown method: {method}")
 
 
@@ -818,6 +917,27 @@ def _checklist_progress(checklist: Any | None) -> dict[str, int]:
         return {"filled": 0, "total": 0}
     slots = list(getattr(checklist, "slots", []))
     return {"filled": len(checklist.filled()), "total": len(slots)}
+
+
+# ── Memory consolidator (UnifyAI MemoryManager pattern) ────────────
+
+_consolidators: dict[str, MemoryConsolidator] = {}
+
+
+def _memory_consolidator(live: Any) -> MemoryConsolidator:
+    """Return (or create) the background memory consolidator for the current task.
+
+    Uses the task goal as a stable key so consolidation survives
+    multiple bridge calls within the same session.
+    """
+    goal = getattr(getattr(getattr(live, "session", None), "work", None), "goal", "")
+    task_key = goal.strip()[:80] or "default"
+    if task_key not in _consolidators:
+        _consolidators[task_key] = MemoryConsolidator(
+            task_id=task_key,
+            config=MemoryConfig(chunk_size=15, knowledge=True, contacts=True, tasks=True),
+        )
+    return _consolidators[task_key]
 
 
 def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, Any]:

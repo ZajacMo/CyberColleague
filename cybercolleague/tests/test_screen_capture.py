@@ -104,6 +104,8 @@ class TestNullExtractors:
             "cybercolleague.context.vision._settings_llm_config", lambda: ("", "", "")
         )
         monkeypatch.setenv("KIMI_API_KEY", "kimi-test-key")
+        monkeypatch.setenv("LLM_BASE_URL", "https://api.kimi.com/coding/v1")
+        monkeypatch.setenv("LLM_MODEL", "kimi-for-coding")
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
         vision_model = default_vision_model()
