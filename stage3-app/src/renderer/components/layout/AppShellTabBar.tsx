@@ -7,7 +7,6 @@ import {
   Tooltip
 } from '@cherrystudio/ui'
 import { isMac } from '@renderer/config/constant'
-import { getMiniAppsLogo } from '@renderer/config/miniApps'
 import useMacTransparentWindow from '@renderer/hooks/useMacTransparentWindow'
 import type { Tab } from '@renderer/hooks/useTabs'
 import { cn, uuid } from '@renderer/utils'
@@ -23,11 +22,6 @@ import { useTabDrag } from './useTabDrag'
 
 const TabIcon: FC<{ tab: Tab; size: number; className?: string }> = ({ tab, size, className }) => {
   if (tab.icon) {
-    const logo = getMiniAppsLogo(tab.icon)
-    if (logo) {
-      const Compound = logo
-      return <Compound.Avatar size={size} shape="rounded" className={cn('select-none', className)} />
-    }
     return (
       <img
         src={tab.icon}

@@ -227,8 +227,7 @@ def test_live_session_study_materials_keeps_strict_hedge_check():
 
     engine = ChecklistEngine(
         chat_model=FakeChat(
-            '{"filled":[{"key":"dataset","value":"还没定，可能用 LongBench"}],'
-            '"summary":"仍不确定"}'
+            '{"filled":[{"key":"dataset","value":"还没定，可能用 LongBench"}],"summary":"仍不确定"}'
         )
     )
     checklist = InformationChecklist(

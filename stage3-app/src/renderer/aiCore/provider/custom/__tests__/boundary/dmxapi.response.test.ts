@@ -13,7 +13,7 @@ vi.mock('i18next', () => ({ default: { t: (k: string) => k } }))
  * vendor response; the zod schema documents the shape our parser depends on
  * (a real capture that drifts from it fails here), and the snapshot pins the
  * extracted image URLs. Replace fixtures with real captures via
- * `scripts/capture-image-response.ts` to validate against the live API.
+ * a captured provider response to validate against the live API.
  */
 const base = {
   n: 1,

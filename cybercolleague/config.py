@@ -39,23 +39,6 @@ class Settings(BaseSettings):
     vad_stop_secs: float = Field(default=0.8)
     sample_rate: int = Field(default=16000)
 
-    # Meeting
-    meetingbaas_api_key: str = Field(default="")
-    default_meeting_platform: str = Field(default="zoom")
-
-    # Memory
-    chroma_db_path: str = Field(default="./data/chroma")
-    mem0_config_path: str = Field(default="./data/mem0.json")
-
-    # Server
-    host: str = Field(default="0.0.0.0")
-    port: int = Field(default=8000)
-    log_level: str = Field(default="INFO")
-    cors_origins: list[str] = Field(default=["*"])
-
-    # Hermes
-    hermes_root: str = Field(default="/opt/hermes")
-
     @property
     def data_dir(self) -> Path:
         path = Path("./data")

@@ -6,7 +6,6 @@ import { getProviderDisplayName } from '@renderer/components/ModelSelector/utils
 import { useTheme } from '@renderer/context/ThemeProvider'
 import { useModels } from '@renderer/hooks/useModels'
 import { useProviders } from '@renderer/hooks/useProviders'
-import { TranslateSettingsPanelContent } from '@renderer/pages/translate/TranslateSettings'
 import { cn } from '@renderer/utils'
 import { TRANSLATE_PROMPT } from '@shared/config/prompts'
 import {
@@ -76,7 +75,7 @@ interface DefaultModelSelectorProps extends ModelSelectorTriggerProps {
   onSelect: (modelId: UniqueModelId | undefined) => void
 }
 
-type ModelSettingsPanel = 'default-assistant' | 'quick-model' | 'translate' | null
+type ModelSettingsPanel = 'default-assistant' | 'quick-model' | null
 
 const excludedDefaultModelCapabilities = new Set<string>([
   MODEL_CAPABILITY.EMBEDDING,
@@ -86,7 +85,6 @@ const excludedDefaultModelCapabilities = new Set<string>([
 
 const ASSISTANT_SETTINGS_DRAWER_WIDTH_CLASS = '!w-[min(31.25rem,calc(100%-1rem))]'
 const MODEL_SETTINGS_DRAWER_WIDTH_CLASS = '!w-[min(31.25rem,calc(100%-1rem))]'
-const TRANSLATE_DRAWER_WIDTH_CLASS = '!w-[min(31.25rem,calc(100%-1rem))]'
 const SETTINGS_DRAWER_BODY_CLASS = 'space-y-0 px-6 py-5'
 const MODEL_SELECTOR_VISIBLE_COUNT = 8
 
@@ -152,7 +150,7 @@ const ModelSettings: FC<ModelSettingsProps> = ({
   compact = false
 }) => {
   const [defaultModelId, setDefaultModelId] = usePreference('chat.default_model_id')
-  const [quickModelId, setQuickModelId] = usePreference('feature.quick_assistant.model_id')
+  const [quickModelId, setQuickModelId] = usePreference('chat.quick_model_id')
   const [translateModelId, setTranslateModelId] = usePreference('feature.translate.model_id')
   const [activePanel, setActivePanel] = useState<ModelSettingsPanel>(null)
   const { models } = useModels({ enabled: true })
@@ -286,24 +284,12 @@ const ModelSettings: FC<ModelSettingsProps> = ({
               onSelect={onSelectTranslateModel}
               placeholder={t('settings.models.empty')}
             />
-            {showSettingsButton && (
-              <>
-                <Button
-                  aria-label={t('settings.translate.title')}
-                  className="shrink-0"
-                  onClick={() => setActivePanel('translate')}
-                  size="icon-sm"
-                  variant="outline">
-                  <Settings2 size={16} />
+            {showSettingsButton && translateModelPrompt !== TRANSLATE_PROMPT && (
+              <Tooltip title={t('common.reset')}>
+                <Button className="shrink-0" onClick={onResetTranslatePrompt} size="icon-sm" variant="outline">
+                  <RotateCcw size={16} />
                 </Button>
-                {translateModelPrompt !== TRANSLATE_PROMPT && (
-                  <Tooltip title={t('common.reset')}>
-                    <Button className="shrink-0" onClick={onResetTranslatePrompt} size="icon-sm" variant="outline">
-                      <RotateCcw size={16} />
-                    </Button>
-                  </Tooltip>
-                )}
-              </>
+              </Tooltip>
             )}
           </ModelSettingRow>
         </SettingGroup>
@@ -327,15 +313,6 @@ const ModelSettings: FC<ModelSettingsProps> = ({
             contentClassName={MODEL_SETTINGS_DRAWER_WIDTH_CLASS}
             bodyClassName={SETTINGS_DRAWER_BODY_CLASS}>
             <TopicNamingSettings />
-          </PageSidePanel>
-          <PageSidePanel
-            open={activePanel === 'translate'}
-            onClose={closePanel}
-            closeLabel={t('common.close')}
-            header={<h2 className={drawerTitleClassName}>{t('settings.translate.title')}</h2>}
-            contentClassName={TRANSLATE_DRAWER_WIDTH_CLASS}
-            bodyClassName={SETTINGS_DRAWER_BODY_CLASS}>
-            <TranslateSettingsPanelContent />
           </PageSidePanel>
         </>
       )}

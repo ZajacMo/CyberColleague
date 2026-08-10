@@ -24,7 +24,7 @@ import { useEffect, useState } from 'react'
  *
  * Usage:
  *
- *   const action = useWindowInitData<SelectionActionItem>()
+ *   const payload = useWindowInitData<MyWindowPayload>()
  *   if (!action) return null
  *   return <Content action={action} />
  *

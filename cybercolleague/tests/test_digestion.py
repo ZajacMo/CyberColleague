@@ -165,17 +165,13 @@ def test_two_layer_intake_reflected_in_loop_progress():
         title="paper.pdf",
         uri_or_path="/proj/paper.pdf",
     )
-    progress = build_loop_progress(
-        session.work, session.context.items, session.events.events
-    )
+    progress = build_loop_progress(session.work, session.context.items, session.events.events)
     obs = next(s for s in progress["stages"] if s["name"] == "observation")
     assert obs["details"]["glanced_count"] == 1
     assert obs["details"]["studied_count"] == 0
 
     session.begin_digestion()
-    progress = build_loop_progress(
-        session.work, session.context.items, session.events.events
-    )
+    progress = build_loop_progress(session.work, session.context.items, session.events.events)
     obs = next(s for s in progress["stages"] if s["name"] == "observation")
     assert obs["details"]["studied_count"] == 1
 

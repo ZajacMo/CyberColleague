@@ -6,6 +6,8 @@ from typing import Any
 
 from .execution_boundary import (
     DEFAULT_DIMENSION,
+)
+from .execution_boundary import (
     requires_confirmation as _boundary_requires_confirmation,
 )
 
@@ -38,9 +40,7 @@ def build_workflow_guidance(
         execution_boundary,
         dimension=pending_action_dimension,
     )
-    budget_exhausted = (
-        interrupts_remaining is not None and interrupts_remaining <= 0
-    )
+    budget_exhausted = interrupts_remaining is not None and interrupts_remaining <= 0
 
     if status in {"DELIVERED", "DONE"}:
         return _guidance(
@@ -259,9 +259,7 @@ def _has_high_cost_question(
         if str(question.get("interrupt_cost", "medium")).lower() == "high":
             return True
     next_question = clarification_summary.get("next_question") or {}
-    if str(next_question.get("interrupt_cost", "medium")).lower() == "high":
-        return True
-    return False
+    return str(next_question.get("interrupt_cost", "medium")).lower() == "high"
 
 
 def _next_question(

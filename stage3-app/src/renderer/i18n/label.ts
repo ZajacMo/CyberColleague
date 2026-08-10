@@ -156,29 +156,6 @@ export const getRestoreProgressLabel = (key: string): string => {
   return getLabel(restoreProgressKeyMap, key)
 }
 
-const titleKeyMap = {
-  // TODO: update i18n key
-  store: 'title.store',
-  apps: 'title.apps',
-  code: 'title.code',
-  files: 'title.files',
-  home: 'title.home',
-  knowledge: 'title.knowledge',
-  launchpad: 'title.launchpad',
-  library: 'library.title',
-  'mcp-servers': 'title.mcp-servers',
-  notes: 'title.notes',
-  paintings: 'title.paintings',
-  settings: 'title.settings',
-  translate: 'title.translate',
-  openclaw: 'openclaw.title',
-  agents: 'agent.sidebar_title'
-} as const
-
-export const getTitleLabel = (key: string): string => {
-  return getLabel(titleKeyMap, key)
-}
-
 const themeModeKeyMap = {
   dark: 'settings.theme.dark',
   light: 'settings.theme.light',
@@ -192,16 +169,10 @@ export const getThemeModeLabel = (key: string): string => {
 const sidebarIconKeyMap = {
   cybercolleague: 'settings.cyberColleague.sidebarLabel',
   assistants: 'assistants.title',
-  agents: 'agent.sidebar_title',
-  store: 'assistants.presets.title',
-  paintings: 'paintings.title',
-  translate: 'translate.title',
-  mini_app: 'miniApp.title',
   knowledge: 'knowledge.title',
   files: 'files.title',
   code_tools: 'code.title',
-  notes: 'notes.title',
-  openclaw: 'openclaw.title'
+  notes: 'notes.title'
 } as const
 
 export const getSidebarIconLabel = (key: string): string => {
@@ -226,44 +197,6 @@ export const getSelectionDescriptionLabel = (key: string): string => {
   return getLabel(selectionDescriptionKeyMap, key)
 }
 
-const paintingsImageSizeOptionsKeyMap = {
-  auto: 'paintings.image_size_options.auto'
-} as const
-
-export const getPaintingsImageSizeOptionsLabel = (key: string): string => {
-  return paintingsImageSizeOptionsKeyMap[key] ? getLabel(paintingsImageSizeOptionsKeyMap, key) : key
-}
-
-const paintingsQualityOptionsKeyMap = {
-  auto: 'paintings.quality_options.auto',
-  high: 'paintings.quality_options.high',
-  low: 'paintings.quality_options.low',
-  medium: 'paintings.quality_options.medium'
-} as const
-
-export const getPaintingsQualityOptionsLabel = (key: string): string => {
-  return getLabel(paintingsQualityOptionsKeyMap, key)
-}
-
-const paintingsModerationOptionsKeyMap = {
-  auto: 'paintings.moderation_options.auto',
-  low: 'paintings.moderation_options.low'
-} as const
-
-export const getPaintingsModerationOptionsLabel = (key: string): string => {
-  return getLabel(paintingsModerationOptionsKeyMap, key)
-}
-
-const paintingsBackgroundOptionsKeyMap = {
-  auto: 'paintings.background_options.auto',
-  opaque: 'paintings.background_options.opaque',
-  transparent: 'paintings.background_options.transparent'
-} as const
-
-export const getPaintingsBackgroundOptionsLabel = (key: string): string => {
-  return getLabel(paintingsBackgroundOptionsKeyMap, key)
-}
-
 const mcpTypeKeyMap = {
   inMemory: 'settings.mcp.types.inMemory',
   sse: 'settings.mcp.types.sse',
@@ -286,15 +219,6 @@ const mcpProviderDescriptionKeyMap = {
 
 export const getMcpProviderDescriptionLabel = (key: string): string => {
   return getLabel(mcpProviderDescriptionKeyMap, key)
-}
-
-const miniAppsStatusKeyMap = {
-  visible: 'settings.miniApps.visible',
-  disabled: 'settings.miniApps.disabled'
-} as const
-
-export const getMiniAppsStatusLabel = (key: string): string => {
-  return getLabel(miniAppsStatusKeyMap, key)
 }
 
 const httpMessageKeyMap = {

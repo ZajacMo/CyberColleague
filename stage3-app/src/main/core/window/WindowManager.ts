@@ -14,7 +14,6 @@ import {
 } from '@main/core/lifecycle'
 import { isDev, isMac } from '@main/core/platform'
 import { applyWindowBehavior, BehaviorController } from '@main/core/window/behavior'
-import { applyWindowQuirks } from '@main/core/window/quirks'
 import type { WindowType } from '@main/core/window/types'
 import {
   type ManagedWindow,
@@ -668,8 +667,7 @@ export class WindowManager extends BaseService {
   //
   // Exposed on `this.behavior` (a {@link BehaviorController} instance);
   // see behavior.ts for the full API surface. Kept off the flat WindowManager
-  // namespace so the declarative three-layer split (windowOptions / behavior
-  // / quirks) is visible at the call site.
+  // namespace so runtime behavior is explicit at the call site.
 
   // ─── Public API: Broadcast (Cherry Studio extension) ──────────
 
@@ -1392,8 +1390,7 @@ export class WindowManager extends BaseService {
     this.setupWindowListeners(windowId, window)
 
     // Auto-show on ready-to-show (suppressed for pool idle windows).
-    // Windows with showMode: 'manual' opt out entirely — their owner drives visibility
-    // on its own schedule (see e.g. SelectionService.processAction).
+    // Windows with showMode: 'manual' opt out entirely — their owner drives visibility.
     // 'immediate' also skips this path: the window was already shown by the
     // `show: true` above, and ready-to-show will fire after content loads.
     if (showMode === 'auto' && !suppressAutoShow) {
@@ -1431,13 +1428,6 @@ export class WindowManager extends BaseService {
       (id) => this.behavior.getHideOnBlurOverride(id),
       config
     )
-
-    // 4b. Apply declarative platform quirks (method-slot monkey-patches).
-    // Runs AFTER onWindowCreated so domain-service listeners attach first; the quirk
-    // wrappers then transparently apply around any subsequent hide()/show()/close().
-    // Also runs AFTER applyWindowBehavior so the behavior layer's initial setter
-    // calls do not trigger the monkey-patched show/showInactive.
-    applyWindowQuirks(managedWindow.window, managedWindow.metadata.quirks, managedWindow.metadata.behavior)
 
     // 5. Store initData synchronously — renderer's cold-start `getInitData`
     //    invoke (fired after mount) is guaranteed to see the fresh value.

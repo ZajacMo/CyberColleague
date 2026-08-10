@@ -41,7 +41,7 @@ class ObservedSignal:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ObservedSignal":
+    def from_dict(cls, data: dict[str, Any]) -> ObservedSignal:
         """Restore an observed signal from a serialized dict."""
         return cls(
             source=_coerce_source(data.get("source")),
@@ -71,10 +71,7 @@ class FakeObserver(Observer):
         batches: list[list[ObservedSignal | dict[str, Any]]] | None = None,
     ) -> None:
         if batches is not None:
-            self._batches = [
-                [self._coerce_signal(signal) for signal in batch]
-                for batch in batches
-            ]
+            self._batches = [[self._coerce_signal(signal) for signal in batch] for batch in batches]
         else:
             self._batches = [[self._coerce_signal(signal) for signal in signals or []]]
         self._cursor = 0

@@ -1,6 +1,6 @@
 """Tests for the interrupt budget guard."""
 
-from cybercolleague.workflow import WorkflowService, WorkflowSession
+from cybercolleague.workflow import WorkflowSession
 from cybercolleague.workflow.clarification import (
     ClarificationQuestion,
     InterruptCost,
@@ -155,27 +155,3 @@ class TestGuidanceBudgetGate:
         )
 
         assert guidance["primary_intent"] == "ask_resource_detail"
-
-
-class TestServiceSurfacesBudget:
-    """Test the service layer exposes interrupt budget fields."""
-
-    def test_next_action_includes_budget_fields(self, tmp_path):
-        service = WorkflowService(base_dir=tmp_path)
-        started = service.start_workflow("Continue research")
-
-        next_action = service.get_next_action(started.session.work.id)
-
-        assert next_action["interrupt_budget"] == DEFAULT_INTERRUPT_BUDGET
-        assert next_action["interrupts_used"] == 0
-        assert next_action["interrupts_remaining"] == DEFAULT_INTERRUPT_BUDGET
-
-    def test_handoff_includes_budget_fields(self, tmp_path):
-        service = WorkflowService(base_dir=tmp_path)
-        started = service.start_workflow("Continue research")
-
-        handoff = service.get_handoff(started.session.work.id)
-
-        assert handoff["interrupt_budget"] == DEFAULT_INTERRUPT_BUDGET
-        assert handoff["interrupts_used"] == 0
-        assert handoff["interrupts_remaining"] == DEFAULT_INTERRUPT_BUDGET

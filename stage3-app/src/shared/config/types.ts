@@ -10,12 +10,6 @@ export interface CodeToolsRunResult {
   command: string
 }
 
-// =============================================================================
-// OpenClaw IPC Types
-// =============================================================================
-
-export type OperationResult = { success: true } | { success: false; message: string }
-
 export type LoaderReturn = {
   entriesAdded: number
   uniqueId: string

@@ -6,7 +6,6 @@ import { cn } from '@renderer/utils'
 import { getDefaultRouteTitle } from '@renderer/utils/routeTitle'
 
 import Sidebar from '../app/Sidebar'
-import MiniAppTabsPool from '../MiniApp/MiniAppTabsPool'
 import { AppShellTabBar } from './AppShellTabBar'
 import { TabRouter } from './TabRouter'
 
@@ -14,10 +13,7 @@ export const AppShell = () => {
   const isMacTransparentWindow = useMacTransparentWindow()
   const { tabs, activeTabId, setActiveTab, closeTab, updateTab, addTab, reorderTabs, pinTab, unpinTab } = useTabs()
 
-  // Sync internal navigation back to tab state. Clear the per-entity icon
-  // override too — it was supplied for a specific URL (e.g. a mini-app's
-  // logo on /app/mini-app/<id>) and no longer applies once the user
-  // navigates elsewhere inside the same tab.
+  // Sync internal navigation back to tab state and clear stale icon overrides.
   const handleUrlChange = (tabId: string, url: string) => {
     updateTab(tabId, { url, title: getDefaultRouteTitle(url), icon: undefined })
   }
@@ -59,9 +55,6 @@ export const AppShell = () => {
                   onUrlChange={(url) => handleUrlChange(tab.id, url)}
                 />
               ))}
-
-            {/* MiniApp keep-alive WebView pool — global, shared across modes */}
-            <MiniAppTabsPool />
           </main>
         </div>
       </div>

@@ -48,9 +48,7 @@ from .readiness import (
     ReadinessResult,
     score_readiness,
 )
-from .service import WorkflowService, WorkflowServiceResult
 from .session import WorkflowSession
-from .smoke import run_workflow_smoke
 from .snapshot import WorkflowSnapshot, build_workflow_snapshot, restore_workflow_session
 from .state import TaskStatus, WorkSession
 from .status import build_workflow_status
@@ -89,8 +87,6 @@ __all__ = [
     "TaskStatus",
     "WorkSession",
     "WorkflowEngine",
-    "WorkflowService",
-    "WorkflowServiceResult",
     "WorkflowSession",
     "WorkflowSnapshot",
     "WorkflowTurn",
@@ -110,7 +106,6 @@ __all__ = [
     "record_session_question_asked",
     "requires_confirmation",
     "restore_workflow_session",
-    "run_workflow_smoke",
     "score_readiness",
     "should_flush_queue",
     "should_surface_now",

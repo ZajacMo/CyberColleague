@@ -67,7 +67,6 @@ export class ChatCompletionService {
     const modelId = modelValidation.modelId!
 
     // If multiple API keys are configured (comma-separated), use the first one.
-    // Matches the main-process convention in OpenClawService.
     const apiKey = provider.apiKey ? provider.apiKey.split(',')[0].trim() : ''
 
     const client = new OpenAI({

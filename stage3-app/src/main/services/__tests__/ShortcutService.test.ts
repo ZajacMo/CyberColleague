@@ -16,14 +16,7 @@ vi.mock('@data/PreferenceService', async () => {
   return MockMainPreferenceServiceExport
 })
 
-const {
-  windowServiceMock,
-  windowManagerMock,
-  selectionServiceMock,
-  settingsWindowServiceMock,
-  quickAssistantServiceMock,
-  globalShortcutMock
-} = vi.hoisted(() => ({
+const { windowServiceMock, windowManagerMock, settingsWindowServiceMock, globalShortcutMock } = vi.hoisted(() => ({
   windowServiceMock: {
     onMainWindowCreated: vi.fn(),
     showMainWindow: vi.fn(),
@@ -33,15 +26,8 @@ const {
     open: vi.fn(),
     broadcastToType: vi.fn()
   },
-  selectionServiceMock: {
-    toggleEnabled: vi.fn(),
-    processSelectTextByShortcut: vi.fn()
-  },
   settingsWindowServiceMock: {
     open: vi.fn()
-  },
-  quickAssistantServiceMock: {
-    toggleQuickAssistant: vi.fn()
   },
   globalShortcutMock: {
     register: vi.fn(),
@@ -54,9 +40,7 @@ vi.mock('@application', async () => {
   return mockApplicationFactory({
     MainWindowService: windowServiceMock,
     WindowManager: windowManagerMock,
-    SelectionService: selectionServiceMock,
-    SettingsWindowService: settingsWindowServiceMock,
-    QuickAssistantService: quickAssistantServiceMock
+    SettingsWindowService: settingsWindowServiceMock
   } as any)
 })
 
@@ -94,7 +78,6 @@ import { MockMainPreferenceServiceUtils } from '@test-mocks/main/PreferenceServi
 
 import { ShortcutService } from '../ShortcutService'
 
-const supportsSelectionShortcuts = ['darwin', 'win32'].includes(process.platform)
 const settingsShortcutHandledByNativeMenu = process.platform === 'darwin'
 
 class MockBrowserWindow {
@@ -228,44 +211,6 @@ describe('ShortcutService', () => {
     expect(globalShortcutMock.unregister).toHaveBeenCalledWith('CommandOrControl+=')
     expect(globalShortcutMock.register).toHaveBeenCalledWith('Alt+=', expect.any(Function))
     expect(globalShortcutMock.register).not.toHaveBeenCalledWith('CommandOrControl+=', expect.any(Function))
-  })
-
-  it('reacts to quick assistant enablement changes for quick assistant shortcut', async () => {
-    MockMainPreferenceServiceUtils.setPreferenceValue('shortcut.feature.quick_assistant.toggle_window', {
-      binding: ['CommandOrControl', 'E'],
-      enabled: true
-    })
-    MockMainPreferenceServiceUtils.setPreferenceValue('feature.quick_assistant.enabled', false)
-
-    await (service as any).onInit()
-
-    expect(globalShortcutMock.register).not.toHaveBeenCalledWith('CommandOrControl+E', expect.any(Function))
-
-    globalShortcutMock.register.mockClear()
-    MockMainPreferenceServiceUtils.setPreferenceValue('feature.quick_assistant.enabled', true)
-
-    expect(globalShortcutMock.register).toHaveBeenCalledWith('CommandOrControl+E', expect.any(Function))
-  })
-
-  it('reacts to selection assistant enablement changes for selection shortcuts', async () => {
-    MockMainPreferenceServiceUtils.setPreferenceValue('shortcut.feature.selection.toggle_enabled', {
-      binding: ['CommandOrControl', 'Shift', 'S'],
-      enabled: true
-    })
-    MockMainPreferenceServiceUtils.setPreferenceValue('feature.selection.enabled', false)
-
-    await (service as any).onInit()
-
-    expect(globalShortcutMock.register).not.toHaveBeenCalledWith('CommandOrControl+Shift+S', expect.any(Function))
-
-    globalShortcutMock.register.mockClear()
-    MockMainPreferenceServiceUtils.setPreferenceValue('feature.selection.enabled', true)
-
-    if (supportsSelectionShortcuts) {
-      expect(globalShortcutMock.register).toHaveBeenCalledWith('CommandOrControl+Shift+S', expect.any(Function))
-    } else {
-      expect(globalShortcutMock.register).not.toHaveBeenCalledWith('CommandOrControl+Shift+S', expect.any(Function))
-    }
   })
 
   it('re-registers window-bound shortcuts when the main window instance changes', async () => {

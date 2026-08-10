@@ -1,10 +1,16 @@
-import type { PermissionMode, Tool } from '@renderer/types'
+import type { AgentConfiguration, PermissionMode, Tool } from '@renderer/types'
 import { uniq } from 'lodash'
 
 export const DEFAULT_MAX_TURNS = 100
 export const DEFAULT_PERMISSION_MODE = 'default' as const
 export const DEFAULT_HEARTBEAT_ENABLED = true
 export const DEFAULT_HEARTBEAT_INTERVAL = 30
+
+export const DEFAULT_AGENT_CONFIGURATION: AgentConfiguration & Record<string, unknown> = {
+  permission_mode: DEFAULT_PERMISSION_MODE,
+  max_turns: DEFAULT_MAX_TURNS,
+  env_vars: {}
+}
 
 export function normalizePermissionMode(mode: string | undefined | null): PermissionMode {
   if (mode === 'plan' || mode === 'acceptEdits' || mode === 'bypassPermissions') {

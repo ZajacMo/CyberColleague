@@ -92,7 +92,8 @@ class TestDesktopObserver:
         signals = observer.poll()
         assert len(signals) >= 1
         app_signals = [
-            s for s in signals
+            s
+            for s in signals
             if s.metadata.get("desktop_event_type") == DesktopEventType.APP_SWITCH.value
         ]
         assert len(app_signals) == 1
@@ -105,7 +106,8 @@ class TestDesktopObserver:
         observer.poll()  # first poll detects the app
         signals = observer.poll()  # second poll should have no app switch
         app_signals = [
-            s for s in signals
+            s
+            for s in signals
             if s.metadata.get("desktop_event_type") == DesktopEventType.APP_SWITCH.value
         ]
         assert len(app_signals) == 0
@@ -117,7 +119,8 @@ class TestDesktopObserver:
         signals = observer.poll()
         assert len(signals) >= 1
         title_signals = [
-            s for s in signals
+            s
+            for s in signals
             if s.metadata.get("desktop_event_type") == DesktopEventType.WINDOW_TITLE.value
         ]
         assert len(title_signals) == 1
@@ -133,7 +136,8 @@ class TestDesktopObserver:
         )
         signals = observer.poll()
         file_signals = [
-            s for s in signals
+            s
+            for s in signals
             if s.metadata.get("desktop_event_type") == DesktopEventType.FILE_OPENED.value
         ]
         assert len(file_signals) == 1
@@ -146,7 +150,8 @@ class TestDesktopObserver:
         )
         signals = observer.poll()
         url_signals = [
-            s for s in signals
+            s
+            for s in signals
             if s.metadata.get("desktop_event_type") == DesktopEventType.URL_CHANGED.value
         ]
         assert len(url_signals) == 1
@@ -159,7 +164,8 @@ class TestDesktopObserver:
         )
         signals = observer.poll()
         url_signals = [
-            s for s in signals
+            s
+            for s in signals
             if s.metadata.get("desktop_event_type") == DesktopEventType.URL_CHANGED.value
         ]
         assert len(url_signals) == 0
@@ -218,7 +224,8 @@ class TestDesktopObserver:
         observer._stub_app_info = {"name": "Chrome", "title": "tab2"}
         signals = observer.poll()
         title_signals = [
-            s for s in signals
+            s
+            for s in signals
             if s.metadata.get("desktop_event_type") == DesktopEventType.WINDOW_TITLE.value
         ]
         assert len(title_signals) == 1

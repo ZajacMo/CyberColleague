@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import time
 
-from cybercolleague.context import ContextSource, FakeObserver, IntakeDepth, ObservedSignal, Observer
+from cybercolleague.context import (
+    ContextSource,
+    FakeObserver,
+    IntakeDepth,
+    ObservedSignal,
+    Observer,
+)
 from cybercolleague.workflow import ObservationIngestor, ObservationScheduler, WorkflowSession
 
 

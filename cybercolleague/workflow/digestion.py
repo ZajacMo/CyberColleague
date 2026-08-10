@@ -86,7 +86,7 @@ class DigestionQueue:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "DigestionQueue":
+    def from_dict(cls, data: dict) -> DigestionQueue:
         """Restore a queue from a serialized dict."""
         return cls(
             style=ClarificationStyle(data.get("style", ClarificationStyle.DEFER.value)),
@@ -174,6 +174,7 @@ def should_flush_queue(
 # still missing. They intentionally do not call an LLM yet; a richer generator
 # can replace _generate_for_item once the model layer is wired in.
 
+
 def _generate_for_item(item: ContextItem) -> ClarificationQuestion | None:
     """Build one clarifying question for a piece of glanced-but-unread material.
 
@@ -195,7 +196,7 @@ def _generate_for_item(item: ContextItem) -> ClarificationQuestion | None:
     elif source == ContextSource.FILE:
         question = f"{label} 在这个任务里主要起什么作用？"
     elif source == ContextSource.SCREEN:
-        question = f"我刚才看到的屏幕内容里，哪些部分是这个任务最关键的线索？"
+        question = "我刚才看到的屏幕内容里，哪些部分是这个任务最关键的线索？"
     else:
         return None
 

@@ -4,20 +4,7 @@ import { normalizeSettingsPath } from '@shared/data/types/settingsPath'
 
 const logger = loggerService.withContext('ProtocolService:navigate')
 
-const ALLOWED_ROUTE_PREFIXES = [
-  '/settings',
-  '/agents',
-  '/knowledge',
-  '/openclaw',
-  '/paintings',
-  '/translate',
-  '/files',
-  '/notes',
-  '/apps',
-  '/code',
-  '/store',
-  '/launchpad'
-]
+const ALLOWED_ROUTE_PREFIXES = ['/settings', '/cybercolleague', '/chat', '/knowledge', '/files', '/notes', '/code']
 
 const isAllowedRoute = (path: string): boolean =>
   ALLOWED_ROUTE_PREFIXES.some((route) => path === route || path.startsWith(`${route}/`))
@@ -29,7 +16,7 @@ const MAX_NAVIGATE_RETRY_ATTEMPTS = 30
  *
  * Examples:
  *   cherrystudio://navigate/settings/provider
- *   cherrystudio://navigate/agents
+ *   cherrystudio://navigate/cybercolleague
  *   cherrystudio://navigate/knowledge
  */
 export function handleNavigateProtocolUrl(url: URL, retryAttempt = 0) {

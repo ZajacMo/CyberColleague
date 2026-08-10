@@ -52,21 +52,6 @@ export function useSettings() {
     //   }
     // },
 
-    // setAutoCheckUpdate(isAutoUpdate: boolean) {
-    //   dispatch(_setAutoCheckUpdate(isAutoUpdate))
-    //   void window.api.setAutoUpdate(isAutoUpdate)
-    // },
-
-    // setTestPlan(isTestPlan: boolean) {
-    //   dispatch(_setTestPlan(isTestPlan))
-    //   void window.api.setTestPlan(isTestPlan)
-    // },
-
-    // setTestChannel(channel: UpgradeChannel) {
-    //   dispatch(_setTestChannel(channel))
-    //   void window.api.setTestChannel(channel)
-    // },
-
     // setTheme(theme: ThemeMode) {
     //   dispatch(setTheme(theme))
     // },

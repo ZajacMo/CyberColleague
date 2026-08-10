@@ -27,7 +27,7 @@ const relevantDefinitions = SHORTCUT_DEFINITIONS.filter(
 
 @Injectable('ShortcutService')
 @ServicePhase(Phase.WhenReady)
-@DependsOn(['MainWindowService', 'SelectionService', 'SettingsWindowService'])
+@DependsOn(['MainWindowService', 'SettingsWindowService'])
 export class ShortcutService extends BaseService {
   private mainWindow: BrowserWindow | null = null
   private handlers = new Map<ShortcutPreferenceKey, ShortcutHandler>()
@@ -58,11 +58,6 @@ export class ShortcutService extends BaseService {
       application.get('SettingsWindowService').open('/settings/provider')
     })
 
-    this.handlers.set('shortcut.feature.quick_assistant.toggle_window', () => {
-      if (!application.get('PreferenceService').get('feature.quick_assistant.enabled')) return
-      application.get('QuickAssistantService').toggleQuickAssistant()
-    })
-
     this.handlers.set('shortcut.general.zoom_in', (window) => {
       if (window) handleZoomFactor([window], 0.1)
     })
@@ -73,14 +68,6 @@ export class ShortcutService extends BaseService {
 
     this.handlers.set('shortcut.general.zoom_reset', (window) => {
       if (window) handleZoomFactor([window], 0, true)
-    })
-
-    this.handlers.set('shortcut.feature.selection.toggle_enabled', () => {
-      application.get('SelectionService').toggleEnabled()
-    })
-
-    this.handlers.set('shortcut.feature.selection.get_text', () => {
-      application.get('SelectionService').processSelectTextByShortcut()
     })
   }
 

@@ -115,33 +115,6 @@ export const SHORTCUT_DEFINITIONS = [
     scope: 'renderer',
     category: 'topic',
     labelKey: 'toggle_show_topics'
-  }),
-  // ==================== Feature shortcuts ====================
-  defineShortcut({
-    key: 'shortcut.feature.quick_assistant.toggle_window',
-    scope: 'main',
-    category: 'feature.quick_assistant',
-    labelKey: 'quick_assistant',
-    global: true,
-    enabledWhen: 'feature.quick_assistant.enabled'
-  }),
-  defineShortcut({
-    key: 'shortcut.feature.selection.toggle_enabled',
-    scope: 'main',
-    category: 'feature.selection',
-    labelKey: 'selection_assistant_toggle',
-    global: true,
-    enabledWhen: 'feature.selection.enabled',
-    supportedPlatforms: ['darwin', 'win32']
-  }),
-  defineShortcut({
-    key: 'shortcut.feature.selection.get_text',
-    scope: 'main',
-    category: 'feature.selection',
-    labelKey: 'selection_assistant_select_text',
-    global: true,
-    enabledWhen: 'feature.selection.enabled',
-    supportedPlatforms: ['darwin', 'win32']
   })
 ] as const satisfies readonly ShortcutDefinition[]
 

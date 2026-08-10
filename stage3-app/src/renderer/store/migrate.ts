@@ -22,7 +22,6 @@ import {
   DEFAULT_TEMPERATURE,
   isMac
 } from '@renderer/config/constant'
-import { allMiniApps } from '@renderer/config/miniApps'
 import { isFunctionCallingModel, isNotSupportTextDeltaModel, qwenModel, SYSTEM_MODELS } from '@renderer/config/models'
 import { BUILTIN_OCR_PROVIDERS, BUILTIN_OCR_PROVIDERS_MAP, DEFAULT_OCR_PROVIDER } from '@renderer/config/ocr'
 import { SYSTEM_PROVIDERS } from '@renderer/config/providers'
@@ -51,7 +50,7 @@ import { API_SERVER_DEFAULTS } from '@shared/config/constant'
 import { defaultByPassRules } from '@shared/config/constant'
 import { TRANSLATE_PROMPT } from '@shared/config/prompts'
 import { DefaultPreferences } from '@shared/data/preference/preferenceSchemas'
-import { parseTranslateLangCode, type TranslateLangCode, UpgradeChannel } from '@shared/data/preference/preferenceTypes'
+import { parseTranslateLangCode, type TranslateLangCode } from '@shared/data/preference/preferenceTypes'
 import { isEmpty } from 'lodash'
 import { createMigrate } from 'redux-persist'
 
@@ -60,48 +59,10 @@ import { DEFAULT_TOOL_ORDER, DEFAULT_TOOL_ORDER_BY_SCOPE } from './inputTools'
 import { initialState as llmInitialState, moveProvider } from './llm'
 import { mcpSlice } from './mcp'
 import { initialState as notesInitialState } from './note'
-// import { defaultActionItems } from './selectionStore'
 import { initialState as settingsInitialState } from './settings'
 import { initialState as shortcutsInitialState } from './shortcuts'
 import { defaultWebSearchProviders } from './websearch'
 const logger = loggerService.withContext('Migrate')
-
-// remove logo base64 data to reduce the size of the state
-function removeMiniAppIconsFromState(state: RootState) {
-  if (state.minapps) {
-    state.minapps.enabled = state.minapps.enabled.map((app) => ({
-      ...app,
-      logo: undefined
-    }))
-    state.minapps.disabled = state.minapps.disabled.map((app) => ({
-      ...app,
-      logo: undefined
-    }))
-    state.minapps.pinned = state.minapps.pinned.map((app) => ({
-      ...app,
-      logo: undefined
-    }))
-  }
-}
-
-function removeMiniAppFromState(state: RootState, id: string) {
-  if (state.minapps) {
-    state.minapps.pinned = state.minapps.pinned.filter((app) => app.id !== id)
-    state.minapps.enabled = state.minapps.enabled.filter((app) => app.id !== id)
-    state.minapps.disabled = state.minapps.disabled.filter((app) => app.id !== id)
-  }
-}
-
-function addMiniApp(state: RootState, id: string) {
-  if (state.minapps) {
-    const app = allMiniApps.find((app) => app.id === id)
-    if (app) {
-      if (!state.minapps.enabled.find((app) => app.id === id)) {
-        state.minapps.enabled.push(app)
-      }
-    }
-  }
-}
 
 // add provider to state
 function addProvider(state: RootState, id: string) {
@@ -164,18 +125,6 @@ function updateWebSearchProvider(state: RootState, provider: Partial<WebSearchPr
       }
     }
   }
-}
-
-function addSelectionAction(state: RootState, id: string) {
-  // if (state.selectionStore && state.selectionStore.actionItems) {
-  //   if (!state.selectionStore.actionItems.some((item) => item.id === id)) {
-  //     const action = defaultActionItems.find((item) => item.id === id)
-  //     if (action) {
-  //       state.selectionStore.actionItems.push(action)
-  //     }
-  //   }
-  // }
-  return [state, id]
 }
 
 /**
@@ -903,9 +852,6 @@ const migrateConfig = {
         }
       })
 
-      state.settings.enableQuickAssistant = false
-      state.settings.clickTrayToShowQuickAssistant = true
-
       return state
     } catch (error) {
       return state
@@ -938,7 +884,6 @@ const migrateConfig = {
   },
   '59': (state: RootState) => {
     try {
-      addMiniApp(state, 'flowith')
       return state
     } catch (error) {
       return state
@@ -980,7 +925,6 @@ const migrateConfig = {
   },
   '63': (state: RootState) => {
     try {
-      addMiniApp(state, '3mintop')
       return state
     } catch (error) {
       return state
@@ -1008,7 +952,6 @@ const migrateConfig = {
     try {
       addProvider(state, 'gitee-ai')
       addProvider(state, 'ppio')
-      addMiniApp(state, 'aistudio')
       state.llm.providers = state.llm.providers.filter((provider) => provider.id !== 'graphrag-kylin-mountain')
 
       return state
@@ -1018,7 +961,6 @@ const migrateConfig = {
   },
   '67': (state: RootState) => {
     try {
-      addMiniApp(state, 'xiaoyi')
       addProvider(state, 'modelscope')
       addProvider(state, 'lmstudio')
       addProvider(state, 'perplexity')
@@ -1036,7 +978,6 @@ const migrateConfig = {
   },
   '68': (state: RootState) => {
     try {
-      addMiniApp(state, 'notebooklm')
       addProvider(state, 'modelscope')
       addProvider(state, 'lmstudio')
       return state
@@ -1046,7 +987,6 @@ const migrateConfig = {
   },
   '69': (state: RootState) => {
     try {
-      addMiniApp(state, 'coze')
       state.settings.gridColumns = 2
       state.settings.gridPopoverTrigger = 'hover'
       return state
@@ -1068,20 +1008,6 @@ const migrateConfig = {
   },
   '71': (state: RootState) => {
     try {
-      const appIds = ['dify', 'wpslingxi', 'lechat', 'abacus', 'lambdachat', 'baidu-ai-search']
-
-      if (state.minapps) {
-        appIds.forEach((id) => {
-          const app = allMiniApps.find((app) => app.id === id)
-          if (app) {
-            state.minapps.enabled.push(app)
-          }
-        })
-        // remove zhihu-zhiada
-        state.minapps.enabled = state.minapps.enabled.filter((app) => app.id !== 'zhihu-zhiada')
-        state.minapps.disabled = state.minapps.disabled.filter((app) => app.id !== 'zhihu-zhiada')
-      }
-
       state.settings.thoughtAutoCollapse = true
 
       return state
@@ -1091,8 +1017,6 @@ const migrateConfig = {
   },
   '72': (state: RootState) => {
     try {
-      addMiniApp(state, 'monica')
-
       // remove duplicate lmstudio providers
       const emptyLmStudioProviderIndex = state.llm.providers.findLastIndex(
         (provider) => provider.id === 'lmstudio' && provider.models.length === 0
@@ -1160,9 +1084,6 @@ const migrateConfig = {
   },
   '75': (state: RootState) => {
     try {
-      addMiniApp(state, 'you')
-      addMiniApp(state, 'cici')
-      addMiniApp(state, 'zhihu')
       return state
     } catch (error) {
       return state
@@ -1195,7 +1116,6 @@ const migrateConfig = {
     try {
       state.llm.providers = moveProvider(state.llm.providers, 'ppio', 9)
       state.llm.providers = moveProvider(state.llm.providers, 'infini', 10)
-      removeMiniAppIconsFromState(state)
       return state
     } catch (error) {
       return state
@@ -1270,7 +1190,6 @@ const migrateConfig = {
   '85': (state: RootState) => {
     try {
       // @ts-ignore eslint-disable-next-line
-      state.settings.autoCheckUpdate = !state.settings.manualUpdateCheck
       // @ts-ignore eslint-disable-next-line
       delete state.settings.manualUpdateCheck
       state.settings.gridPopoverTrigger = 'click'
@@ -1293,13 +1212,7 @@ const migrateConfig = {
     return state
   },
   '87': (state: RootState) => {
-    try {
-      state.settings.maxKeepAliveMinapps = 3
-      state.settings.showOpenedMinappsInSidebar = true
-      return state
-    } catch (error) {
-      return state
-    }
+    return state
   },
   '88': (state: RootState) => {
     try {
@@ -1317,7 +1230,6 @@ const migrateConfig = {
   },
   '89': (state: RootState) => {
     try {
-      removeMiniAppFromState(state, 'aistudio')
       return state
     } catch (error) {
       return state
@@ -1349,7 +1261,6 @@ const migrateConfig = {
   },
   '92': (state: RootState) => {
     try {
-      addMiniApp(state, 'dangbei')
       state.llm.providers = moveProvider(state.llm.providers, 'qiniu', 12)
       return state
     } catch (error) {
@@ -1409,7 +1320,6 @@ const migrateConfig = {
   },
   '97': (state: RootState) => {
     try {
-      addMiniApp(state, 'zai')
       state.settings.webdavMaxBackups = 0
       if (state.websearch && state.websearch.providers) {
         state.websearch.providers.forEach((provider) => {
@@ -1609,7 +1519,6 @@ const migrateConfig = {
   '105': (state: RootState) => {
     try {
       state.settings.notification = settingsInitialState.notification
-      addMiniApp(state, 'google')
       if (!state.settings.openAI) {
         state.settings.openAI = {
           // @ts-expect-error it's a removed type. migrated on 177
@@ -1635,15 +1544,7 @@ const migrateConfig = {
     }
   },
   '107': (state: RootState) => {
-    try {
-      if (state.paintings && !state.paintings.dmxapi_paintings) {
-        state.paintings.dmxapi_paintings = []
-      }
-      return state
-    } catch (error) {
-      logger.error('migrate 107 error', error as Error)
-      return state
-    }
+    return state
   },
   '108': (state: RootState) => {
     try {
@@ -1667,10 +1568,6 @@ const migrateConfig = {
   },
   '110': (state: RootState) => {
     try {
-      if (state.paintings && !state.paintings.tokenflux_paintings) {
-        state.paintings.tokenflux_paintings = []
-      }
-      state.settings.testPlan = false
       return state
     } catch (error) {
       logger.error('migrate 110 error', error as Error)
@@ -1679,7 +1576,6 @@ const migrateConfig = {
   },
   '111': (state: RootState) => {
     try {
-      addSelectionAction(state, 'quote')
       if (
         state.llm.translateModel.provider === 'silicon' &&
         state.llm.translateModel.id === 'meta-llama/Llama-3.3-70B-Instruct'
@@ -1789,7 +1685,6 @@ const migrateConfig = {
         delete state.websearch.contentLimit
       }
       if (state.settings) {
-        state.settings.testChannel = UpgradeChannel.LATEST
       }
 
       return state
@@ -2307,9 +2202,6 @@ const migrateConfig = {
           zhipuProvider.models = SYSTEM_MODELS.zhipu
         }
 
-        // Update default painting provider to zhipu
-        state.settings.defaultPaintingProvider = 'zhipu'
-
         // Add zhipu web search provider
         addWebSearchProvider(state, 'zhipu')
 
@@ -2330,34 +2222,7 @@ const migrateConfig = {
     }
   },
   '140': (state: RootState) => {
-    try {
-      // @ts-ignore
-      state.paintings = {
-        // @ts-ignore paintings
-        siliconflow_paintings: state?.paintings?.paintings || [],
-        // @ts-ignore DMXAPIPaintings
-        dmxapi_paintings: state?.paintings?.DMXAPIPaintings || [],
-        // @ts-ignore tokenFluxPaintings
-        tokenflux_paintings: state?.paintings?.tokenFluxPaintings || [],
-        zhipu_paintings: [],
-        // @ts-ignore generate
-        aihubmix_image_generate: state?.paintings?.generate || [],
-        // @ts-ignore remix
-        aihubmix_image_remix: state?.paintings?.remix || [],
-        // @ts-ignore edit
-        aihubmix_image_edit: state?.paintings?.edit || [],
-        // @ts-ignore upscale
-        aihubmix_image_upscale: state?.paintings?.upscale || [],
-        openai_image_generate: state?.paintings?.openai_image_generate || [],
-        openai_image_edit: state?.paintings?.openai_image_edit || [],
-        ovms_paintings: []
-      }
-
-      return state
-    } catch (error) {
-      logger.error('migrate 140 error', error as Error)
-      return state
-    }
+    return state
   },
   '141': (state: RootState) => {
     try {
@@ -2387,7 +2252,6 @@ const migrateConfig = {
   },
   '143': (state: RootState) => {
     try {
-      addMiniApp(state, 'longcat')
       return state
     } catch (error) {
       return state
@@ -2634,9 +2498,6 @@ const migrateConfig = {
   },
   '161': (state: RootState) => {
     try {
-      removeMiniAppFromState(state, 'nm-search')
-      removeMiniAppFromState(state, 'hika')
-      removeMiniAppFromState(state, 'hugging-chat')
       addProvider(state, 'cherryin')
       state.llm.providers = moveProvider(state.llm.providers, 'cherryin', 1)
       return state
@@ -2684,7 +2545,6 @@ const migrateConfig = {
     try {
       addProvider(state, 'sophnet')
       state.llm.providers = moveProvider(state.llm.providers, 'sophnet', 17)
-      state.settings.defaultPaintingProvider = 'cherryin'
       return state
     } catch (error) {
       logger.error('migrate 170 error', error as Error)
@@ -2717,14 +2577,9 @@ const migrateConfig = {
   '172': (state: RootState) => {
     try {
       // Add ling and huggingchat mini apps
-      addMiniApp(state, 'ling')
-      addMiniApp(state, 'huggingchat')
 
-      // Add ovocr provider and clear ovms paintings
+      // Add ovocr provider
       addOcrProvider(state, BUILTIN_OCR_PROVIDERS_MAP.ovocr)
-      if (isEmpty(state.paintings.ovms_paintings)) {
-        state.paintings.ovms_paintings = []
-      }
 
       // Migrate agents to assistants presets
       // @ts-ignore
@@ -2748,18 +2603,6 @@ const migrateConfig = {
           preset.settings.toolUseMode = DEFAULT_ASSISTANT_SETTINGS.toolUseMode
         }
       })
-
-      // Migrate sidebar icons
-      if (state.settings.sidebarIcons) {
-        state.settings.sidebarIcons.visible = state.settings.sidebarIcons.visible.map((icon) => {
-          // @ts-ignore
-          return icon === 'agents' ? 'store' : icon
-        })
-        state.settings.sidebarIcons.disabled = state.settings.sidebarIcons.disabled.map((icon) => {
-          // @ts-ignore
-          return icon === 'agents' ? 'store' : icon
-        })
-      }
 
       // Migrate llm providers
       state.llm.providers.forEach((provider) => {
@@ -3142,7 +2985,6 @@ const migrateConfig = {
           provider.anthropicApiHost = 'https://api.302.ai'
         }
       })
-      state.settings.readClipboardAtStartup = false
       logger.info('migrate 192 success')
       return state
     } catch (error) {
@@ -3180,8 +3022,6 @@ const migrateConfig = {
           assistant.defaultModel = qwenModel
         }
       })
-      // Initialize mini app region filter setting
-      state.settings.minAppRegion ??= 'auto'
       return state
     } catch (error) {
       logger.error('migrate 194 error', error as Error)
@@ -3189,47 +3029,12 @@ const migrateConfig = {
     }
   },
   '195': (state: RootState) => {
-    try {
-      if (state.settings && state.settings.sidebarIcons) {
-        // Add 'openclaw' to visible icons if not already present
-        if (!state.settings.sidebarIcons.visible.includes('openclaw')) {
-          state.settings.sidebarIcons.visible = [...state.settings.sidebarIcons.visible, 'openclaw']
-        }
-      }
-      logger.info('migrate 195 success')
-      return state
-    } catch (error) {
-      logger.error('migrate 195 error', error as Error)
-      return state
-    }
+    return state
   },
   '196': (state: RootState) => {
-    try {
-      if (state.paintings && !state.paintings.ppio_draw) {
-        state.paintings.ppio_draw = []
-      }
-      if (state.paintings && !state.paintings.ppio_edit) {
-        state.paintings.ppio_edit = []
-      }
-      logger.info('migrate 196 success')
-      return state
-    } catch (error) {
-      logger.error('migrate 196 error', error as Error)
-      return state
-    }
+    return state
   },
-  '197': (state: RootState) => {
-    try {
-      if (state.openclaw?.gatewayPort === 18789) {
-        state.openclaw.gatewayPort = 18790
-      }
-      logger.info('migrate 197 success')
-      return state
-    } catch (error) {
-      logger.error('migrate 197 error', error as Error)
-      return state
-    }
-  },
+  '197': (state: RootState) => state,
   '198': (state: RootState) => {
     try {
       state.llm.providers.forEach((provider) => {
@@ -3261,19 +3066,6 @@ const migrateConfig = {
         }
       })
 
-      // Migrate minimax app id to hailuo
-      if (state.minapps) {
-        const lists: Array<'enabled' | 'disabled' | 'pinned'> = ['enabled', 'disabled', 'pinned']
-        lists.forEach((list) => {
-          state.minapps[list] = state.minapps[list].map((app) =>
-            app.id === 'minimax' ? { ...app, id: 'hailuo' } : app
-          )
-        })
-      }
-      // Add new MiniMax Agent apps
-      addMiniApp(state, 'minimax-agent')
-      addMiniApp(state, 'minimax-agent-global')
-      addMiniApp(state, 'ima')
       // Add new providers: minimax-global and zai
       addProvider(state, 'minimax-global')
       addProvider(state, 'zai')
@@ -3312,37 +3104,7 @@ const migrateConfig = {
     }
   },
   '203': (state: RootState) => {
-    try {
-      if (state.settings && state.settings.sidebarIcons) {
-        // Add 'agents' to visible icons if not already present
-        if (!state.settings.sidebarIcons.visible.includes('agents')) {
-          // Insert after 'assistants' if present, otherwise append
-          const assistantsIndex = state.settings.sidebarIcons.visible.indexOf('assistants')
-          if (assistantsIndex !== -1) {
-            state.settings.sidebarIcons.visible = [
-              ...state.settings.sidebarIcons.visible.slice(0, assistantsIndex + 1),
-              'agents',
-              ...state.settings.sidebarIcons.visible.slice(assistantsIndex + 1)
-            ]
-          } else {
-            state.settings.sidebarIcons.visible = [...state.settings.sidebarIcons.visible, 'agents']
-          }
-        }
-      }
-
-      // Add 'agents' tab if not already present
-      if (state.tabs && !state.tabs.tabs.some((tab: { id: string }) => tab.id === 'agents')) {
-        const homeIndex = state.tabs.tabs.findIndex((tab: { id: string }) => tab.id === 'home')
-        const insertIndex = homeIndex !== -1 ? homeIndex + 1 : state.tabs.tabs.length
-        state.tabs.tabs.splice(insertIndex, 0, { id: 'agents', path: '/agents' })
-      }
-
-      logger.info('migrate 203 success')
-      return state
-    } catch (error) {
-      logger.error('migrate 203 error', error as Error)
-      return state
-    }
+    return state
   },
   '204': (state: RootState) => {
     try {

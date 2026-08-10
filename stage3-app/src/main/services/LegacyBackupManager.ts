@@ -163,7 +163,7 @@ class BackupManager {
     return {
       version: 6,
       timestamp: Date.now(),
-      appName: 'Cherry Studio',
+      appName: 'CyberColleague',
       appVersion: app.getVersion(),
       platform: process.platform,
       arch: process.arch
@@ -594,9 +594,9 @@ class BackupManager {
       const metadataPath = path.join(this.tempDir, 'metadata.json')
       const metadata = await fs.readJson(metadataPath)
 
-      // Validate appName to ensure backup is from Cherry Studio
-      if (metadata.appName !== 'Cherry Studio') {
-        throw new Error('This backup file is not from Cherry Studio and cannot be restored')
+      // Accept CyberColleague backups and imports from the original desktop foundation.
+      if (!['CyberColleague', 'Cherry Studio'].includes(metadata.appName)) {
+        throw new Error('This backup file is not compatible with CyberColleague')
       }
 
       // Warn about cross-platform restore
@@ -758,7 +758,7 @@ class BackupManager {
    * @returns Result from restore operation
    */
   async restoreFromWebdav(_: Electron.IpcMainInvokeEvent, webdavConfig: WebDavConfig) {
-    const filename = webdavConfig.fileName || 'cherry-studio.backup.zip'
+    const filename = webdavConfig.fileName || 'cybercolleague.backup.zip'
     const webdavClient = this.getWebDavInstance(webdavConfig)
     try {
       const retrievedFile = await webdavClient.getFileContents(filename)
@@ -1254,8 +1254,8 @@ class BackupManager {
       .replace(/[-:T.Z]/g, '')
       .slice(0, 14)
 
-    const fileName = `cherry-studio.${timestamp}.zip`
-    const tempPath = path.join(app.getPath('temp'), 'cherry-studio', 'lan-transfer')
+    const fileName = `cybercolleague.${timestamp}.zip`
+    const tempPath = path.join(app.getPath('temp'), 'cybercolleague', 'lan-transfer')
     const targetPath = destinationPath || tempPath
 
     // Ensure temp directory exists

@@ -38,7 +38,7 @@ env/
 .env.local
 
 # Data
-data/
+/data/
 .cybercolleague/
 *.db
 *.sqlite

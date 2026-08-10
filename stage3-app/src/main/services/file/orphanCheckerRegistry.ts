@@ -20,7 +20,6 @@
 import { application } from '@application'
 import { knowledgeItemTable } from '@data/db/schemas/knowledge'
 import { messageTable } from '@data/db/schemas/message'
-import { paintingTable } from '@data/db/schemas/painting'
 import { loggerService } from '@logger'
 import type { FileRefSourceType } from '@shared/data/types/file'
 import { inArray } from 'drizzle-orm'
@@ -94,23 +93,6 @@ export const chatMessageChecker: SourceTypeChecker<'chat_message'> = {
   }
 }
 
-export const paintingChecker: SourceTypeChecker<'painting'> = {
-  sourceType: 'painting',
-  checkExists: async (sourceIds) => {
-    if (sourceIds.length === 0) return new Set()
-    const db = application.get('DbService').getDb()
-    const alive = new Set<string>()
-    for (let i = 0; i < sourceIds.length; i += SQLITE_INARRAY_CHUNK) {
-      const chunk = sourceIds.slice(i, i + SQLITE_INARRAY_CHUNK)
-      const rows = await runWithBusyRetry(() =>
-        db.select({ id: paintingTable.id }).from(paintingTable).where(inArray(paintingTable.id, chunk))
-      )
-      for (const r of rows) alive.add(r.id)
-    }
-    return alive
-  }
-}
-
 async function runWithBusyRetry<T>(op: () => Promise<T>): Promise<T> {
   try {
     return await op()
@@ -147,8 +129,7 @@ export function createDefaultOrphanCheckerRegistry(): OrphanCheckerRegistry {
   return {
     temp_session: tempSessionChecker,
     knowledge_item: knowledgeItemChecker,
-    chat_message: chatMessageChecker,
-    painting: paintingChecker
+    chat_message: chatMessageChecker
   }
 }
 

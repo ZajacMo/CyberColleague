@@ -15,7 +15,7 @@ export { TopicType }
 
 const logger = loggerService.withContext('InputbarToolsRegistry')
 
-export type InputbarScope = TopicType | 'quick-assistant'
+export type InputbarScope = TopicType
 
 export interface InputbarScopeConfig {
   placeholder?: string

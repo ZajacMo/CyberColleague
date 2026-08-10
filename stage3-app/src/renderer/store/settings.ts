@@ -35,8 +35,7 @@ import type {
   SidebarIcon,
   TranslateLangCode
 } from '@shared/data/preference/preferenceTypes'
-import { parseTranslateLangCode, ThemeMode, UpgradeChannel } from '@shared/data/preference/preferenceTypes'
-import type { MiniAppRegionFilter } from '@shared/data/types/miniApp'
+import { parseTranslateLangCode, ThemeMode } from '@shared/data/preference/preferenceTypes'
 import { v4 as uuid } from 'uuid'
 
 import type { RemoteSyncState } from './backup'
@@ -87,9 +86,6 @@ export interface SettingsState {
   pasteLongTextAsFile: boolean
   pasteLongTextThreshold: number
   clickAssistantToShowTopic: boolean
-  autoCheckUpdate: boolean
-  testPlan: boolean
-  testChannel: UpgradeChannel
   renderInputMessageAsMarkdown: boolean
   // 代码执行
   codeExecution: {
@@ -153,11 +149,7 @@ export interface SettingsState {
     disabled: SidebarIcon[]
   }
   narrowMode: boolean
-  // QuickAssistant
-  enableQuickAssistant: boolean
-  clickTrayToShowQuickAssistant: boolean
   multiModelMessageStyle: MultiModelMessageStyle
-  readClipboardAtStartup: boolean
   notionDatabaseID: string | null
   notionApiKey: string | null
   notionPageNameKey: string | null
@@ -186,12 +178,6 @@ export interface SettingsState {
   siyuanRootPath: string | null
   // 订阅的助手地址
   agentssubscribeUrl: string | null
-  // MiniApps
-  maxKeepAliveMinapps: number
-  showOpenedMinappsInSidebar: boolean
-  minappsOpenLinkExternal: boolean
-  /** Mini app region filter: 'auto' (detect from IP), 'CN', or 'Global' */
-  minAppRegion: MiniAppRegionFilter
   // 隐私设置
   enableDataCollection: boolean
   enableSpellCheck: boolean
@@ -237,7 +223,6 @@ export interface SettingsState {
   localBackupSyncInterval: number
   localBackupMaxBackups: number
   localBackupSkipBackupFile: boolean
-  defaultPaintingProvider: string
   s3: S3Config
   // Developer mode
   enableDeveloperMode: boolean
@@ -285,9 +270,6 @@ export const initialState: SettingsState = {
   pasteLongTextAsFile: false,
   pasteLongTextThreshold: 1500,
   clickAssistantToShowTopic: true,
-  autoCheckUpdate: true,
-  testPlan: false,
-  testChannel: UpgradeChannel.LATEST,
   renderInputMessageAsMarkdown: false,
   codeExecution: {
     enabled: false,
@@ -327,7 +309,7 @@ export const initialState: SettingsState = {
   webdavHost: '',
   webdavUser: '',
   webdavPass: '',
-  webdavPath: '/cherry-studio',
+  webdavPath: '/cybercolleague',
   webdavAutoSync: false,
   webdavSyncInterval: 0,
   webdavMaxBackups: 0,
@@ -344,9 +326,6 @@ export const initialState: SettingsState = {
     disabled: []
   },
   narrowMode: false,
-  enableQuickAssistant: false,
-  clickTrayToShowQuickAssistant: false,
-  readClipboardAtStartup: true,
   multiModelMessageStyle: 'horizontal',
   notionDatabaseID: '',
   notionApiKey: '',
@@ -373,11 +352,6 @@ export const initialState: SettingsState = {
   siyuanBoxId: null,
   siyuanRootPath: null,
   agentssubscribeUrl: '',
-  // MiniApps
-  maxKeepAliveMinapps: 3,
-  showOpenedMinappsInSidebar: true,
-  minappsOpenLinkExternal: false,
-  minAppRegion: 'auto',
   enableDataCollection: false,
   enableSpellCheck: false,
   spellCheckLanguages: [],
@@ -422,7 +396,6 @@ export const initialState: SettingsState = {
   localBackupSyncInterval: 0,
   localBackupMaxBackups: 0,
   localBackupSkipBackupFile: false,
-  defaultPaintingProvider: 'cherryin',
   s3: {
     endpoint: '',
     region: '',
@@ -543,15 +516,6 @@ const settingsSlice = createSlice({
     // },
     // setPasteLongTextAsFile: (state, action: PayloadAction<boolean>) => {
     //   state.pasteLongTextAsFile = action.payload
-    // },
-    // setAutoCheckUpdate: (state, action: PayloadAction<boolean>) => {
-    //   state.autoCheckUpdate = action.payload
-    // },
-    // setTestPlan: (state, action: PayloadAction<boolean>) => {
-    //   state.testPlan = action.payload
-    // },
-    // setTestChannel: (state, action: PayloadAction<UpgradeChannel>) => {
-    //   state.testChannel = action.payload
     // },
     // setRenderInputMessageAsMarkdown: (state, action: PayloadAction<boolean>) => {
     //   state.renderInputMessageAsMarkdown = action.payload
@@ -701,15 +665,6 @@ const settingsSlice = createSlice({
     // setNarrowMode: (state, action: PayloadAction<boolean>) => {
     //   state.narrowMode = action.payload
     // },
-    // setClickTrayToShowQuickAssistant: (state, action: PayloadAction<boolean>) => {
-    //   state.clickTrayToShowQuickAssistant = action.payload
-    // },
-    // setEnableQuickAssistant: (state, action: PayloadAction<boolean>) => {
-    //   state.enableQuickAssistant = action.payload
-    // },
-    // setReadClipboardAtStartup: (state, action: PayloadAction<boolean>) => {
-    //   state.readClipboardAtStartup = action.payload
-    // },
     // setMultiModelMessageStyle: (state, action: PayloadAction<'horizontal' | 'vertical' | 'fold' | 'grid'>) => {
     //   state.multiModelMessageStyle = action.payload
     // },
@@ -798,11 +753,7 @@ const settingsSlice = createSlice({
     //   state.showOpenedMinappsInSidebar = action.payload
     // },
     // setMinappsOpenLinkExternal: (state, action: PayloadAction<boolean>) => {
-    //   state.minappsOpenLinkExternal = action.payload
     // },
-    setMinAppRegion: (state, action: PayloadAction<MiniAppRegionFilter>) => {
-      state.minAppRegion = action.payload
-    },
     // setEnableDataCollection: (state, action: PayloadAction<boolean>) => {
     //   state.enableDataCollection = action.payload
     // },
@@ -861,9 +812,6 @@ const settingsSlice = createSlice({
     // setLocalBackupSkipBackupFile: (state, action: PayloadAction<boolean>) => {
     //   state.localBackupSkipBackupFile = action.payload
     // },
-    setDefaultPaintingProvider: (state, action: PayloadAction<string>) => {
-      state.defaultPaintingProvider = action.payload
-    },
     // setS3: (state, action: PayloadAction<S3Config>) => {
     //   state.s3 = action.payload
     // },
@@ -933,9 +881,6 @@ export const {
   // setPinTopicsToTop,
   // setAssistantIconType,
   // setPasteLongTextAsFile,
-  // setAutoCheckUpdate,
-  // setTestPlan,
-  // setTestChannel,
   // setRenderInputMessageAsMarkdown,
   // setClickAssistantToShowTopic,
   // setSkipBackupFile,
@@ -971,9 +916,6 @@ export const {
   // setTopicNamingPrompt,
   // setSidebarIcons,
   // setNarrowMode,
-  // setClickTrayToShowQuickAssistant,
-  // setEnableQuickAssistant,
-  // setReadClipboardAtStartup,
   // setMultiModelMessageStyle,
   // setNotionDatabaseID,
   // setNotionApiKey,
@@ -1002,7 +944,6 @@ export const {
   // setMaxKeepAliveMinapps,
   // setShowOpenedMinappsInSidebar,
   // setMinappsOpenLinkExternal,
-  setMinAppRegion,
   // setEnableDataCollection,
   // setEnableSpellCheck,
   // setSpellCheckLanguages,
@@ -1022,7 +963,6 @@ export const {
   // setLocalBackupSyncInterval,
   // setLocalBackupMaxBackups,
   // setLocalBackupSkipBackupFile,
-  setDefaultPaintingProvider,
   // setS3,
   // setS3Partial,
   // setEnableDeveloperMode,

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 ALLOWED_DIMENSIONS = (
     "file_change",
     "run_command",
@@ -56,7 +55,7 @@ def normalize_boundary(value: Any) -> dict[str, str]:
         return merged
     if isinstance(value, str) and value.strip():
         legacy_mode = "ask" if _matches_legacy_confirmation(value) else "auto"
-        return {dimension: legacy_mode for dimension in ALLOWED_DIMENSIONS} | {
+        return dict.fromkeys(ALLOWED_DIMENSIONS, legacy_mode) | {
             "spend_money": "ask",
             "deploy": "ask",
             "external_message": "ask",

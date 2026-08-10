@@ -4,13 +4,8 @@ export enum IpcChannel {
   App_SetLaunchOnBoot = 'app:set-launch-on-boot',
   App_SetEnableSpellCheck = 'app:set-enable-spell-check',
   App_SetSpellCheckLanguages = 'app:set-spell-check-languages',
-  App_CheckForUpdate = 'app:check-for-update',
-  App_QuitAndInstall = 'app:quit-and-install',
   Application_Quit = 'application:quit',
   App_Info = 'app:info',
-  App_SetAutoUpdate = 'app:set-auto-update',
-  App_SetTestPlan = 'app:set-test-plan',
-  App_SetTestChannel = 'app:set-test-channel',
   App_HandleZoomFactor = 'app:handle-zoom-factor',
   App_Select = 'app:select',
   App_HasWritePermission = 'app:has-write-permission',
@@ -53,18 +48,10 @@ export enum IpcChannel {
   Open_Path = 'open:path',
   Open_Website = 'open:website',
 
-  MiniApp = 'mini-app',
-
   Config_Set = 'config:set',
   Config_Get = 'config:get',
 
   // Quick Assistant
-  QuickAssistant_Show = 'quick-assistant:show',
-  QuickAssistant_Hide = 'quick-assistant:hide',
-  QuickAssistant_Close = 'quick-assistant:close',
-  QuickAssistant_Toggle = 'quick-assistant:toggle',
-  QuickAssistant_SetPin = 'quick-assistant:set-pin',
-  QuickAssistant_Shown = 'quick-assistant:shown',
 
   // Mcp
   Mcp_AddServer = 'mcp:add-server',
@@ -329,13 +316,6 @@ export enum IpcChannel {
   DataMigrateProgress = 'data-migrate-progress',
   NativeThemeUpdated = 'native-theme:updated',
   RestoreProgress = 'restore-progress',
-  UpdateError = 'update-error',
-  UpdateAvailable = 'update-available',
-  UpdateNotAvailable = 'update-not-available',
-  DownloadProgress = 'download-progress',
-  UpdateDownloaded = 'update-downloaded',
-  DownloadUpdate = 'download-update',
-
   DirectoryProcessingPercent = 'directory-processing-percent',
 
   // Search Window
@@ -349,16 +329,6 @@ export enum IpcChannel {
   // Web Search
   WebSearch_SearchKeywords = 'web-search:search-keywords',
   WebSearch_FetchUrls = 'web-search:fetch-urls',
-
-  //Selection Assistant
-  Selection_TextSelected = 'selection:text-selected',
-  Selection_ToolbarHide = 'selection:toolbar-hide',
-  Selection_ToolbarVisibilityChange = 'selection:toolbar-visibility-change',
-  Selection_ToolbarDetermineSize = 'selection:toolbar-determine-size',
-  Selection_WriteToClipboard = 'selection:write-to-clipboard',
-  Selection_ActionWindowPin = 'selection:action-window-pin',
-  Selection_ProcessAction = 'selection:process-action',
-  Selection_GetLinuxEnvInfo = 'selection:get-linux-env-info',
 
   // Data: Preference
   Preference_Get = 'preference:get',
@@ -452,21 +422,6 @@ export enum IpcChannel {
   LanTransfer_ClientEvent = 'lan-transfer:client-event',
   LanTransfer_SendFile = 'lan-transfer:send-file',
   LanTransfer_CancelTransfer = 'lan-transfer:cancel-transfer',
-
-  // OpenClaw
-  OpenClaw_CheckInstalled = 'openclaw:check-installed',
-  OpenClaw_Install = 'openclaw:install',
-  OpenClaw_Uninstall = 'openclaw:uninstall',
-  OpenClaw_InstallProgress = 'openclaw:install-progress',
-  OpenClaw_StartGateway = 'openclaw:start-gateway',
-  OpenClaw_StopGateway = 'openclaw:stop-gateway',
-  OpenClaw_GetStatus = 'openclaw:get-status',
-  OpenClaw_CheckHealth = 'openclaw:check-health',
-  OpenClaw_GetDashboardUrl = 'openclaw:get-dashboard-url',
-  OpenClaw_SyncConfig = 'openclaw:sync-config',
-  OpenClaw_GetChannels = 'openclaw:get-channels',
-  OpenClaw_CheckUpdate = 'openclaw:check-update',
-  OpenClaw_PerformUpdate = 'openclaw:perform-update',
 
   // Analytics
   Analytics_TrackTokenUsage = 'analytics:track-token-usage',

@@ -115,7 +115,6 @@ import { O3Icon } from './o3'
 import { OcoolaiIcon } from './ocoolai'
 import { OllamaIcon } from './ollama'
 import { OpenaiIcon } from './openai'
-import { OpenclawIcon } from './openclaw'
 import { OpenrouterIcon } from './openrouter'
 import { PaddleocrIcon } from './paddleocr'
 import { PerplexityIcon } from './perplexity'
@@ -276,7 +275,6 @@ export const PROVIDER_ICON_CATALOG = {
   ocoolai: OcoolaiIcon,
   ollama: OllamaIcon,
   openai: OpenaiIcon,
-  openclaw: OpenclawIcon,
   openrouter: OpenrouterIcon,
   paddleocr: PaddleocrIcon,
   perplexity: PerplexityIcon,

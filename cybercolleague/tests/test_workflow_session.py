@@ -1,8 +1,8 @@
 """Tests for the high-level workflow session bridge."""
 
 from cybercolleague.context import (
-    ContextEventStatus,
     ContextEventLog,
+    ContextEventStatus,
     ContextEventType,
     ContextImportance,
     ContextRole,
@@ -127,7 +127,8 @@ class TestWorkflowSession:
         session.add_user_goal("Add a context bridge")
         active_questions = get_active_session_questions(session)
         answered_question = next(
-            question.question for question in active_questions
+            question.question
+            for question in active_questions
             if question.id == "missing_expected_output"
         )
         item = session.answer_question("missing_expected_output", "代码和简短说明")
@@ -149,8 +150,7 @@ class TestWorkflowSession:
         session.answer_question("missing_expected_output", "代码和简短说明")
         asked_events = session.events.get_by_correlation("missing_expected_output")
         assistant_event = next(
-            event for event in asked_events
-            if event.event_type == ContextEventType.ASSISTANT_ASKED
+            event for event in asked_events if event.event_type == ContextEventType.ASSISTANT_ASKED
         )
 
         assert assistant_event.status == ContextEventStatus.APPLIED

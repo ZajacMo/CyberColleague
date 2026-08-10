@@ -428,15 +428,15 @@ export class ChannelMessageHandler {
         command: command.command,
         error: error instanceof Error ? error.message : String(error)
       })
+    }
+  }
+
   /**
    * Route steering commands (/pause, /resume, /stop, /status) to the
    * Python bridge so channel users can steer live desktop execution.
    */
-  private async handleSteeringCommand(
-    adapter: ChannelAdapter,
-    command: ChannelCommandEvent
-  ): Promise<void> {
-    const bridgeMethod = `execution_${command.command}` as string
+  private async handleSteeringCommand(adapter: ChannelAdapter, command: ChannelCommandEvent): Promise<void> {
+    const bridgeMethod = `execution_${command.command}`
     const methodLabel =
       command.command === 'pause'
         ? 'Pausing'

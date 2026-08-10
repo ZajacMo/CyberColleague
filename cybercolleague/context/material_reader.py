@@ -161,9 +161,7 @@ class ImageReader(MaterialReader):
 
     def can_read(self, item: ContextItem) -> bool:
         """Return whether this item is a local image path."""
-        return item.source in {ContextSource.IMAGE, ContextSource.SCREEN} and bool(
-            item.uri_or_path
-        )
+        return item.source in {ContextSource.IMAGE, ContextSource.SCREEN} and bool(item.uri_or_path)
 
     def read(self, item: ContextItem) -> ReadResult:
         """Describe a local image, gracefully handling missing vision capability."""
@@ -245,8 +243,7 @@ def _read_docx_archive(archive: zipfile.ZipFile) -> str:
     names = [
         name
         for name in archive.namelist()
-        if name == "word/document.xml"
-        or re.fullmatch(r"word/(?:header|footer)\d+\.xml", name)
+        if name == "word/document.xml" or re.fullmatch(r"word/(?:header|footer)\d+\.xml", name)
     ]
     parts = [_xml_text(archive.read(name), paragraph_breaks=True) for name in sorted(names)]
     return "\n".join(part for part in parts if part)
@@ -308,7 +305,9 @@ def _xml_text(xml_bytes: bytes, *, paragraph_breaks: bool = False) -> str:
 
     paragraphs: list[str] = []
     for paragraph in _elements(root, "p"):
-        value = "".join(node.text or "" for node in paragraph.iter() if _local_name(node.tag) == "t")
+        value = "".join(
+            node.text or "" for node in paragraph.iter() if _local_name(node.tag) == "t"
+        )
         if value.strip():
             paragraphs.append(value.strip())
     return "\n".join(paragraphs)

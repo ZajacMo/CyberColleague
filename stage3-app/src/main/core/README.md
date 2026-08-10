@@ -15,7 +15,7 @@ Core services are things the app needs to function as an Electron application â€
 
 ## What does NOT belong here
 
-- Anything tied to what Cherry Studio specifically does (AI, conversations, models, topics, assistants, knowledge bases, MCP, etc.)
+- Anything tied to CyberColleague product features (AI, conversations, models, topics, assistants, knowledge bases, MCP, etc.)
 - Business data schemas, repositories, or services
 - UI-specific logic
 - Feature-specific utilities
@@ -36,15 +36,12 @@ terminology across the codebase.
 The lifecycle stages (Background / BeforeReady / WhenReady) run *inside*
 the bootstrap phase, not as separate top-level phases.
 
-The legacy file `src/main/bootstrap.ts` predates this vocabulary and is
-no longer imported anywhere. It will be removed in a follow-up cleanup PR.
-
 ## Current modules
 
-| Module | Description | Reference Docs |
-|--------|-------------|----------------|
-| `application/` | Application singleton, service registry, bootstrap orchestration | [Lifecycle Reference](../../../docs/references/lifecycle/README.md) |
-| `lifecycle/` | IoC container, service lifecycle management, phased bootstrap | [Lifecycle Reference](../../../docs/references/lifecycle/README.md) |
-| `logger/` | Winston-based logging service (preboot singleton, consumed via `@logger` alias) | [logging.md](../../../docs/guides/logging.md) |
+| Module | Description |
+|--------|-------------|
+| `application/` | Application singleton, service registry, bootstrap orchestration |
+| `lifecycle/` | IoC container, service lifecycle management, phased bootstrap |
+| `logger/` | Winston-based logging service (preboot singleton, consumed via `@logger` alias) |
 | `paths/` | Path registry: single source of truth for all main-process filesystem paths | [paths/README.md](./paths/README.md) |
 | `preboot/` | Pre-bootstrap synchronous setup (userData resolution, etc.) | [preboot/README.md](./preboot/README.md) |

@@ -3,22 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import tempfile
 from pathlib import Path
 
 import pytest
 
 from cybercolleague.memory.consolidator import MemoryConfig, MemoryConsolidator
 from cybercolleague.memory.stores import (
-    ContactEntry,
     ContactStore,
-    KnowledgeEntry,
     KnowledgeStore,
-    TaskEntry,
     TaskStore,
     recall_all_text,
 )
-
 
 # ── KnowledgeStore ────────────────────────────────────────────────────
 
@@ -232,9 +227,7 @@ class TestMemoryConsolidator:
 ```"""
 
         config = MemoryConfig(chunk_size=2, knowledge=True, contacts=False, tasks=False)
-        consolidator = MemoryConsolidator(
-            task_id="test-extract", llm_call=fake_llm, config=config
-        )
+        consolidator = MemoryConsolidator(task_id="test-extract", llm_call=fake_llm, config=config)
         consolidator.feed({"role": "user", "content": "I always use Python"})
         consolidator.feed({"role": "assistant", "content": "Noted, Python it is"})
         result = await consolidator.flush()

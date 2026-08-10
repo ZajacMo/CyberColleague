@@ -1,145 +1,30 @@
-# Shared Brain Session Architecture
+# 共享任务大脑
 
-CyberColleague is moving from a staged prompt builder to a long-running task
-brain. The three phases are work modes inside one shared session, not separate
-agents that pass a final prompt to each other.
+共享任务大脑是信息摄取、深入研究和执行验证之间唯一的状态源。
 
-## North Star
+## 状态内容
 
-CyberColleague should act as the collaboration brain on top of Cherry Studio:
+- 目标、范围、交付物与当前阶段；
+- 用户口述、屏幕、文件和外部研究形成的事实与来源；
+- 未知、部分确认、冲突与已确认的动态信息项；
+- 阻塞问题、用户答案、风险授权和停止条件；
+- 执行步骤、工具结果、验证证据、返工原因与最终交付；
+- 可恢复的工作记忆、项目记忆和长期偏好。
 
-- Cherry Studio provides desktop UI, chat, providers, MCP, permissions, and
-  agent execution.
-- CyberColleague provides task intake, context understanding, phased
-  clarification, execution boundaries, workflow state, and handoff.
-- Hermes-compatible memory provides long-term user, project, decision, and
-  lesson memory. The current implementation reads Hermes built-in memory files
-  when present and uses Cherry agent workspace memory as the local journal.
+## 不变量
 
-## Three Phases, One Brain
+1. 新任务不会继承旧任务的目标、清单或语音段。
+2. 看到当前屏幕不等于读完文件；结论必须标记来源与置信度。
+3. 已处理、已转写、已理解和已验证是四种不同状态。
+4. 简单且可逆的明确任务无需为了填满模板而追问。
+5. 高风险任务在模型不可用时不能自动达到 95% 准备度。
+6. 阶段三读取完整任务大脑，不把“好的，开始执行”当作新目标。
+7. 只有验证通过的结果可以进入交付状态。
 
-| Phase | Mode | Purpose | Writes to |
-|---|---|---|---|
-| Phase 1 | `quick_intake` | Fast video/screen/user intake and first-layer questions | working/context memory |
-| Phase 2 | `deep_research` | Deep material reading, risk discovery, deeper questions, Hermes recall | research/long-term memory |
-| Phase 3 | `execution` | Delegate to Cherry tools/agents, verify, deliver, and record outcomes | execution/working memory |
+## 实现位置
 
-All phases read and write the same `BrainSession`, which inherits the existing
-`WorkflowSession` state:
-
-- `WorkSession`: goal, lifecycle status, facts, questions, steps, interrupt
-  budget.
-- `WorkspaceContext`: screen, file, document, user, research, execution, and
-  Hermes-derived memory items.
-- `ContextEventLog`: append-only timeline of questions, answers, tool calls,
-  checkpoints, verification, review, and delivery.
-- `DigestionQueue`: deferred phase-2 questions.
-
-## Memory Layers
-
-`BrainSession.remember()` stores each memory as a normal context item with two
-metadata fields:
-
-- `brain_phase`: `quick_intake`, `deep_research`, or `execution`.
-- `memory_layer`: `working`, `context`, `research`, `execution`, or
-  `long_term`.
-
-This keeps the system compatible with existing workflow persistence, status,
-handoff, and API code while making phase-specific recall explicit.
-
-## Execution Contract
-
-Phase 3 must not consume a one-off generated prompt as its only state. It should
-consume a shared brain handoff:
-
-```text
-BrainSession.build_brain_handoff()
-  -> goal
-  -> current phase
-  -> known facts
-  -> open questions
-  -> memory grouped by layer
-  -> existing agent context
-```
-
-Cherry Studio agents and Hermes-backed agents should treat that handoff as a
-view into the live task brain. Tool results, verification, user review, and
-delivery must be written back to the same session.
-
-## Hermes-Compatible Memory Role
-
-Hermes memory should be attached as the long-term memory provider, not as a
-replacement for the workflow state:
-
-- Recall before asking the user.
-- Store stable user/project decisions in long-term memory.
-- Store one-off progress and lessons in an episodic journal.
-- Feed relevant long-term facts back into `BrainSession` as `long_term` memory
-  items with provider metadata.
-
-Current status: the stage3 Cherry MCP server exposes `brain_recall_long_term`,
-which reads Hermes built-in `MEMORY.md` and `USER.md` from
-`~/.hermes/memories/` (or `CYBERCOLLEAGUE_HERMES_MEMORY_DIR`) plus the current
-agent workspace `memory/FACT.md` and `memory/JOURNAL.jsonl`. Matched recall is
-written into the shared `BrainSession` as pinned `long_term` memory. This gives
-the three-phase brain a usable Hermes memory path now, while keeping the
-provider boundary clean for later Hermes external memory providers.
-
-## Current Implementation Step
-
-The current code step introduces:
-
-- `BrainPhase`
-- `BrainMemoryLayer`
-- `BrainSession`
-- `BrainSession.remember()`
-- `BrainSession.recall_memory()`
-- `BrainSession.build_brain_handoff()`
-- `WorkflowService.start_brain()`
-- `WorkflowService.set_brain_phase()`
-- `WorkflowService.remember_brain_memory()`
-- `WorkflowService.get_brain_handoff()`
-- Stage3 Cherry MCP `brain_recall_long_term`
-
-The existing `WorkflowSession` remains intact. Persisted workflow snapshots can
-be lifted into a `BrainSession` view with `as_brain_session()`, so old sessions
-and new brain sessions share the same storage model.
-
-## Product Entry Points
-
-CLI:
-
-```bash
-uv run cybercolleague workflow brain-start --goal "Complete the current project"
-uv run cybercolleague workflow brain-phase --id <session_id> --phase deep_research
-uv run cybercolleague workflow brain-memory \
-  --id <session_id> \
-  --layer research \
-  --phase deep_research \
-  --text "Hermes should recall durable project decisions before asking."
-uv run cybercolleague workflow brain-handoff --id <session_id>
-```
-
-HTTP API:
-
-```text
-POST /api/workflows/brain
-GET  /api/workflows/brain/latest
-GET  /api/workflows/{session_id}/brain
-POST /api/workflows/{session_id}/brain/phase
-POST /api/workflows/{session_id}/brain/memory
-```
-
-JSON-RPC bridge methods for Cherry Studio:
-
-```text
-brain_start
-brain_handoff
-brain_phase
-brain_memory
-brain_recall_long_term
-```
-
-These entry points are intentionally thin. The next product milestone is to
-wire them into Cherry Studio's agent/MCP surface so execution agents consume
-`brain_handoff` and write results back into the same brain.
+- Python：`cybercolleague/workflow/brain.py`、`session.py`、`information_checklist.py`、`live_session.py`。
+- 持久化 bridge：`cybercolleague/bridge.py`、`bridge_state.py`。
+- Electron 协调：`stage3-app/src/main/services/CyberColleagueService.ts`。
+- 内部 MCP：`stage3-app/src/main/mcpServers/cybercolleague.ts`。
+- 执行器：`stage3-app/src/main/services/cybercolleague/ManagedExecutor.ts`。

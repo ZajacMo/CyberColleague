@@ -6,11 +6,10 @@ import React, { useCallback, useEffect, useRef } from 'react'
 
 import { getSidebarLayout, SIDEBAR_ICON_WIDTH, SIDEBAR_VERTICAL_CARD_WIDTH } from './constants'
 import { DefaultLogo } from './primitives'
-import { SidebarDocked } from './SidebarDocked'
 import { SidebarFooter } from './SidebarFooter'
 import { SidebarMenu } from './SidebarMenu'
 import { SidebarTooltip } from './Tooltip'
-import type { SidebarMenuItem, SidebarTab, SidebarUser } from './types'
+import type { SidebarMenuItem, SidebarUser } from './types'
 import { useSidebarResize } from './useSidebarResize'
 
 export interface SidebarProps {
@@ -20,8 +19,6 @@ export interface SidebarProps {
   items: SidebarMenuItem[]
   title?: string
   logo?: React.ReactNode
-  activeTabId?: string
-  dockedTabs?: SidebarTab[]
   user?: SidebarUser
   isFloating?: boolean
   searchLabel?: string
@@ -31,9 +28,6 @@ export interface SidebarProps {
   onHoverChange?: (visible: boolean) => void
   onSearchClick?: () => void
   onExtensionsClick?: () => void
-  onMiniAppTabClick?: (tabId: string) => void
-  onStartSidebarDrag?: (e: React.MouseEvent, tabId: string) => void
-  onCloseDockedTab?: (tabId: string) => void
   onDismiss?: () => void
 }
 
@@ -44,8 +38,6 @@ export function Sidebar({
   items,
   title = '',
   logo,
-  activeTabId,
-  dockedTabs = [],
   user,
   isFloating = false,
   searchLabel = '',
@@ -55,9 +47,6 @@ export function Sidebar({
   onHoverChange,
   onSearchClick,
   onExtensionsClick,
-  onMiniAppTabClick,
-  onStartSidebarDrag,
-  onCloseDockedTab,
   onDismiss
 }: SidebarProps) {
   const isMacTransparentWindow = useMacTransparentWindow()
@@ -88,8 +77,7 @@ export function Sidebar({
     onDismiss?.()
   }, [onDismiss])
 
-  const menuProps = { items, activeItem, activeTabId, onItemClick, onMiniAppTabClick }
-  const dockedProps = { dockedTabs, activeTabId, onMiniAppTabClick, onStartSidebarDrag, onCloseDockedTab }
+  const menuProps = { items, activeItem, onItemClick }
   const footerProps = { user, actions, extensionsLabel, onExtensionsClick }
 
   // --- Floating sidebar ---
@@ -130,7 +118,6 @@ export function Sidebar({
 
           <div className="flex-1 overflow-y-auto py-1 [&::-webkit-scrollbar]:hidden">
             <SidebarMenu layout="full" {...menuProps} />
-            <SidebarDocked layout="full" {...dockedProps} />
           </div>
 
           {showFooter && (
@@ -215,7 +202,6 @@ export function Sidebar({
       {/* Content */}
       <div className="flex-1 overflow-y-auto py-1 [&::-webkit-scrollbar]:hidden">
         <SidebarMenu layout={layout} {...menuProps} />
-        <SidebarDocked layout={layout} {...dockedProps} />
       </div>
 
       {/* Footer */}

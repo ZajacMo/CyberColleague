@@ -34,7 +34,11 @@ class TestWorkflowEngine:
         question_ids = {question.id for question in turn.questions}
 
         assert turn.kind == WorkflowTurnKind.READY_TO_ACT
-        assert {"missing_project_scope", "missing_expected_output", "missing_execution_boundary"} <= question_ids
+        assert {
+            "missing_project_scope",
+            "missing_expected_output",
+            "missing_execution_boundary",
+        } <= question_ids
         assert turn.plan.next_step is not None
         assert turn.plan.next_step.kind == StepKind.OBSERVE
 

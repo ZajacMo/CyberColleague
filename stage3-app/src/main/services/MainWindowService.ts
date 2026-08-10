@@ -306,7 +306,7 @@ export class MainWindowService extends BaseService {
       // tray-on-launch suppresses the initial show; otherwise restore Dock and show.
       const isLaunchToTray = preferenceService.get('app.tray.on_launch')
       if (!isLaunchToTray) {
-        //[mac]hacky-fix: quickAssistant set visibleOnFullScreen:true will cause dock icon disappeared
+        // Keep the main application visible in the Dock when its window is shown.
         void app.dock?.show()
         mainWindow.show()
       }

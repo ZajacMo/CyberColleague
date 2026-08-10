@@ -3,7 +3,6 @@
 from cybercolleague.context import ContextImportance, ContextRole, ContextSource
 from cybercolleague.workflow import BrainMemoryLayer, BrainPhase, BrainSession, WorkflowEngine
 from cybercolleague.workflow.loop import build_loop_progress
-from cybercolleague.workflow.service import WorkflowService
 
 
 def test_brain_phase_checkpoint_is_not_reported_as_task_execution():
@@ -111,26 +110,3 @@ def test_brain_session_still_works_with_workflow_engine():
 
     assert turn.kind.value == "ready_to_act"
     assert turn.session_id == brain.work.id
-
-
-def test_workflow_service_persists_and_reloads_brain_memory(tmp_path):
-    """Test service-level brain methods survive persistence round trips."""
-    service = WorkflowService(base_dir=tmp_path)
-    started = service.start_brain("Make CyberColleague usable through Cherry Studio")
-
-    service.set_brain_phase(started.session.work.id, BrainPhase.DEEP_RESEARCH)
-    service.remember_brain_memory(
-        started.session.work.id,
-        "Execution must consume shared memory instead of a final prompt.",
-        layer=BrainMemoryLayer.RESEARCH,
-        title="Brain contract",
-        importance=ContextImportance.HIGH,
-    )
-
-    handoff = service.get_brain_handoff(started.session.work.id)
-
-    assert handoff["current_phase"] == "deep_research"
-    assert handoff["memory_by_layer"]["research"][0]["title"] == "Brain contract"
-    assert handoff["memory_by_layer"]["research"][0]["content"] == (
-        "Execution must consume shared memory instead of a final prompt."
-    )

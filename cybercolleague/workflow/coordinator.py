@@ -165,9 +165,7 @@ def _choose_directive(
         )
 
     if not _has_plan(session) or not work.pending_steps:
-        deep_question = _next_unanswered_optional(
-            session, deep_questions, "deep_material_question"
-        )
+        deep_question = _next_unanswered_optional(session, deep_questions, "deep_material_question")
         checklist_question = _next_unanswered_optional(
             session, checklist_questions, "checklist_question"
         )

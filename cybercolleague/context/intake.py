@@ -56,7 +56,18 @@ _CODE_SUFFIXES = {
 }
 _DATASET_SUFFIXES = {".csv", ".db", ".jsonl", ".parquet", ".sqlite", ".tsv"}
 _DOCUMENT_SUFFIXES = {".doc", ".docx", ".odt", ".pages", ".rtf", ".txt"}
-_IMAGE_SUFFIXES = {".bmp", ".gif", ".heic", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff", ".webp"}
+_IMAGE_SUFFIXES = {
+    ".bmp",
+    ".gif",
+    ".heic",
+    ".jpeg",
+    ".jpg",
+    ".png",
+    ".svg",
+    ".tif",
+    ".tiff",
+    ".webp",
+}
 _PRESENTATION_SUFFIXES = {".key", ".ppt", ".pptx"}
 _SPREADSHEET_SUFFIXES = {".numbers", ".ods", ".xls", ".xlsx"}
 
@@ -149,7 +160,11 @@ def _infer_web_document_source(netloc: str, path: str) -> ContextSource | None:
             return ContextSource.SPREADSHEET
         if normalized_path.startswith("/presentation/"):
             return ContextSource.PRESENTATION
-    if "sharepoint.com" in host or host.endswith("office.com") or host.endswith("officeapps.live.com"):
+    if (
+        "sharepoint.com" in host
+        or host.endswith("office.com")
+        or host.endswith("officeapps.live.com")
+    ):
         if "/word/" in normalized_path or normalized_path.startswith("/:w:"):
             return ContextSource.DOCUMENT
         if "/excel/" in normalized_path or normalized_path.startswith("/:x:"):
@@ -445,10 +460,7 @@ class WorkspaceContext:
         """Restore workspace context from a serialized dict."""
         return cls(
             session_id=data["session_id"],
-            items=[
-                ContextItem.from_dict(item)
-                for item in data.get("items", [])
-            ],
+            items=[ContextItem.from_dict(item) for item in data.get("items", [])],
         )
 
     def _ranked_items(self) -> list[ContextItem]:

@@ -64,8 +64,8 @@ class DeepReader:
                         f"- read_note: {read_result.note or '[none]'}\n\n"
                         "Material full text or best available fallback:\n"
                         f"{material_text or item.content or '[no text available]'}\n\n"
-                        "Return JSON only: {\"summary\":\"精读总结\","
-                        "\"questions\":[\"进阶问题1\",\"进阶问题2\"]}. "
+                        'Return JSON only: {"summary":"精读总结",'
+                        '"questions":["进阶问题1","进阶问题2"]}. '
                         "The summary should capture core claims, evidence, constraints, "
                         "risks, and actionable implications. Questions should be specific "
                         "follow-ups that a careful reader would ask after understanding it."
@@ -183,11 +183,7 @@ def _questions_from_json(data: dict[str, Any]) -> list[str]:
     questions = data.get("questions", [])
     if not isinstance(questions, list):
         return []
-    return [
-        str(question).strip()
-        for question in questions
-        if str(question).strip()
-    ][:5]
+    return [str(question).strip() for question in questions if str(question).strip()][:5]
 
 
 def _fallback_summary(item: ContextItem, text: str, note: str = "") -> str:

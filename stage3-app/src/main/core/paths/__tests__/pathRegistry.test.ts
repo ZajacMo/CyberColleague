@@ -125,10 +125,6 @@ describe('pathRegistry.shouldAutoEnsure', () => {
   })
 
   describe('external.* prefix — never auto-ensure (third-party tool dirs)', () => {
-    it('returns false for external.openclaw.config', () => {
-      expect(shouldAutoEnsure('external.openclaw.config')).toBe(false)
-    })
-
     it('returns false for the new external.obsidian.config_file key', () => {
       // Obsidian's config file lives in a directory that Cherry must
       // never create — Obsidian itself owns it. This is the canonical

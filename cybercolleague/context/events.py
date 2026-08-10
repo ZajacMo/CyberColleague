@@ -106,7 +106,7 @@ class ContextEvent:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ContextEvent":
+    def from_dict(cls, data: dict[str, Any]) -> ContextEvent:
         """Restore a context event from a serialized dict."""
         return cls(
             id=data["id"],
@@ -263,7 +263,8 @@ class ContextEventLog:
     def get_by_correlation(self, correlation_id: str) -> list[ContextEvent]:
         """Return all events with the same correlation id."""
         return [
-            event for event in self.events
+            event
+            for event in self.events
             if event.correlation_id and event.correlation_id == correlation_id
         ]
 
@@ -284,12 +285,9 @@ class ContextEventLog:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ContextEventLog":
+    def from_dict(cls, data: dict[str, Any]) -> ContextEventLog:
         """Restore an event log from a serialized dict."""
         return cls(
             session_id=data["session_id"],
-            events=[
-                ContextEvent.from_dict(event)
-                for event in data.get("events", [])
-            ],
+            events=[ContextEvent.from_dict(event) for event in data.get("events", [])],
         )

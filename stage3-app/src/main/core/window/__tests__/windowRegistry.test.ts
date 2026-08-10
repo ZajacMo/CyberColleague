@@ -17,10 +17,8 @@ const { WindowType } = await import('../types')
 
 type RegistryEntry = WindowTypeMetadata
 
-// Inject test fixtures into the real registry (isolated by setting unique WindowType keys).
-// Using SelectionAction/SelectionToolbar entries already shipped by the registry would couple
-// these tests to their current config. Instead, we swap them out for minimal fixtures per test.
-const fixtureKey = WindowType.SelectionToolbar // reuse the enum value; we overwrite the entry below
+// Inject minimal fixtures into one registry key for platform-merge tests.
+const fixtureKey = WindowType.Settings
 
 function setFixture(entry: RegistryEntry): void {
   ;(WINDOW_TYPE_REGISTRY as Record<string, RegistryEntry>)[fixtureKey] = entry

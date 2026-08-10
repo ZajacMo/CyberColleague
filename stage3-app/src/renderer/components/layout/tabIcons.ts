@@ -1,23 +1,5 @@
 import type { Tab } from '@renderer/hooks/useTabs'
-import {
-  BrainCircuit,
-  Code,
-  FileSearch,
-  Folder,
-  Globe,
-  Home,
-  Languages,
-  LayoutGrid,
-  Library,
-  MessageCircle,
-  MousePointerClick,
-  NotepadText,
-  Palette,
-  Settings,
-  Sparkle
-} from 'lucide-react'
-
-import { OpenClawSidebarIcon } from '../Icons/SvgIcon'
+import { BrainCircuit, Code, FileSearch, Folder, Globe, Home, MessageCircle, NotepadText, Settings } from 'lucide-react'
 
 export type IconComponent = React.FC<{ size?: number; strokeWidth?: number; className?: string }>
 
@@ -28,17 +10,10 @@ export const ROUTE_ICONS: Record<string, IconComponent> = {
   '/home': Home,
   '/app/chat': MessageCircle,
   '/app/cybercolleague': BrainCircuit,
-  '/app/agents': MousePointerClick,
-  '/app/assistant': Sparkle,
-  '/app/paintings': Palette,
-  '/app/translate': Languages,
-  '/app/mini-app': LayoutGrid,
   '/app/knowledge': FileSearch,
-  '/app/library': Library,
   '/app/files': Folder,
   '/app/code': Code,
   '/app/notes': NotepadText,
-  '/app/openclaw': OpenClawSidebarIcon,
   '/settings': Settings
 }
 

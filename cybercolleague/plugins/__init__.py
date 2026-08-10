@@ -1,1 +1,0 @@
-"""CyberColleague plugins."""

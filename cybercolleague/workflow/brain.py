@@ -97,7 +97,9 @@ class BrainSession(WorkflowSession):
             content=content,
             importance=importance,
             pinned=pinned,
-            depth=IntakeDepth.STUDIED if resolved_layer == BrainMemoryLayer.RESEARCH else IntakeDepth.GLANCED,
+            depth=IntakeDepth.STUDIED
+            if resolved_layer == BrainMemoryLayer.RESEARCH
+            else IntakeDepth.GLANCED,
             metadata=item_metadata,
         )
         self.context.add_item(item)
@@ -139,10 +141,7 @@ class BrainSession(WorkflowSession):
     def build_brain_handoff(self) -> dict[str, Any]:
         """Build a compact shared-brain package for Cherry or Hermes agents."""
         memory_by_layer = {
-            layer.value: [
-                _memory_item_to_dict(item)
-                for item in self.recall_memory(layer=layer)
-            ]
+            layer.value: [_memory_item_to_dict(item) for item in self.recall_memory(layer=layer)]
             for layer in BrainMemoryLayer
         }
         return {

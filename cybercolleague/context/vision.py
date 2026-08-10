@@ -54,7 +54,9 @@ class AnthropicVisionModel(VisionModel):
             or os.getenv("ANTHROPIC_BASE_URL")
             or "https://api.kimi.com/coding/v1"
         ).rstrip("/")
-        self.model = model or os.getenv("LLM_MODEL") or os.getenv("ANTHROPIC_MODEL", "kimi-for-coding")
+        self.model = (
+            model or os.getenv("LLM_MODEL") or os.getenv("ANTHROPIC_MODEL", "kimi-for-coding")
+        )
         self.timeout = timeout
 
     def describe(self, image_bytes: bytes, *, prompt: str = "") -> VisionSummary:

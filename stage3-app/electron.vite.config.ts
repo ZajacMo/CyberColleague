@@ -166,9 +166,6 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/renderer/windows/main/index.html'),
           settings: resolve(__dirname, 'src/renderer/windows/settings/index.html'),
-          quickAssistant: resolve(__dirname, 'src/renderer/windows/quickAssistant/index.html'),
-          selectionToolbar: resolve(__dirname, 'src/renderer/windows/selection/toolbar/index.html'),
-          selectionAction: resolve(__dirname, 'src/renderer/windows/selection/action/index.html'),
           traceWindow: resolve(__dirname, 'src/renderer/windows/trace/index.html'),
           migrationV2: resolve(__dirname, 'src/renderer/windows/migrationV2/index.html'),
           subWindow: resolve(__dirname, 'src/renderer/windows/subWindow/index.html')

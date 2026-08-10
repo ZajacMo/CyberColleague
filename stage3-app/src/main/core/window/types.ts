@@ -8,10 +8,7 @@ import type { BrowserWindow, BrowserWindowConstructorOptions, VisibleOnAllWorksp
 export enum WindowType {
   Main = 'main',
   Settings = 'settings',
-  QuickAssistant = 'quickAssistant',
-  SubWindow = 'subWindow',
-  SelectionToolbar = 'selectionToolbar',
-  SelectionAction = 'selectionAction'
+  SubWindow = 'subWindow'
 }
 
 /** Valid WindowType values for runtime validation */
@@ -183,9 +180,7 @@ export type AlwaysOnTopLevel = NonNullable<Parameters<BrowserWindow['setAlwaysOn
  * the API is setter-only, or because the behavior is higher-level than a single
  * Electron call).
  *
- * Distinct from `WindowQuirks` (OS hacks / monkey-patches) and from
- * `WindowOptions` (Electron constructor parameters). See the window-manager
- * README for the three-layer split rationale.
+ * Distinct from `WindowOptions` (Electron constructor parameters).
  */
 export interface WindowBehavior {
   /**
@@ -198,10 +193,9 @@ export interface WindowBehavior {
   /**
    * Extensions to Electron's boolean `alwaysOnTop` construction flag. Since
    * `new BrowserWindow` cannot accept a level, this block is the single source
-   * of truth for `level` / `relativeLevel`. Consumed at three points:
+   * of truth for `level` / `relativeLevel`. Consumed at two points:
    *   1. Initial application after window create (when `windowOptions.alwaysOnTop` is true).
    *   2. `wm.behavior.setAlwaysOnTop(id, enabled)` runtime calls.
-   *   3. `quirks.macReapplyAlwaysOnTop` re-application after show/showInactive.
    */
   alwaysOnTop?: {
     level?: AlwaysOnTopLevel
@@ -213,9 +207,8 @@ export interface WindowBehavior {
    * applied once after window creation. Since the Electron constructor has no
    * equivalent option, WM invokes the setter on create.
    *
-   * Intentionally no runtime WM setter — windows whose true/false options
-   * differ across calls (e.g. SelectionAction's full-screen show sequence)
-   * should drive both directions directly on the `BrowserWindow` instance.
+   * Intentionally no runtime WM setter — per-call changes should be driven
+   * directly on the `BrowserWindow` instance.
    *
    * Reuses Electron's named type `VisibleOnAllWorkspacesOptions` directly,
    * so any field additions in `@types/electron` flow in automatically.
@@ -227,46 +220,6 @@ export interface WindowBehavior {
    * No-op on Windows/Linux. Defaults to true when omitted.
    */
   macShowInDock?: boolean
-}
-
-/**
- * Platform quirks — opt-in OS-specific workarounds that WindowManager applies
- * automatically at the right lifecycle moments by monkey-patching the BrowserWindow
- * instance methods (`hide`/`close`/`show`/`showInactive`).
- *
- * Each quirk is empirically derived from hard-won experience in SelectionService;
- * enabling it in a window's metadata is a declarative replacement for hand-rolling
- * the same dance at every call site.
- *
- * Distinct from `WindowBehavior`: quirks are genuine hacks tied to specific OS
- * bugs; pure-semantic declarative config lives in `behavior`.
- */
-export interface WindowQuirks {
-  /**
-   * [macOS] a HACKY way
-   * make sure other windows do not bring to front when the window is hidden or closed.
-   *
-   * Before invoking the native `hide()`/`close()`, iterates every visible focusable
-   * window and calls `setFocusable(false)` on it, then restores them 50ms later.
-   */
-  macRestoreFocusOnHide?: boolean
-
-  /**
-   * [macOS] hacky way
-   * Because the window may not be a FOCUSED window, the hover status will remain
-   * when next time show. After invoking the native `hide()`, send a synthetic
-   * mouseMove event at (-1, -1) to the window so the hover status disappears.
-   */
-  macClearHoverOnHide?: boolean
-
-  /**
-   * [macOS] Re-apply `setAlwaysOnTop(true, level, relativeLevel)` after every
-   * `show()`/`showInactive()` call, because macOS silently demotes the level
-   * across show cycles. Pure boolean switch — the actual level/relativeLevel
-   * are read from `behavior.alwaysOnTop` (single source of truth).
-   * No-op when `behavior.alwaysOnTop.level` is unset.
-   */
-  macReapplyAlwaysOnTop?: boolean
 }
 
 /** Common fields shared by all window type metadata variants */
@@ -303,11 +256,6 @@ interface WindowTypeMetadataBase {
    * split rationale (documented in the window-manager README).
    */
   behavior?: WindowBehavior
-  /**
-   * Opt-in OS-specific quirks applied by WindowManager via method-slot monkey-patches.
-   * See `WindowQuirks` for each flag's semantics.
-   */
-  quirks?: WindowQuirks
 }
 
 /**

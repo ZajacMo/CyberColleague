@@ -9,60 +9,34 @@ import { getSidebarIconLabel } from '@renderer/i18n/label'
 import { getDefaultRouteTitle } from '@renderer/utils/routeTitle'
 import { CYBERCOLLEAGUE_WORKSPACE_ROUTE } from '@shared/cybercolleague'
 import type { SidebarIcon as SidebarIconType } from '@shared/data/preference/preferenceTypes'
-import {
-  BrainCircuit,
-  Code,
-  FileSearch,
-  Folder,
-  Languages,
-  LayoutGrid,
-  MessageCircle,
-  MousePointerClick,
-  NotepadText,
-  Palette,
-  Sparkle
-} from 'lucide-react'
+import { BrainCircuit, Code, FileSearch, Folder, MessageCircle, NotepadText } from 'lucide-react'
 import type { Ref } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { OpenClawSidebarIcon } from '../Icons/SvgIcon'
 import UserPopup from '../Popups/UserPopup'
 import { Sidebar as UISidebar } from '../Sidebar'
 import { getSidebarLayout } from '../Sidebar/constants'
 import type { SidebarMenuItem, SidebarUser } from '../Sidebar/types'
 
 const APP_LOGO = <img src={AppLogo} alt="CyberColleague" className="h-9 w-9 rounded-lg" draggable={false} />
-const noop = () => {}
 
 const routePrefixMap: Record<SidebarIconType, string> = {
   cybercolleague: CYBERCOLLEAGUE_WORKSPACE_ROUTE,
   assistants: '/app/chat',
-  agents: '/app/agents',
-  store: '/app/assistant',
-  paintings: '/app/paintings',
-  translate: '/app/translate',
-  mini_app: '/app/mini-app',
   knowledge: '/app/knowledge',
   files: '/app/files',
   code_tools: '/app/code',
-  notes: '/app/notes',
-  openclaw: '/app/openclaw'
+  notes: '/app/notes'
 }
 
 const iconMap: Record<SidebarIconType, SidebarMenuItem['icon']> = {
   cybercolleague: BrainCircuit,
   assistants: MessageCircle,
-  agents: MousePointerClick,
-  store: Sparkle,
-  paintings: Palette,
-  translate: Languages,
-  mini_app: LayoutGrid,
   knowledge: FileSearch,
   files: Folder,
   code_tools: Code,
-  notes: NotepadText,
-  openclaw: OpenClawSidebarIcon
+  notes: NotepadText
 }
 
 function getMenuPath(icon: SidebarIconType): string {
@@ -148,9 +122,7 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
       }
 
       if (activeTab && activeTab.id !== 'home') {
-        // Reusing the active tab — clear any per-entity icon (e.g. a mini-app
-        // logo carried over from /app/mini-app/<id>) so the new top-level
-        // route falls back to its default Lucide icon.
+        // Reuse the active tab while clearing any route-specific icon override.
         updateTab(activeTab.id, { url: path, title: getDefaultRouteTitle(path), icon: undefined })
       } else {
         openTab(path, { forceNew: true, title: getDefaultRouteTitle(path) })
@@ -166,9 +138,7 @@ export default function Sidebar({ ref }: { ref?: Ref<HTMLDivElement | null> }) {
     title: 'CyberColleague',
     logo: APP_LOGO,
     user: sidebarUser,
-    dockedTabs: [],
-    onItemClick: handleNavigate,
-    onCloseDockedTab: noop
+    onItemClick: handleNavigate
   }
 
   return (

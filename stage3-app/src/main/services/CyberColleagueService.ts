@@ -260,7 +260,7 @@ export class CyberColleagueService extends BaseService {
       ? this.send('intake_finalize', { reply: explicitReply }, undefined, sessionKey)
       : this.send('intake_finalize', undefined, undefined, sessionKey)
     // After intake is finalized, sync extracted tasks from the Python
-    // TaskStore to the native Cherry Studio task scheduler so the user
+    // TaskStore to the native desktop task scheduler so the user
     // can get scheduled runs from anything they committed to in speech.
     result
       .then(() => {
@@ -527,7 +527,7 @@ export class CyberColleagueService extends BaseService {
 
   /**
    * Pull pending tasks from the Python TaskStore and create native
-   * Cherry Studio scheduled tasks. Called after intake finalize and
+   * desktop scheduled tasks. Called after intake finalize and
    * periodically to keep the SchedulerService in sync with what the
    * LLM extracted from conversations.
    */
@@ -546,7 +546,7 @@ export class CyberColleagueService extends BaseService {
       if (!tasks.length) return 0
 
       const { agentTaskService } = await import('@data/services/AgentTaskService')
-      const { SchedulerService } = await import('./agents/services/SchedulerService')
+      const { schedulerService } = await import('./agents/services/SchedulerService')
       let created = 0
 
       for (const task of tasks) {
@@ -570,7 +570,7 @@ export class CyberColleagueService extends BaseService {
       }
 
       if (created > 0) {
-        SchedulerService.getInstance().syncScheduler()
+        void schedulerService.syncScheduler()
         logger.info('Synced tasks from bridge to scheduler', { agentId, created })
       }
       return created

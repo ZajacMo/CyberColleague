@@ -46,9 +46,7 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
     workflow_guidance = build_workflow_guidance(
         status=status_name,
         known_facts=session.work.known_facts,
-        blocking_questions=[
-            _question_to_dict(question) for question in required_questions
-        ],
+        blocking_questions=[_question_to_dict(question) for question in required_questions],
         clarification_summary=clarification_summary,
         context_inventory=context_inventory,
         progress_summary=progress_summary,
@@ -84,10 +82,7 @@ def build_workflow_status(session: WorkflowSession) -> dict[str, Any]:
         "context_count": len(session.context.items),
         "pinned_context_count": len(pinned_items),
         "event_count": len(session.events.events),
-        "latest_events": [
-            event.to_dict()
-            for event in session.events.get_recent(5)
-        ],
+        "latest_events": [event.to_dict() for event in session.events.get_recent(5)],
     }
 
 
@@ -268,43 +263,33 @@ def _dedupe(values: list[str]) -> list[str]:
 def build_progress_summary(work: Any, events: list[Any]) -> dict[str, Any]:
     """Summarize workflow progress, checkpoints, and tool outcomes."""
     checkpoints = [
-        event for event in events
-        if _event_value(event, "event_type") == "checkpoint_recorded"
+        event for event in events if _event_value(event, "event_type") == "checkpoint_recorded"
     ]
     verifications = [
-        event for event in events
-        if _event_value(event, "event_type") == "verification_recorded"
+        event for event in events if _event_value(event, "event_type") == "verification_recorded"
     ]
     deliveries = [
-        event for event in events
-        if _event_value(event, "event_type") == "delivery_recorded"
+        event for event in events if _event_value(event, "event_type") == "delivery_recorded"
     ]
-    reviews = [
-        event for event in events
-        if _event_value(event, "event_type") == "review_recorded"
-    ]
+    reviews = [event for event in events if _event_value(event, "event_type") == "review_recorded"]
     tool_requests = [
-        event for event in events
-        if _event_value(event, "event_type") == "tool_requested"
+        event for event in events if _event_value(event, "event_type") == "tool_requested"
     ]
     tool_results = [
-        event for event in events
-        if _event_value(event, "event_type") == "tool_result_recorded"
+        event for event in events if _event_value(event, "event_type") == "tool_result_recorded"
     ]
     failed_tool_results = [
-        event for event in tool_results
-        if _event_payload(event).get("success") is False
-        or _event_value(event, "status") == "error"
+        event
+        for event in tool_results
+        if _event_payload(event).get("success") is False or _event_value(event, "status") == "error"
     ]
     failed_verifications = [
-        event for event in verifications
+        event
+        for event in verifications
         if _event_payload(event).get("success") is False
         or _event_value(event, "status") == "needs_review"
     ]
-    successful_tool_results = [
-        event for event in tool_results
-        if event not in failed_tool_results
-    ]
+    successful_tool_results = [event for event in tool_results if event not in failed_tool_results]
     latest_checkpoint = checkpoints[-1] if checkpoints else None
     latest_verification = verifications[-1] if verifications else None
     latest_delivery = deliveries[-1] if deliveries else None
@@ -395,27 +380,18 @@ def build_context_inventory(items: list[Any], *, limit: int = 8) -> dict[str, An
         "source_counts": source_counts,
         "source_groups": source_groups,
         "observed_source_groups": sorted(
-            group for group, count in source_groups.items()
-            if group != "dialogue" and count > 0
+            group for group, count in source_groups.items() if group != "dialogue" and count > 0
         ),
         "missing_common_source_groups": _missing_common_source_groups(source_groups),
         "role_counts": role_counts,
         "resources": resources[-limit:] if limit > 0 else resources,
-        "resource_followups": (
-            resource_followups[-limit:] if limit > 0 else resource_followups
-        ),
+        "resource_followups": (resource_followups[-limit:] if limit > 0 else resource_followups),
         "unresolved_resources": (
             unresolved_resources[-limit:] if limit > 0 else unresolved_resources
         ),
-        "unresolved_reference_ids": [
-            item_id for item_id in unresolved_reference_ids if item_id
-        ],
-        "pinned_ids": [
-            item_id for item_id in pinned_ids if item_id
-        ],
-        "high_priority_ids": [
-            item_id for item_id in high_priority_ids if item_id
-        ],
+        "unresolved_reference_ids": [item_id for item_id in unresolved_reference_ids if item_id],
+        "pinned_ids": [item_id for item_id in pinned_ids if item_id],
+        "high_priority_ids": [item_id for item_id in high_priority_ids if item_id],
     }
 
 
@@ -435,14 +411,8 @@ def build_clarification_summary(
         "active_count": len(active_questions),
         "required_count": len(required_questions),
         "pending_count": len(pending_questions),
-        "blocking_question_ids": [
-            _question_id(question)
-            for question in required_questions
-        ],
-        "pending_question_ids": [
-            _question_id(question)
-            for question in pending_questions
-        ],
+        "blocking_question_ids": [_question_id(question) for question in required_questions],
+        "pending_question_ids": [_question_id(question) for question in pending_questions],
         "next_question": _question_to_dict(next_question) if next_question else None,
     }
 
@@ -487,10 +457,7 @@ def _source_group(source: str) -> str:
 
 def _missing_common_source_groups(source_groups: dict[str, int]) -> list[str]:
     common_groups = ["documents", "visual", "web", "code_data"]
-    return [
-        group for group in common_groups
-        if source_groups.get(group, 0) == 0
-    ]
+    return [group for group in common_groups if source_groups.get(group, 0) == 0]
 
 
 def _source_capture_hint(source: str) -> str:
@@ -507,7 +474,9 @@ def _source_capture_hint(source: str) -> str:
         "terminal": "Capture command, exit status, relevant output, and next debugging implication.",
         "obsidian": "Capture note title, linked project area, and user-highlighted durable facts.",
     }
-    return hints.get(source, "Capture what it is, why it matters, and how it should guide the task.")
+    return hints.get(
+        source, "Capture what it is, why it matters, and how it should guide the task."
+    )
 
 
 def _resource_needs_followup(item: Any, *, role: str) -> bool:

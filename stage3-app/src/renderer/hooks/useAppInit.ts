@@ -1,11 +1,8 @@
 import { cacheService } from '@data/CacheService'
 import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
-import { isMac } from '@renderer/config/constant'
 import { isLocalAi } from '@renderer/config/env'
-import { useTheme } from '@renderer/context/ThemeProvider'
 import db from '@renderer/databases'
-import { useAppUpdateHandler, useAppUpdateState } from '@renderer/hooks/useAppUpdate'
 import i18n, { setDayjsLocale } from '@renderer/i18n'
 import { knowledgeQueue } from '@renderer/queue/KnowledgeQueue'
 import { useAppDispatch } from '@renderer/store'
@@ -14,7 +11,6 @@ import {
   type ToolPermissionResultPayload,
   toolPermissionsActions
 } from '@renderer/store/toolPermissions'
-import { delay, runAsyncFunction } from '@renderer/utils'
 import { checkDataLimit } from '@renderer/utils'
 import { sendToolApprovalNotification } from '@renderer/utils/userConfirmation'
 import { defaultLanguage } from '@shared/config/constant'
@@ -25,26 +21,18 @@ import { useTranslation } from 'react-i18next'
 
 import { useDefaultModel } from './useAssistant'
 import useFullScreenNotice from './useFullScreenNotice'
-import { useMiniApps } from './useMiniApps'
 import useNavBackgroundColor from './useNavBackgroundColor'
-import { useNavbarPosition } from './useNavbar'
 const logger = loggerService.withContext('useAppInit')
 
 export function useAppInit() {
   const { t } = useTranslation()
   const dispatch = useAppDispatch()
   const [language] = usePreference('app.language')
-  const [windowStyle] = usePreference('ui.window_style')
   const [customCss] = usePreference('ui.custom_css')
-  const [autoCheckUpdate] = usePreference('app.dist.auto_update.enabled')
   const [enableDataCollection] = usePreference('app.privacy.data_collection.enabled')
 
-  const { isLeftNavbar } = useNavbarPosition()
-  const { miniAppShow } = useMiniApps()
-  const { updateAppUpdateState } = useAppUpdateState()
   const { setDefaultModel, setQuickModel, setTranslateModel } = useDefaultModel()
   const savedAvatar = useLiveQuery(() => db.settings.get('image://avatar'))
-  const { theme } = useTheme()
   const navBackgroundColor = useNavBackgroundColor()
 
   useEffect(() => {
@@ -68,40 +56,11 @@ export function useAppInit() {
   //   })
   // }, [])
 
-  useAppUpdateHandler()
   useFullScreenNotice()
 
   useEffect(() => {
     savedAvatar?.value && cacheService.set('app.user.avatar', savedAvatar.value)
   }, [savedAvatar])
-
-  useEffect(() => {
-    const checkForUpdates = async () => {
-      const { isPackaged } = await window.api.getAppInfo()
-
-      if (!isPackaged || !autoCheckUpdate) {
-        return
-      }
-
-      const { updateInfo } = await window.api.checkForUpdate()
-      updateAppUpdateState({ info: updateInfo })
-    }
-
-    // Initial check with delay
-    void runAsyncFunction(async () => {
-      const { isPackaged } = await window.api.getAppInfo()
-      if (isPackaged && autoCheckUpdate) {
-        await delay(2)
-        await checkForUpdates()
-      }
-    })
-
-    // Set up 4-hour interval check
-    const FOUR_HOURS = 4 * 60 * 60 * 1000
-    const intervalId = setInterval(checkForUpdates, FOUR_HOURS)
-
-    return () => clearInterval(intervalId)
-  }, [autoCheckUpdate, updateAppUpdateState])
 
   useEffect(() => {
     const currentLanguage = language || navigator.language || defaultLanguage
@@ -110,15 +69,8 @@ export function useAppInit() {
   }, [language])
 
   useEffect(() => {
-    const isMacTransparentWindow = windowStyle === 'transparent' && isMac
-
-    if (miniAppShow && isLeftNavbar) {
-      window.root.style.background = isMacTransparentWindow ? 'var(--color-background)' : navBackgroundColor
-      return
-    }
-
     window.root.style.background = navBackgroundColor
-  }, [windowStyle, miniAppShow, theme, isLeftNavbar, navBackgroundColor])
+  }, [navBackgroundColor])
 
   useEffect(() => {
     if (isLocalAi) {

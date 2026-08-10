@@ -9,7 +9,6 @@ import { AgentBootstrapService } from '@main/services/AgentBootstrapService'
 import { AnalyticsService } from '@main/services/AnalyticsService'
 import { ApiServerService } from '@main/services/ApiServerService'
 import { AppMenuService } from '@main/services/AppMenuService'
-import { AppUpdaterService } from '@main/services/AppUpdaterService'
 import { CherryInOauthService } from '@main/services/CherryInOauthService'
 import { CodeCliService } from '@main/services/CodeCliService'
 import { CyberColleagueService } from '@main/services/CyberColleagueService'
@@ -23,15 +22,12 @@ import { MainWindowService } from '@main/services/MainWindowService'
 import { McpService } from '@main/services/mcp/McpService'
 import { NodeTraceService } from '@main/services/NodeTraceService'
 import { OcrService } from '@main/services/ocr/OcrService'
-import { OpenClawService } from '@main/services/OpenClawService'
 import { OvmsManager } from '@main/services/OvmsManager'
 import { PowerMonitorService } from '@main/services/PowerMonitorService'
 import { ProtocolService } from '@main/services/protocol/ProtocolService'
 import { ProxyManager } from '@main/services/ProxyManager'
 import { PythonService } from '@main/services/PythonService'
-import { QuickAssistantService } from '@main/services/QuickAssistantService'
 import { SearchService } from '@main/services/SearchService'
-import { SelectionService } from '@main/services/selection/SelectionService'
 import { SettingsWindowService } from '@main/services/SettingsWindowService'
 import { ShortcutService } from '@main/services/ShortcutService'
 import { SpanCacheService } from '@main/services/SpanCacheService'
@@ -83,7 +79,6 @@ export const services = {
   DirectoryTreeManager,
   FileProcessingOrchestrationService,
   PowerMonitorService,
-  SelectionService,
   SettingsWindowService,
   ShortcutService,
   ThemeService,
@@ -99,15 +94,12 @@ export const services = {
   WebviewService,
   CherryInOauthService,
   MainWindowService,
-  QuickAssistantService,
   McpService,
-  OpenClawService,
   SearchService,
   KnowledgeOrchestrationService,
   KnowledgeVectorStoreService,
   AgentBootstrapService,
   ApiServerService,
-  AppUpdaterService,
   SchedulerService,
   JobManager
 } as const

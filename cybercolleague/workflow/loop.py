@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 STAGE_ORDER = [
     "dialogue",
     "observation",
@@ -62,11 +61,7 @@ def build_loop_progress(
             if source in RESOURCE_SOURCES
         }
     )
-    resource_count = sum(
-        1
-        for item in context_items
-        if _value(item, "source") in RESOURCE_SOURCES
-    )
+    resource_count = sum(1 for item in context_items if _value(item, "source") in RESOURCE_SOURCES)
     pinned_context_count = sum(
         1
         for item in context_items
@@ -76,14 +71,12 @@ def build_loop_progress(
     glanced_count = sum(
         1
         for item in context_items
-        if _value(item, "source") in RESOURCE_SOURCES
-        and _value(item, "depth") == "glanced"
+        if _value(item, "source") in RESOURCE_SOURCES and _value(item, "depth") == "glanced"
     )
     studied_count = sum(
         1
         for item in context_items
-        if _value(item, "source") in RESOURCE_SOURCES
-        and _value(item, "depth") == "studied"
+        if _value(item, "source") in RESOURCE_SOURCES and _value(item, "depth") == "studied"
     )
     required_open_questions = status_name == "NEEDS_CLARIFICATION"
 
@@ -112,8 +105,7 @@ def build_loop_progress(
         ),
         _stage(
             "clarification",
-            event_counts.get("assistant_asked", 0)
-            + event_counts.get("user_answered", 0),
+            event_counts.get("assistant_asked", 0) + event_counts.get("user_answered", 0),
             complete=not required_open_questions,
             attention=required_open_questions,
             reason="There are still blocking questions before autonomous execution is safe.",
@@ -144,8 +136,7 @@ def build_loop_progress(
         _stage(
             "review",
             event_counts.get("review_recorded", 0),
-            complete=event_counts.get("review_recorded", 0) > 0
-            and status_name != "NEEDS_REVIEW",
+            complete=event_counts.get("review_recorded", 0) > 0 and status_name != "NEEDS_REVIEW",
             attention=status_name == "NEEDS_REVIEW",
             reason="A result needs user review or correction before continuing.",
         ),
@@ -164,18 +155,12 @@ def build_loop_progress(
         "stage_order": STAGE_ORDER,
         "current_stage": current_stage,
         "next_stage": (
-            ""
-            if status_name in {"DELIVERED", "DONE"}
-            else _next_incomplete_stage(stages)
+            "" if status_name in {"DELIVERED", "DONE"} else _next_incomplete_stage(stages)
         ),
         "stages": stages,
-        "missing_stages": [
-            stage["name"] for stage in stages
-            if stage["state"] == "missing"
-        ],
+        "missing_stages": [stage["name"] for stage in stages if stage["state"] == "missing"],
         "attention_stages": [
-            stage["name"] for stage in stages
-            if stage["state"] == "needs_attention"
+            stage["name"] for stage in stages if stage["state"] == "needs_attention"
         ],
         "resource_sources": resource_sources,
         "resource_count": resource_count,

@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import logging
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from io import BytesIO
-from typing import Any, Callable, cast
+from typing import Any, cast
 
 from .capture_store import CaptureRecord, CaptureStore
 from .intake import ContextSource
@@ -95,7 +96,7 @@ class DesktopEvent:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "DesktopEvent":
+    def from_dict(cls, data: dict[str, Any]) -> DesktopEvent:
         """Restore from JSON-friendly data."""
         event_type = DesktopEventType(data.get("event_type", "screen_changed"))
         ts_str = data.get("timestamp", "")
@@ -147,9 +148,7 @@ class DesktopObserver(Observer):
         self.text_extractor = text_extractor or default_text_extractor()
         self._use_default_vision_model = vision_model is _DEFAULT_VISION_MODEL
         self._vision_model: VisionModel | None = (
-            None
-            if self._use_default_vision_model
-            else cast(VisionModel | None, vision_model)
+            None if self._use_default_vision_model else cast(VisionModel | None, vision_model)
         )
         self.use_vision = use_vision
         self.capture_store = capture_store
@@ -273,7 +272,7 @@ class DesktopObserver(Observer):
             "    set appName to name of frontApp\n"
             "    set appBundle to bundle identifier of frontApp\n"
             "    try\n"
-            '        set winTitle to name of front window of frontApp\n'
+            "        set winTitle to name of front window of frontApp\n"
             "    on error\n"
             '        set winTitle to ""\n'
             "    end try\n"
@@ -418,10 +417,14 @@ class DesktopObserver(Observer):
         }
         signal = ObservedSignal(
             source=ContextSource.SCREEN,
-            title=f"{event.event_type.value}: {event.application}" if event.application else event.event_type.value,
+            title=f"{event.event_type.value}: {event.application}"
+            if event.application
+            else event.event_type.value,
             uri_or_path=event.url or event.file_path or event.screenshot_path or "",
             snippet=event.to_summary_line(),
-            mime_type="image/png" if event.event_type == DesktopEventType.SCREEN_CHANGED else "text/plain",
+            mime_type="image/png"
+            if event.event_type == DesktopEventType.SCREEN_CHANGED
+            else "text/plain",
             metadata=metadata,
         )
         return signal

@@ -310,10 +310,10 @@ describe('runDbSweep (umbrella + observability)', () => {
     })
     expect(report.outcome).toBe('partial')
     if (report.outcome === 'partial') {
-      // scanAll iterates every sourceType in allSourceTypes (temp_session,
-      // knowledge_item, chat_message, painting) and listDistinctSourceIds
-      // throws for all of them → all four errored.
-      expect(Object.keys(report.errorsByType)).toHaveLength(4)
+      // scanAll iterates every active sourceType (temp_session,
+      // knowledge_item, chat_message) and listDistinctSourceIds throws for
+      // all of them, so all three are reported independently.
+      expect(Object.keys(report.errorsByType)).toHaveLength(3)
       expect(report.errorsByType.temp_session).toMatch(/boom/)
     }
     expect(warnSpy).toHaveBeenCalledWith(
@@ -814,7 +814,6 @@ function registryStub() {
   return {
     chat_message: allAlive('chat_message'),
     knowledge_item: allAlive('knowledge_item'),
-    painting: allAlive('painting'),
     note: allAlive('note'),
     temp_session: allAlive('temp_session')
   } as never

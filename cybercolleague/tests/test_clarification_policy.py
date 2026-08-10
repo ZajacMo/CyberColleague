@@ -113,12 +113,9 @@ class TestClarificationPolicy:
         session.add_user_goal("Improve this project")
         session.add_user_context("The workflow module matters most.")
 
-        required_ids = {
-            question.id for question in get_required_session_questions(session)
-        }
+        required_ids = {question.id for question in get_required_session_questions(session)}
         active_ids = {
-            question.id
-            for question in get_active_session_questions(session, record_events=False)
+            question.id for question in get_active_session_questions(session, record_events=False)
         }
 
         assert "missing_expected_output" not in required_ids
@@ -133,9 +130,7 @@ class TestClarificationPolicy:
         record_session_question_asked(session, "vague_goal")
         session.answer_question("vague_goal", "请完成代码实现并运行测试")
 
-        required_ids = {
-            question.id for question in get_required_session_questions(session)
-        }
+        required_ids = {question.id for question in get_required_session_questions(session)}
 
         assert "vague_goal" not in required_ids
 
@@ -150,8 +145,7 @@ class TestClarificationPolicy:
         )
 
         active_ids = {
-            question.id
-            for question in get_active_session_questions(session, record_events=False)
+            question.id for question in get_active_session_questions(session, record_events=False)
         }
 
         assert "missing_project_scope" not in active_ids
@@ -178,9 +172,7 @@ class TestClarificationPolicy:
         asked_events = session.events.get_by_type(ContextEventType.ASSISTANT_ASKED)
 
         assert question is not None
-        assert [event.correlation_id for event in asked_events] == [
-            "missing_expected_output"
-        ]
+        assert [event.correlation_id for event in asked_events] == ["missing_expected_output"]
 
     def test_does_not_repeat_previously_asked_questions(self):
         """Test new-question generation does not repeat the same correlation id."""
@@ -217,9 +209,9 @@ class TestClarificationPolicy:
 
         record_session_question_asked(session, "missing_project_scope")
 
-        assert [
-            question.id for question in get_pending_session_questions(session)
-        ] == ["missing_project_scope"]
+        assert [question.id for question in get_pending_session_questions(session)] == [
+            "missing_project_scope"
+        ]
 
     def test_answered_questions_are_not_pending(self):
         """Test answered questions leave the pending question set."""

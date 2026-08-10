@@ -221,14 +221,20 @@ class TestContextSourceInference:
 
     def test_mime_type_takes_priority(self):
         """Test MIME type can identify resources before file extension."""
-        assert infer_context_source(
-            uri_or_path="download",
-            mime_type="image/png",
-        ) == ContextSource.IMAGE
-        assert infer_context_source(
-            title="report",
-            mime_type="application/pdf",
-        ) == ContextSource.PDF
+        assert (
+            infer_context_source(
+                uri_or_path="download",
+                mime_type="image/png",
+            )
+            == ContextSource.IMAGE
+        )
+        assert (
+            infer_context_source(
+                title="report",
+                mime_type="application/pdf",
+            )
+            == ContextSource.PDF
+        )
 
     def test_infers_cloud_document_links(self):
         """Test common cloud office links are treated as work materials."""

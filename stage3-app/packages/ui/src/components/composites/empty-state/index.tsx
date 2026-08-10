@@ -9,7 +9,6 @@ import {
   Library,
   NotebookPen,
   Package,
-  Puzzle,
   Search,
   ServerOff,
   Sparkles
@@ -23,7 +22,6 @@ export type EmptyStatePreset =
   | 'no-knowledge'
   | 'no-file'
   | 'no-note'
-  | 'no-miniapp'
   | 'no-code-tool'
   | 'no-resource'
   | 'no-translate'
@@ -42,7 +40,6 @@ const PRESET_MAP: Record<EmptyStatePreset, PresetConfig> = {
   'no-knowledge': { icon: BookOpenCheck },
   'no-file': { icon: FolderOpen },
   'no-note': { icon: NotebookPen },
-  'no-miniapp': { icon: Puzzle },
   'no-code-tool': { icon: Code2 },
   'no-resource': { icon: Library },
   'no-translate': { icon: Languages },

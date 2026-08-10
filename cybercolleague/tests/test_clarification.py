@@ -35,8 +35,7 @@ class TestClarification:
 
         questions = generate_clarifying_questions(session)
         scope_question = next(
-            question for question in questions
-            if question.id == "missing_project_scope"
+            question for question in questions if question.id == "missing_project_scope"
         )
 
         assert scope_question.required is False

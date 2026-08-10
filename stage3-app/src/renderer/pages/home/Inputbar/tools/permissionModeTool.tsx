@@ -1,10 +1,10 @@
 import { ActionIconButton } from '@renderer/components/Buttons'
 import { permissionModeCards } from '@renderer/config/agent'
+import { computeModeDefaults, DEFAULT_AGENT_CONFIGURATION } from '@renderer/hooks/agents/permissionMode'
 import { useActiveSession } from '@renderer/hooks/agents/useActiveSession'
 import { useAgent } from '@renderer/hooks/agents/useAgent'
 import { useUpdateAgent } from '@renderer/hooks/agents/useUpdateAgent'
 import { useUpdateSession } from '@renderer/hooks/agents/useUpdateSession'
-import { computeModeDefaults, defaultConfiguration } from '@renderer/pages/agents/AgentSettings/shared'
 import type { PermissionMode } from '@renderer/types'
 import { Tooltip } from 'antd'
 import { uniq } from 'lodash'
@@ -51,7 +51,7 @@ const permissionModeTool = defineTool({
       (nextMode: PermissionMode) => {
         if (!session || nextMode === currentMode) return
 
-        const configuration = session.configuration ?? defaultConfiguration
+        const configuration = session.configuration ?? DEFAULT_AGENT_CONFIGURATION
         const currentAutoToolIds = computeModeDefaults(currentMode, availableTools)
         const nextAutoToolIds = computeModeDefaults(nextMode, availableTools)
 

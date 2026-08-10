@@ -108,7 +108,7 @@ class KnowledgeStore:
         if not self.path.exists():
             return []
         rows: list[dict[str, Any]] = []
-        with open(self.path, "r", encoding="utf-8") as fh:
+        with open(self.path, encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
                 if line:
@@ -153,7 +153,7 @@ class KnowledgeStore:
 
     def update(self, knowledge_id: str, **fields: Any) -> KnowledgeEntry | None:
         entries = [KnowledgeEntry.from_dict(r) for r in self._read_all()]
-        for i, entry in enumerate(entries):
+        for entry in entries:
             if entry.knowledge_id == knowledge_id and entry.status == "active":
                 for key, value in fields.items():
                     if hasattr(entry, key):
@@ -205,9 +205,7 @@ class KnowledgeStore:
 
     def list_active(self) -> list[KnowledgeEntry]:
         return [
-            KnowledgeEntry.from_dict(r)
-            for r in self._read_all()
-            if r.get("status") == "active"
+            KnowledgeEntry.from_dict(r) for r in self._read_all() if r.get("status") == "active"
         ]
 
     def list_by_topic(self, topic: str) -> list[KnowledgeEntry]:
@@ -285,7 +283,7 @@ class ContactStore:
         if not self.path.exists():
             return []
         rows: list[dict[str, Any]] = []
-        with open(self.path, "r", encoding="utf-8") as fh:
+        with open(self.path, encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
                 if line:
@@ -311,10 +309,7 @@ class ContactStore:
                     if hasattr(entry, key):
                         setattr(entry, key, value)
                 self._rewrite(
-                    [
-                        ContactEntry.from_dict(r) if r.get("name") != name else entry
-                        for r in rows
-                    ]
+                    [ContactEntry.from_dict(r) if r.get("name") != name else entry for r in rows]
                 )
                 return entry
         entry = ContactEntry(contact_id=uuid.uuid4().hex[:12], name=name, **fields)
@@ -394,7 +389,7 @@ class TaskStore:
         if not self.path.exists():
             return []
         rows: list[dict[str, Any]] = []
-        with open(self.path, "r", encoding="utf-8") as fh:
+        with open(self.path, encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
                 if line:
@@ -404,7 +399,9 @@ class TaskStore:
                         continue
         return rows
 
-    def add(self, description: str, *, schedule: str = "", repeat: str = "", trigger: str = "") -> TaskEntry:
+    def add(
+        self, description: str, *, schedule: str = "", repeat: str = "", trigger: str = ""
+    ) -> TaskEntry:
         entry = TaskEntry(
             task_id=uuid.uuid4().hex[:12],
             description=description,
@@ -435,11 +432,7 @@ class TaskStore:
         tmp.replace(self.path)
 
     def list_pending(self) -> list[TaskEntry]:
-        return [
-            TaskEntry.from_dict(r)
-            for r in self._read_all()
-            if r.get("status") == "pending"
-        ]
+        return [TaskEntry.from_dict(r) for r in self._read_all() if r.get("status") == "pending"]
 
     def as_text(self) -> str:
         entries = self.list_pending()

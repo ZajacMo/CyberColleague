@@ -1,0 +1,55 @@
+# 桌面架构
+
+## 目标
+
+CyberColleague 只有一个面向用户的产品流程：摄取当前工作上下文，形成可执行理解，然后研究、执行、验证与交付。模型选择、多 Agent 协作、MCP 和记忆均属于内部实现。
+
+## 运行边界
+
+```text
+React 工作台
+  ├─ 信息摄取小窗（整个显示器 + 麦克风状态）
+  ├─ 任务对话、问题、执行状态与结果
+  └─ 权限与失败恢复
+          │ IPC
+Electron 主进程
+  ├─ CyberColleagueService：桥接任务状态
+  ├─ ManagedExecutor：专用后台执行会话
+  ├─ MCP/工具权限：文件、终端、桌面等能力
+  └─ Data services：Provider、会话、偏好与持久化
+          │ JSON-RPC
+Python bridge
+  ├─ screen/OCR/material context
+  ├─ microphone/VAD/STT
+  ├─ information checklist/readiness
+  └─ shared brain/workflow state
+```
+
+## 模型与执行器
+
+- 摄取理解可以使用 Python 侧 OpenAI-compatible 或 Anthropic-compatible 模型适配器。
+- 正式任务执行使用应用内一个自动管理的专用 Agent 会话，用户不创建、不选择 Agent。
+- Claude Agent SDK 是工具循环运行时。实际模型来自专用会话的 `provider:model`，可为 DeepSeek 的 Anthropic-compatible 端点；日志中的 “Claude Code SDK” 不是模型厂商声明。
+- 屏幕只有在模型适配器支持视觉并收到真实图片 payload 时才被标记为“已理解”；处理失败与降级不得冒充理解成功。
+
+## 共享任务大脑
+
+同一个任务在三个工作模式间切换，不通过一次性大 prompt 交接：
+
+1. `quick_intake`：语音分段、屏幕事件、快速摘要、必要问题。
+2. `deep_research`：深读文件、交叉验证、风险与决策问题。
+3. `execution`：工具调用、产物、验证、修订与交付。
+
+任务状态、证据来源、问题、记忆和工具结果都写回同一持久化会话。新任务必须清除旧任务的动态清单和摄取段，继续任务则显式复用。
+
+## 权限原则
+
+- 屏幕与麦克风只在用户显式开始后读取，结束摄取后立即停止。
+- 摄像头不属于信息摄取流程。
+- 只读且局限于任务工作区的操作可以按白名单自动批准。
+- 外部发送、费用、部署、删除、覆盖与其他不可逆操作必须显示授权。
+- 执行状态必须区分启动、运行、等待授权、失败与完成，不能用未决 Promise 冒充持续进展。
+
+## 打包
+
+`stage3-app/scripts/build-cybercolleague-bridge.js` 调用根目录打包脚本，把 Python bridge 打进 macOS/Windows 应用。正式安装包不依赖用户预装 Python，也不上传本地 `.env`、任务数据、截图或测试材料。

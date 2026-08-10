@@ -4,7 +4,7 @@ import { withCyberColleagueSidebarEntry } from '../cybercolleagueNavigation'
 
 describe('CyberColleague desktop navigation', () => {
   it('uses CyberColleague as the standalone product navigation', () => {
-    expect(withCyberColleagueSidebarEntry(['assistants', 'agents', 'store', 'paintings'])).toEqual([
+    expect(withCyberColleagueSidebarEntry(['assistants', 'files'])).toEqual([
       'cybercolleague',
       'assistants',
       'knowledge',
@@ -14,8 +14,8 @@ describe('CyberColleague desktop navigation', () => {
     ])
   })
 
-  it('does not expose manual agents or upstream product marketplaces', () => {
-    expect(withCyberColleagueSidebarEntry(['agents', 'store', 'openclaw', 'mini_app'])).toEqual([
+  it('always returns the complete product navigation', () => {
+    expect(withCyberColleagueSidebarEntry(['knowledge', 'notes'])).toEqual([
       'cybercolleague',
       'assistants',
       'knowledge',

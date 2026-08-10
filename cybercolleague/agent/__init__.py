@@ -1,4 +1,4 @@
-"""Agent module — CodeAct execution, steerable handles, and chat adapters."""
+"""Model adapters and execution steering used by the desktop runtime."""
 
 from .chat import (
     ChatMessage,
@@ -8,8 +8,6 @@ from .chat import (
     OpenAICompatibleChatModel,
     default_chat_model,
 )
-from .code_act import CodeActActor, CodeActConfig, CodeActTurn, Primitives, PythonExecutionSession
-from .core import CyberColleagueAgent
 from .steering import (
     AsyncExecutionHandle,
     ExecutionState,
@@ -23,17 +21,11 @@ __all__ = [
     "AsyncExecutionHandle",
     "ChatMessage",
     "ChatModel",
-    "CodeActActor",
-    "CodeActConfig",
-    "CodeActTurn",
-    "CyberColleagueAgent",
     "ExecutionState",
     "HandleRegistry",
     "KimiChatModel",
     "NullChatModel",
     "OpenAICompatibleChatModel",
-    "Primitives",
-    "PythonExecutionSession",
     "SteerableHandle",
     "SteeringEvent",
     "default_chat_model",

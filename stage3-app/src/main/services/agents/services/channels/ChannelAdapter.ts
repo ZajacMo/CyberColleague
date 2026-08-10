@@ -104,7 +104,7 @@ export type ChannelCommandEvent = {
   chatId: string
   userId: string
   userName: string
-  command: 'new' | 'compact' | 'help' | 'whoami'
+  command: 'new' | 'compact' | 'help' | 'whoami' | 'pause' | 'resume' | 'stop' | 'status'
   args?: string
 }
 

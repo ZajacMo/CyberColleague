@@ -64,7 +64,7 @@ describe('navigate protocol handler', () => {
       webContents: { executeJavaScript }
     })
 
-    handleNavigateProtocolUrl(new URL("cherrystudio://navigate/agents?x=');attackerCode();//"))
+    handleNavigateProtocolUrl(new URL("cherrystudio://navigate/cybercolleague?x=');attackerCode();//"))
     await vi.waitFor(() => {
       expect(executeJavaScript).toHaveBeenCalledTimes(2)
     })
@@ -72,7 +72,7 @@ describe('navigate protocol handler', () => {
     expect(executeJavaScript).toHaveBeenNthCalledWith(1, `typeof window.navigate === 'function'`)
     expect(executeJavaScript).toHaveBeenNthCalledWith(
       2,
-      `window.navigate({ to: ${JSON.stringify("/agents?x=');attackerCode();//")} })`
+      `window.navigate({ to: ${JSON.stringify("/cybercolleague?x=');attackerCode();//")} })`
     )
   })
 
@@ -80,7 +80,7 @@ describe('navigate protocol handler', () => {
     vi.useFakeTimers()
     mainWindowServiceMock.getMainWindow.mockReturnValue(null)
 
-    handleNavigateProtocolUrl(new URL('cherrystudio://navigate/agents'))
+    handleNavigateProtocolUrl(new URL('cherrystudio://navigate/cybercolleague'))
 
     expect(mainWindowServiceMock.getMainWindow).toHaveBeenCalledTimes(1)
 
@@ -96,7 +96,7 @@ describe('navigate protocol handler', () => {
     vi.useFakeTimers()
     mainWindowServiceMock.getMainWindow.mockReturnValue(null)
 
-    handleNavigateProtocolUrl(new URL('cherrystudio://navigate/agents'))
+    handleNavigateProtocolUrl(new URL('cherrystudio://navigate/cybercolleague'))
     expect(mainWindowServiceMock.getMainWindow).toHaveBeenCalledTimes(1)
 
     for (let attempt = 0; attempt < 30; attempt++) {
@@ -111,7 +111,7 @@ describe('navigate protocol handler', () => {
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
       'Main window not available, dropping navigation URL after retry limit',
-      expect.objectContaining({ path: '/agents' })
+      expect.objectContaining({ path: '/cybercolleague' })
     )
   })
 
@@ -124,7 +124,7 @@ describe('navigate protocol handler', () => {
       webContents: { executeJavaScript }
     })
 
-    handleNavigateProtocolUrl(new URL('cherrystudio://navigate/agents'))
+    handleNavigateProtocolUrl(new URL('cherrystudio://navigate/cybercolleague'))
 
     for (let attempt = 0; attempt < 31; attempt++) {
       await vi.advanceTimersByTimeAsync(1000)
@@ -132,7 +132,7 @@ describe('navigate protocol handler', () => {
 
     expect(loggerMock.warn).toHaveBeenCalledWith(
       'window.navigate not available, dropping navigation URL after retry limit',
-      expect.objectContaining({ path: '/agents' })
+      expect.objectContaining({ path: '/cybercolleague' })
     )
   })
 })

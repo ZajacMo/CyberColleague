@@ -20,7 +20,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from .stores import ContactStore, KnowledgeStore, TaskStore
@@ -234,6 +234,7 @@ class MemoryConsolidator:
 输出格式：
 {{"knowledge": [...], "contacts": [...], "tasks": [...]}}
 """
+
     @staticmethod
     def _parse_extraction(raw: str) -> dict[str, Any]:
         """Parse LLM extraction response into structured dict."""

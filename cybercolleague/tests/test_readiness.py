@@ -8,8 +8,6 @@ from cybercolleague.workflow.information_checklist import (
     SlotStatus,
 )
 from cybercolleague.workflow.readiness import (
-    DEFAULT_DIMENSIONS,
-    DEFAULT_HARD_GATES,
     score_readiness,
 )
 
@@ -19,13 +17,34 @@ def test_all_confirmed_scores_100():
     checklist = InformationChecklist(
         goal="Build dashboard",
         slots=[
-            InfoSlot(key="goal", status=SlotStatus.CONFIRMED, value="Dashboard", description="Goal"),
-            InfoSlot(key="constraint", status=SlotStatus.CONFIRMED, value="Python", description="Constraints"),
-            InfoSlot(key="algorithm", status=SlotStatus.CONFIRMED, value="Transformer", description="Method"),
-            InfoSlot(key="dataset", status=SlotStatus.CONFIRMED, value="ImageNet", description="Data"),
+            InfoSlot(
+                key="goal", status=SlotStatus.CONFIRMED, value="Dashboard", description="Goal"
+            ),
+            InfoSlot(
+                key="constraint",
+                status=SlotStatus.CONFIRMED,
+                value="Python",
+                description="Constraints",
+            ),
+            InfoSlot(
+                key="algorithm",
+                status=SlotStatus.CONFIRMED,
+                value="Transformer",
+                description="Method",
+            ),
+            InfoSlot(
+                key="dataset", status=SlotStatus.CONFIRMED, value="ImageNet", description="Data"
+            ),
             InfoSlot(key="frontend", status=SlotStatus.CONFIRMED, value="React", description="UI"),
-            InfoSlot(key="verification", status=SlotStatus.CONFIRMED, value="Run tests", description="Verification"),
-            InfoSlot(key="deadline", status=SlotStatus.CONFIRMED, value="Friday", description="Deadline"),
+            InfoSlot(
+                key="verification",
+                status=SlotStatus.CONFIRMED,
+                value="Run tests",
+                description="Verification",
+            ),
+            InfoSlot(
+                key="deadline", status=SlotStatus.CONFIRMED, value="Friday", description="Deadline"
+            ),
             InfoSlot(key="risk", status=SlotStatus.CONFIRMED, value="Low", description="Risk"),
         ],
     )
@@ -52,8 +71,15 @@ def test_partial_scores_50_percent():
     checklist = InformationChecklist(
         goal="Test",
         slots=[
-            InfoSlot(key="goal", status=SlotStatus.PARTIAL, value="Something vague", description="Goal"),
-            InfoSlot(key="constraint", status=SlotStatus.CONFIRMED, value="Python", description="Constraints"),
+            InfoSlot(
+                key="goal", status=SlotStatus.PARTIAL, value="Something vague", description="Goal"
+            ),
+            InfoSlot(
+                key="constraint",
+                status=SlotStatus.CONFIRMED,
+                value="Python",
+                description="Constraints",
+            ),
         ],
     )
     result = score_readiness(checklist)
@@ -84,7 +110,12 @@ def test_hard_gate_fails_even_with_high_score():
         goal="Test",
         slots=[
             InfoSlot(key="goal", status=SlotStatus.CONFIRMED, value="Goal", description="Goal"),
-            InfoSlot(key="verification", status=SlotStatus.PARTIAL, value="Maybe tests", description="Verification"),
+            InfoSlot(
+                key="verification",
+                status=SlotStatus.PARTIAL,
+                value="Maybe tests",
+                description="Verification",
+            ),
         ],
     )
     result = score_readiness(
@@ -110,8 +141,12 @@ def test_complete_readiness_with_all_gates():
             InfoSlot(key="algorithm", status=SlotStatus.CONFIRMED, value="X", description="Method"),
             InfoSlot(key="dataset", status=SlotStatus.CONFIRMED, value="Y", description="Data"),
             InfoSlot(key="frontend", status=SlotStatus.CONFIRMED, value="Z", description="UI"),
-            InfoSlot(key="verification", status=SlotStatus.CONFIRMED, value="Tests", description="Verify"),
-            InfoSlot(key="deadline", status=SlotStatus.CONFIRMED, value="Fri", description="Deadline"),
+            InfoSlot(
+                key="verification", status=SlotStatus.CONFIRMED, value="Tests", description="Verify"
+            ),
+            InfoSlot(
+                key="deadline", status=SlotStatus.CONFIRMED, value="Fri", description="Deadline"
+            ),
             InfoSlot(key="risk", status=SlotStatus.CONFIRMED, value="Low", description="Risk"),
         ],
     )
@@ -141,8 +176,12 @@ def test_filled_legacy_treated_as_confirmed():
             InfoSlot(key="algorithm", status=SlotStatus.FILLED, value="X", description="Method"),
             InfoSlot(key="dataset", status=SlotStatus.FILLED, value="Y", description="Data"),
             InfoSlot(key="frontend", status=SlotStatus.FILLED, value="Z", description="UI"),
-            InfoSlot(key="verification", status=SlotStatus.FILLED, value="Verify", description="Verify"),
-            InfoSlot(key="deadline", status=SlotStatus.FILLED, value="Deadline", description="Deadline"),
+            InfoSlot(
+                key="verification", status=SlotStatus.FILLED, value="Verify", description="Verify"
+            ),
+            InfoSlot(
+                key="deadline", status=SlotStatus.FILLED, value="Deadline", description="Deadline"
+            ),
             InfoSlot(key="risk", status=SlotStatus.FILLED, value="Low", description="Risk"),
         ]
     )
@@ -184,8 +223,12 @@ def test_summary_when_ready():
             InfoSlot(key="algorithm", status=SlotStatus.CONFIRMED, value="A", description="Method"),
             InfoSlot(key="dataset", status=SlotStatus.CONFIRMED, value="B", description="Data"),
             InfoSlot(key="frontend", status=SlotStatus.CONFIRMED, value="C", description="UI"),
-            InfoSlot(key="verification", status=SlotStatus.CONFIRMED, value="Z", description="Verify"),
-            InfoSlot(key="deadline", status=SlotStatus.CONFIRMED, value="W", description="Deadline"),
+            InfoSlot(
+                key="verification", status=SlotStatus.CONFIRMED, value="Z", description="Verify"
+            ),
+            InfoSlot(
+                key="deadline", status=SlotStatus.CONFIRMED, value="W", description="Deadline"
+            ),
             InfoSlot(key="risk", status=SlotStatus.CONFIRMED, value="Low", description="Risk"),
         ]
     )

@@ -1,7 +1,4 @@
-import { LogoAvatar } from '@renderer/components/Icons'
-import type { LucideProps } from 'lucide-react'
-
-import type { SidebarMiniAppTab, SidebarTab, SidebarUser } from './types'
+import type { SidebarUser } from './types'
 
 export function ActiveIndicator({ className, glow = false }: { className?: string; glow?: boolean }) {
   return (
@@ -23,37 +20,6 @@ export function DefaultLogo({ title }: { title: string }) {
       {title ? title.slice(0, 1).toUpperCase() : ''}
     </div>
   )
-}
-
-export function MiniAppIcon({ tab, size = 'sm' }: { tab: SidebarMiniAppTab; size?: 'sm' | 'md' }) {
-  const pixelSize = size === 'sm' ? 14 : 16
-  const iconSize = size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'
-  const fontSize = size === 'sm' ? 'text-[6px]' : 'text-[8px]'
-  const { miniApp } = tab
-
-  if (miniApp.logo) {
-    return <LogoAvatar logo={miniApp.logo} size={pixelSize} shape="rounded" />
-  }
-
-  return (
-    <div
-      className={`${iconSize} ${fontSize} flex flex-shrink-0 items-center justify-center rounded-[3px] text-white`}
-      style={{ background: miniApp.color ?? 'transparent' }}>
-      {tab.title?.[0] ?? ''}
-    </div>
-  )
-}
-
-export function SidebarTabIcon({
-  tab,
-  miniAppSize = 'sm',
-  ...iconProps
-}: { tab: SidebarTab; miniAppSize?: 'sm' | 'md' } & LucideProps) {
-  if (tab.type === 'miniapp') {
-    return <MiniAppIcon tab={tab} size={miniAppSize} />
-  }
-  const Icon = tab.icon
-  return <Icon {...iconProps} />
 }
 
 /** Returns true if the string is NOT a URL — i.e., should be rendered as text (emoji or initial). */

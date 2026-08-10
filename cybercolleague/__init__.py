@@ -1,12 +1,5 @@
-"""CyberColleague - AI meeting colleague."""
+"""CyberColleague desktop collaboration runtime."""
 
-from cybercolleague.capabilities import Capabilities, current_capabilities, detect_capabilities
+__version__ = "0.2.0"
 
-__version__ = "0.1.0"
-
-__all__ = [
-    "Capabilities",
-    "__version__",
-    "current_capabilities",
-    "detect_capabilities",
-]
+__all__ = ["__version__"]

@@ -164,12 +164,12 @@ describe('isShortcutDefinitionEnabled', () => {
   })
 
   it('returns true when the required preference is enabled', () => {
-    const def = makeDefinition({ enabledWhen: 'feature.quick_assistant.enabled' })
+    const def = makeDefinition({ enabledWhen: 'feature.test.enabled' as never })
     expect(isShortcutDefinitionEnabled(def, () => true)).toBe(true)
   })
 
   it('returns false when the required preference is disabled', () => {
-    const def = makeDefinition({ enabledWhen: 'feature.quick_assistant.enabled' })
+    const def = makeDefinition({ enabledWhen: 'feature.test.enabled' as never })
     expect(isShortcutDefinitionEnabled(def, () => false)).toBe(false)
   })
 })

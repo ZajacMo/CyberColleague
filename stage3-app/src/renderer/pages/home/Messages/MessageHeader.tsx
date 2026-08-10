@@ -9,9 +9,7 @@ import { useCache } from '@renderer/data/hooks/useCache'
 import { useAgent } from '@renderer/hooks/agents/useAgent'
 import useAvatar from '@renderer/hooks/useAvatar'
 import { useChatContext } from '@renderer/hooks/useChatContext'
-import { useMiniAppPopup } from '@renderer/hooks/useMiniAppPopup'
 import { useMessageStyle } from '@renderer/hooks/useSettings'
-import { useSidebarIconShow } from '@renderer/hooks/useSidebarIcon'
 import { getMessageModelId } from '@renderer/services/MessagesService'
 import { getModelName } from '@renderer/services/ModelService'
 import type { Assistant, Model, Topic } from '@renderer/types'
@@ -44,13 +42,11 @@ const MessageHeader: FC<Props> = memo(({ assistant, model, message, topic, isGro
   const avatar = useAvatar()
   const { theme } = useTheme()
   const [userName] = usePreference('app.user.name')
-  const showMiniAppIcon = useSidebarIconShow('mini_app')
   const [activeAgentId] = useCache('agent.active_id')
   const { agent } = useAgent(activeAgentId)
   const isAgentView = window.location.hash.startsWith('#/agents')
   const { t } = useTranslation()
   const { isBubbleStyle } = useMessageStyle()
-  const { openMiniAppById } = useMiniAppPopup()
 
   const { isMultiSelectMode, selectedMessageIds, handleSelectMessage } = useChatContext(topic)
 
@@ -80,12 +76,6 @@ const MessageHeader: FC<Props> = memo(({ assistant, model, message, topic, isGro
   const avatarName = useMemo(() => firstLetter(assistant?.name).toUpperCase(), [assistant?.name])
   const username = useMemo(() => removeLeadingEmoji(getUserName()), [getUserName])
 
-  const showMiniApp = useCallback(() => {
-    showMiniAppIcon && model?.provider && openMiniAppById(model.provider)
-    // because don't need openMiniAppById to be a dependency
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model?.provider, showMiniAppIcon])
-
   const userNameJustifyContent = useMemo(() => {
     if (!isBubbleStyle) return 'flex-start'
     if (isUserMessage && !isMultiSelectMode) return 'flex-end'
@@ -96,18 +86,16 @@ const MessageHeader: FC<Props> = memo(({ assistant, model, message, topic, isGro
     <Container className="message-header">
       {isAssistantMessage ? (
         ModelIcon ? (
-          <div onClick={showMiniApp} className="cursor-pointer">
+          <div>
             <ModelIcon.Avatar size={35} className="rounded-[25%]" />
           </div>
         ) : (
           <Avatar
-            className="h-[35px] w-[35px] cursor-pointer rounded-[25%]"
+            className="h-[35px] w-[35px] rounded-[25%]"
             style={{
-              cursor: showMiniAppIcon ? 'pointer' : 'default',
               border: isLocalAi ? '1px solid var(--color-border-soft)' : 'none',
               filter: theme === 'dark' ? 'invert(0.05)' : undefined
-            }}
-            onClick={showMiniApp}>
+            }}>
             {isLocalAi ? (
               <AvatarImage src={AppLogo} />
             ) : (

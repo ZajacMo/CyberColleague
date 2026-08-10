@@ -8,10 +8,8 @@ execution can begin.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 
 from .information_checklist import InformationChecklist, SlotStatus
-
 
 # ---- Dimension definitions ----
 
@@ -176,9 +174,7 @@ def _status_to_score(status: SlotStatus) -> float:
     return 0.0
 
 
-def _build_summary(
-    total: float, failed_gates: list[str], checklist: InformationChecklist
-) -> str:
+def _build_summary(total: float, failed_gates: list[str], checklist: InformationChecklist) -> str:
     """Build a human-readable readiness summary."""
     if total >= 95.0 and not failed_gates:
         return "执行准备度达标，可以自动开始工作。"

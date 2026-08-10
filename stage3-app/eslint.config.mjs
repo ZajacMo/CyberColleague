@@ -127,7 +127,6 @@ export default defineConfig([
       'src/renderer/ui/**',
       'src/renderer/routeTree.gen.ts',
       'packages/**/dist',
-      'v2-refactor-temp/**'
     ]
   },
   // turn off oxlint supported rules.

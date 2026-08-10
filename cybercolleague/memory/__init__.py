@@ -11,7 +11,7 @@ collaboration tick.
 
 from __future__ import annotations
 
-from .consolidator import MemoryConsolidator, MemoryConfig
+from .consolidator import MemoryConfig, MemoryConsolidator
 from .stores import ContactStore, KnowledgeStore, TaskStore
 
 __all__ = [

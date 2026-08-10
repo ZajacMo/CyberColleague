@@ -16,9 +16,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Any, Callable, Coroutine
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +153,7 @@ class AsyncExecutionHandle(SteerableHandle):
             "label": self.label,
             "steering_events": len(self._steering_events),
         }
-        return f"Execution '{self.label}' is {self._state.name}. " f"Details: {state_summary}"
+        return f"Execution '{self.label}' is {self._state.name}. Details: {state_summary}"
 
     async def stop(self, reason: str = "") -> None:
         """Signal graceful stop. The worker checks ``should_stop()``."""

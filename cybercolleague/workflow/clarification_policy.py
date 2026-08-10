@@ -13,7 +13,6 @@ from .clarification import (
 from .guidance import build_resource_role_question
 from .session import WorkflowSession
 
-
 _WORK_MATERIAL_SOURCES = {
     ContextSource.CODE,
     ContextSource.DOCUMENT,
@@ -36,7 +35,8 @@ def generate_session_questions(
     asked_ids = _asked_question_ids(session)
     answered_ids = _answered_question_ids(session)
     questions = [
-        question for question in candidates
+        question
+        for question in candidates
         if question.id not in asked_ids and question.id not in answered_ids
     ]
 
@@ -111,10 +111,7 @@ def _candidate_questions(session: WorkflowSession) -> list[ClarificationQuestion
         return questions
 
     if _has_work_material_reference(session):
-        questions = [
-            question for question in questions
-            if question.id != "missing_project_scope"
-        ]
+        questions = [question for question in questions if question.id != "missing_project_scope"]
 
     if not _has_pinned_non_goal_context(session):
         questions.append(
@@ -196,17 +193,11 @@ def _dedupe_questions(questions: list[ClarificationQuestion]) -> list[Clarificat
 
 def _has_work_material_reference(session: WorkflowSession) -> bool:
     """Return True if the user already shared a concrete work artifact."""
-    return any(
-        item.source in _WORK_MATERIAL_SOURCES
-        for item in session.context.items
-    )
+    return any(item.source in _WORK_MATERIAL_SOURCES for item in session.context.items)
 
 
 def _has_pinned_non_goal_context(session: WorkflowSession) -> bool:
-    return any(
-        item.pinned and item.role != ContextRole.GOAL
-        for item in session.context.items
-    )
+    return any(item.pinned and item.role != ContextRole.GOAL for item in session.context.items)
 
 
 def _has_reference_without_explanation(session: WorkflowSession) -> bool:

@@ -1,19 +1,7 @@
 import type { Tab } from '@renderer/hooks/useTabs'
-import {
-  BrainCircuit,
-  FileSearch,
-  Folder,
-  Globe,
-  LayoutGrid,
-  Library,
-  MessageCircle,
-  MousePointerClick,
-  NotepadText,
-  Sparkle
-} from 'lucide-react'
+import { BrainCircuit, FileSearch, Folder, Globe, MessageCircle, NotepadText } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 
-import { OpenClawSidebarIcon } from '../../Icons/SvgIcon'
 import { getTabIcon } from '../tabIcons'
 
 function routeTab(url: string): Tab {
@@ -36,15 +24,10 @@ function webviewTab(url: string): Tab {
 
 describe('getTabIcon', () => {
   it.each([
-    ['/app/agents', MousePointerClick],
-    ['/app/assistant', Sparkle],
     ['/app/knowledge', FileSearch],
     ['/app/files', Folder],
     ['/app/notes', NotepadText],
-    ['/app/openclaw', OpenClawSidebarIcon],
-    ['/app/cybercolleague', BrainCircuit],
-    ['/app/library', Library],
-    ['/app/mini-app', LayoutGrid]
+    ['/app/cybercolleague', BrainCircuit]
   ])('returns the shared app icon for %s', (url, Icon) => {
     expect(getTabIcon(routeTab(url))).toBe(Icon)
   })
