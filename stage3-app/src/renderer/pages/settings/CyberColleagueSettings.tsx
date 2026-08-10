@@ -13,6 +13,7 @@ import {
   type ConversationTurn
 } from './CyberColleagueConversation'
 import { CyberColleagueMeetingRoom } from './CyberColleagueMeetingRoom'
+import { CyberColleaguePermissionPrompt } from './CyberColleaguePermissionPrompt'
 
 type ProjectOverview = {
   goal: string
@@ -275,6 +276,7 @@ const CyberColleagueSettings: FC = () => {
           activity={executionActivity}
           className="min-h-72"
         />
+        <CyberColleaguePermissionPrompt visible={executionActivity === 'running'} />
         <ConversationComposer
           value={chatInput}
           onValueChange={setChatInput}

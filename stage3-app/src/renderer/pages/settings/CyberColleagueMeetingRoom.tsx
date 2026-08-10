@@ -479,14 +479,14 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
             : t('settings.cyberColleague.microphoneListening')
   const activeMeterBars = Math.min(5, Math.max(voiceActivity.speaking ? 1 : 0, Math.ceil(voiceActivity.audioLevel * 5)))
   const progressTotal = Math.max(voiceSegmentCount, intakeProgress.total)
-  const progressUnderstood = Math.min(progressTotal, intakeProgress.understood)
+  const progressProcessed = Math.min(progressTotal, intakeProgress.processed)
   const deferredSegments = Math.min(progressTotal, intakeProgress.degraded + intakeProgress.failed)
-  const understandingPercent = progressTotal > 0 ? Math.round((progressUnderstood / progressTotal) * 100) : 0
+  const processingPercent = progressTotal > 0 ? Math.round((progressProcessed / progressTotal) * 100) : 0
   const finishingPercent =
     finishingStep === 'audio'
       ? 15
       : finishingStep === 'understanding'
-        ? 25 + Math.round(understandingPercent * 0.4)
+        ? 25 + Math.round(processingPercent * 0.4)
         : finishingStep === 'questions'
           ? 82
           : 100
@@ -599,20 +599,20 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
                     <span>
                       {intakeProgress.pending > 0
                         ? t('settings.cyberColleague.intakeUnderstandingActive', {
-                            processed: progressUnderstood,
+                            processed: progressProcessed,
                             total: progressTotal
                           })
                         : deferredSegments > 0
                           ? t('settings.cyberColleague.intakeUnderstandingDegraded', {
                               degraded: deferredSegments,
-                              processed: progressUnderstood,
+                              processed: progressProcessed,
                               total: progressTotal
                             })
                           : t('settings.cyberColleague.intakeUnderstandingCaughtUp', { total: progressTotal })}
                     </span>
-                    <span>{understandingPercent}%</span>
+                    <span>{processingPercent}%</span>
                   </div>
-                  <ProgressBar value={understandingPercent} label={t('settings.cyberColleague.intakeUnderstanding')} />
+                  <ProgressBar value={processingPercent} label={t('settings.cyberColleague.intakeUnderstanding')} />
                 </div>
               )}
               {state === 'finishing' && (

@@ -25,6 +25,10 @@ vi.mock('./VoiceActivityCapture', () => ({
   createVoiceActivityDetector: (...args: unknown[]) => createVoiceActivityDetector(...args)
 }))
 
+vi.mock('./CyberColleaguePermissionPrompt', () => ({
+  CyberColleaguePermissionPrompt: () => null
+}))
+
 vi.mock('@renderer/context/ThemeProvider', () => ({
   useTheme: () => ({ theme: 'light' })
 }))
@@ -78,11 +82,11 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.intakeStarting': '正在连接屏幕和语音',
     'settings.cyberColleague.intakePreparingQuestions': '正在思考第一轮问题',
     'settings.cyberColleague.intakeReplyReady': '第一轮整理已完成',
-    'settings.cyberColleague.intakeUnderstanding': '语音片段后台理解进度',
-    'settings.cyberColleague.intakeUnderstandingActive': '后台正在理解 · 已完成 {{processed}} / {{total}} 段',
-    'settings.cyberColleague.intakeUnderstandingCaughtUp': '已在后台理解全部 {{total}} 段',
+    'settings.cyberColleague.intakeUnderstanding': '语音片段后台整理进度',
+    'settings.cyberColleague.intakeUnderstandingActive': '后台正在整理 · 已处理 {{processed}} / {{total}} 段',
+    'settings.cyberColleague.intakeUnderstandingCaughtUp': '已在后台整理全部 {{total}} 段',
     'settings.cyberColleague.intakeUnderstandingDegraded':
-      '已理解 {{processed}} / {{total}} 段，{{degraded}} 段将在结束时综合处理',
+      '已处理 {{processed}} / {{total}} 段，其中 {{degraded}} 段将在结束时综合理解',
     'settings.cyberColleague.intakeWaitingUnderstanding': '正在理解剩余 {{pending}} 段信息',
     'settings.cyberColleague.intakeTitle': '快速了解',
     'settings.cyberColleague.intakeWindowTitle': '阶段一：信息摄取',
@@ -491,7 +495,7 @@ describe('CyberColleagueSettings', () => {
     )
   })
 
-  it('shows real per-segment understanding and first-question progress without chat acknowledgements', async () => {
+  it('shows honest per-segment processing and first-question progress without chat acknowledgements', async () => {
     activeOverview = populatedOverview()
     const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -543,11 +547,11 @@ describe('CyberColleagueSettings', () => {
     await waitFor(() => expect(voiceActivityDetectorOptions).toBeDefined())
     act(() => voiceActivityDetectorOptions?.onSpeechEnd(new Blob(['audio'], { type: 'audio/wav' })))
 
-    expect(await screen.findByText('后台正在理解 · 已完成 0 / 1 段')).toBeInTheDocument()
+    expect(await screen.findByText('后台正在整理 · 已处理 0 / 1 段')).toBeInTheDocument()
     expect(screen.queryByText('我在听，你继续。')).not.toBeInTheDocument()
 
-    expect(await screen.findByText('已理解 0 / 1 段，1 段将在结束时综合处理')).toBeInTheDocument()
-    expect(screen.getByRole('progressbar', { name: '语音片段后台理解进度' })).toHaveAttribute('aria-valuenow', '0')
+    expect(await screen.findByText('已处理 1 / 1 段，其中 1 段将在结束时综合理解')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: '语音片段后台整理进度' })).toHaveAttribute('aria-valuenow', '100')
 
     fireEvent.click(screen.getByRole('button', { name: '结束信息摄取' }))
     expect(await screen.findByRole('progressbar', { name: '正在思考第一轮问题' })).toHaveAttribute(

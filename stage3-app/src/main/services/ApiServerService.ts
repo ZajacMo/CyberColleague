@@ -173,7 +173,13 @@ export class ApiServerService extends BaseService implements Activatable {
   private async shouldAutoStart(): Promise<boolean> {
     try {
       const config = this.getCurrentConfig()
-      logger.info('API server config:', config)
+      // Never place the API server credential in application logs.
+      logger.info('API server config:', {
+        enabled: config.enabled,
+        host: config.host,
+        port: config.port,
+        hasApiKey: Boolean(config.apiKey)
+      })
 
       if (config.enabled) {
         return true
