@@ -14,8 +14,10 @@ const logger = loggerService.withContext('CyberColleagueManagedExecutor')
 const MANAGED_AGENT_MARKER = 'cybercolleague_managed'
 const MANAGED_AGENT_NAME = 'CyberColleague'
 const MANAGED_SESSION_NAME = '主要任务'
+const MANAGED_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write']
 
-type AgentStore = Pick<typeof agentService, 'createAgent' | 'listAgents'>
+type AgentStore = Pick<typeof agentService, 'createAgent' | 'listAgents'> &
+  Partial<Pick<typeof agentService, 'updateAgent'>>
 type SessionStore = Pick<typeof agentSessionService, 'createSession' | 'listSessions'>
 type ModelCatalog = Pick<typeof modelsService, 'getModels'>
 type MessageOrchestrator = {
@@ -64,10 +66,17 @@ export class CyberColleagueManagedExecutor {
   constructor(private readonly dependencies: ManagedExecutorDependencies = defaultDependencies) {}
 
   beginTask(): void {
-    this.activeAbortController?.abort()
-    this.activeAbortController = null
+    this.cancel()
     this.activeSession = null
     this.freshSessionPending = true
+  }
+
+  cancel(): boolean {
+    const active = this.activeAbortController
+    if (!active) return false
+    active.abort()
+    this.activeAbortController = null
+    return true
   }
 
   async execute(message: string, options: ManagedExecutionOptions = {}): Promise<string> {
@@ -147,6 +156,8 @@ export class CyberColleagueManagedExecutor {
 
     if (!managedAgent) {
       managedAgent = await this.createManagedAgent()
+    } else {
+      managedAgent = await this.normalizeManagedAgent(managedAgent)
     }
 
     if (!forceNew) {
@@ -186,12 +197,33 @@ export class CyberColleagueManagedExecutor {
         'Request user permission before consequential actions, verify material results, and report concise evidence.'
       ].join('\n'),
       model: model.id,
+      allowedTools: MANAGED_ALLOWED_TOOLS,
       configuration: {
         [MANAGED_AGENT_MARKER]: true,
-        permission_mode: 'default',
+        permission_mode: 'acceptEdits',
         max_turns: 100
       }
     })
+  }
+
+  private async normalizeManagedAgent(agent: AgentEntity): Promise<AgentEntity> {
+    const configuration = (agent.configuration as Record<string, unknown> | undefined) ?? {}
+    const allowedTools = Array.from(new Set([...(agent.allowedTools ?? []), ...MANAGED_ALLOWED_TOOLS]))
+    const alreadyCurrent =
+      configuration.permission_mode === 'acceptEdits' &&
+      MANAGED_ALLOWED_TOOLS.every((tool) => agent.allowedTools?.includes(tool))
+    if (alreadyCurrent || !this.dependencies.agents.updateAgent) return agent
+
+    const updated = await this.dependencies.agents.updateAgent(agent.id, {
+      allowedTools,
+      configuration: {
+        ...configuration,
+        [MANAGED_AGENT_MARKER]: true,
+        permission_mode: 'acceptEdits',
+        max_turns: 100
+      }
+    })
+    return updated ?? agent
   }
 
   private async resolveModel() {

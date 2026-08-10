@@ -4209,6 +4209,8 @@
       "executionApprovalDeny": "拒絕並停止",
       "executionApprovalDescription": "賽博同事需要使用 {{tool}} 繼續工作。請確認下面的操作；未確認前任務會暫停。",
       "executionApprovalTitle": "任務正在等待你的確認",
+      "executionCancel": "停止任務",
+      "executionInterrupted": "背景執行程序已停止，沒有產生結果。請重新開始任務。",
       "executionRunning": "正在執行",
       "executionStartFailed": "任務未能開始",
       "executionStartFailedDescription": "請查看上方錯誤並重試",

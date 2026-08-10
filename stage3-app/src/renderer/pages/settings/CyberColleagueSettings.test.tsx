@@ -68,6 +68,8 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.desktopReady': '已成功读取桌面',
     'settings.cyberColleague.desktopTesting': '正在读取当前桌面',
     'settings.cyberColleague.executionRunning': '正在执行',
+    'settings.cyberColleague.executionCancel': '停止任务',
+    'settings.cyberColleague.executionInterrupted': '后台执行进程已经停止，未产生结果。请重新开始任务。',
     'settings.cyberColleague.executionStarted': '任务已开始',
     'settings.cyberColleague.executionStartFailed': '任务未能开始',
     'settings.cyberColleague.executionStartFailedDescription': '请查看上方错误并重试',
@@ -233,6 +235,7 @@ describe('CyberColleagueSettings', () => {
     })
     request.mockImplementation((method: string, params?: Record<string, string>) => {
       if (method === 'ping') return Promise.resolve({ pong: true })
+      if (method === 'intake_execution_status') return Promise.resolve({ status: 'idle' })
       if (method === 'desktop_frame_ingest') {
         return Promise.resolve({ captured: true, capture: { width: 1728, height: 1117 } })
       }
@@ -780,9 +783,9 @@ describe('CyberColleagueSettings', () => {
 
   it('shows a transient running state until isolated intake execution returns its real result', async () => {
     activeOverview = populatedOverview()
-    let resolveExecution: ((value: { reply: string }) => void) | undefined
-    const executionPromise = new Promise<{ reply: string }>((resolve) => {
-      resolveExecution = resolve
+    let resolveStatus: ((value: { execution_id: string; status: string; reply: string }) => void) | undefined
+    const statusPromise = new Promise<{ execution_id: string; status: string; reply: string }>((resolve) => {
+      resolveStatus = resolve
     })
     const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -809,7 +812,8 @@ describe('CyberColleagueSettings', () => {
           remaining_questions: 0
         })
       }
-      if (method === 'intake_execute') return executionPromise
+      if (method === 'intake_execute') return Promise.resolve({ execution_id: 'execution-1', status: 'starting' })
+      if (method === 'intake_execution_status') return statusPromise
       return normalRequest(method, params, sessionKey)
     })
 
@@ -820,6 +824,7 @@ describe('CyberColleagueSettings', () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith('intake_execute', undefined, 'desktop:primary'))
     expect(await screen.findByText('任务已开始')).toBeInTheDocument()
     expect(screen.getByText('正在执行')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '停止任务' })).toBeInTheDocument()
     expect(request).not.toHaveBeenCalledWith('brain_start', { goal: '好的，开始执行。' }, 'desktop:primary')
     expect(streamChat).not.toHaveBeenCalledWith('好的，开始执行。', expect.any(Function), 'desktop:primary')
     expect(activeOverview.conversation).not.toContainEqual(
@@ -831,8 +836,8 @@ describe('CyberColleagueSettings', () => {
         ...activeOverview,
         conversation: [{ role: 'assistant', content: '已经开始搭建课程项目。' }]
       }
-      resolveExecution?.({ reply: '已经开始搭建课程项目。' })
-      await executionPromise
+      resolveStatus?.({ execution_id: 'execution-1', status: 'completed', reply: '已经开始搭建课程项目。' })
+      await statusPromise
     })
 
     expect(await screen.findByText('已经开始搭建课程项目。')).toBeInTheDocument()

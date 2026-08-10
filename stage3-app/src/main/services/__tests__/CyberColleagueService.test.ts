@@ -439,7 +439,7 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
-  it('hands a ready intake to a fresh managed execution session without changing its goal', async () => {
+  it('starts a ready intake in the background and exposes its real status until completion', async () => {
     vi.useRealTimers()
     const bridge = fakeBridgeProcess()
     mockSpawn.mockReturnValue(bridge)
@@ -454,6 +454,7 @@ describe('CyberColleagueService', () => {
       method: 'brain_handoff',
       session_key: 'desktop:primary'
     })
+    await expect(execution).resolves.toMatchObject({ status: 'starting', execution_id: expect.any(String) })
     bridge.stdout.emit(
       'data',
       Buffer.from('{"id":1,"ok":true,"result":{"goal":"完成数据结构课程设计","agent_context":"目标与屏幕材料摘要"}}\n')
@@ -465,6 +466,7 @@ describe('CyberColleagueService', () => {
       { newSession: true, timeoutMs: 300_000 }
     )
     expect(managedExecutor.execute.mock.calls[0][0]).toContain('目标与屏幕材料摘要')
+    await expect(service.request('intake_execution_status')).resolves.toMatchObject({ status: 'running' })
     expect(JSON.parse(bridge.stdin.write.mock.calls[1][0])).toMatchObject({
       method: 'execution_reply_record',
       params: { reply: '已经开始搭建课程项目。' },
@@ -472,7 +474,33 @@ describe('CyberColleagueService', () => {
     })
     bridge.stdout.emit('data', Buffer.from('{"id":2,"ok":true,"result":{"reply":"已经开始搭建课程项目。"}}\n'))
 
-    await expect(execution).resolves.toMatchObject({ reply: '已经开始搭建课程项目。' })
+    await vi.waitFor(async () => {
+      await expect(service.request('intake_execution_status')).resolves.toMatchObject({
+        status: 'completed',
+        reply: '已经开始搭建课程项目。'
+      })
+    })
+    service.stop()
+  })
+
+  it('cancels an active intake execution instead of leaving a false running state', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = {
+      execute: vi.fn(() => new Promise<string>(() => undefined)),
+      beginTask: vi.fn(),
+      cancel: vi.fn().mockReturnValue(true)
+    }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    await service.request('intake_execute', undefined, 'desktop:primary')
+    bridge.stdout.emit('data', Buffer.from('{"id":1,"ok":true,"result":{"goal":"完成课程项目"}}\n'))
+    await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledOnce())
+
+    await expect(service.request('intake_execution_cancel')).resolves.toMatchObject({ status: 'cancelled' })
+    expect(managedExecutor.cancel).toHaveBeenCalledOnce()
+    await expect(service.request('intake_execution_status')).resolves.toMatchObject({ status: 'cancelled' })
     service.stop()
   })
 

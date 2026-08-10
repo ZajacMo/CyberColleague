@@ -90,7 +90,11 @@ describe('CyberColleagueManagedExecutor', () => {
         name: 'CyberColleague',
         model: 'kimi:kimi-k2',
         accessiblePaths: [path.join(root, 'cybercolleague')],
-        configuration: expect.objectContaining({ cybercolleague_managed: true })
+        allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write'],
+        configuration: expect.objectContaining({
+          cybercolleague_managed: true,
+          permission_mode: 'acceptEdits'
+        })
       })
     )
     expect(sessions.createSession).toHaveBeenCalledWith('managed-1', { name: '主要任务' })
@@ -233,6 +237,52 @@ describe('CyberColleagueManagedExecutor', () => {
       expect.any(AbortController),
       expect.anything()
     )
+  })
+
+  it('can explicitly cancel a managed turn', async () => {
+    const managedAgent = {
+      id: 'managed-1',
+      type: 'claude-code',
+      name: 'CyberColleague',
+      allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write'],
+      configuration: { cybercolleague_managed: true, permission_mode: 'acceptEdits' }
+    }
+    const managedSession = {
+      ...managedAgent,
+      id: 'session-1',
+      agentId: managedAgent.id,
+      agentType: 'claude-code'
+    }
+    let executionSignal: AbortSignal | undefined
+    const executor = new CyberColleagueManagedExecutor({
+      agents: {
+        listAgents: vi.fn().mockResolvedValue({ agents: [managedAgent], total: 1 }),
+        createAgent: vi.fn()
+      } as never,
+      sessions: {
+        listSessions: vi.fn().mockResolvedValue({ sessions: [managedSession], total: 1 }),
+        createSession: vi.fn()
+      } as never,
+      models: { getModels: vi.fn() },
+      messages: {
+        createSessionMessage: vi.fn(async (_session: unknown, _input: unknown, abortController: AbortController) => {
+          executionSignal = abortController.signal
+          return {
+            stream: new ReadableStream({ start: () => undefined }),
+            completion: new Promise(() => undefined)
+          }
+        })
+      } as never,
+      getPreferredModelId: () => null,
+      getWorkspaceRoot: () => '/unused'
+    })
+
+    const execution = executor.execute('继续执行。')
+    await vi.waitFor(() => expect(executionSignal).toBeDefined())
+    expect(executor.cancel()).toBe(true)
+    expect(executionSignal?.aborted).toBe(true)
+    expect(executor.cancel()).toBe(false)
+    void execution.catch(() => undefined)
   })
 
   it('surfaces an SDK completion failure even when its stream never closes', async () => {

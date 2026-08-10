@@ -4209,6 +4209,8 @@
       "executionApprovalDeny": "拒绝并停止",
       "executionApprovalDescription": "赛博同事需要使用 {{tool}} 继续工作。请确认下面的操作；未确认前任务会暂停。",
       "executionApprovalTitle": "任务正在等待你的确认",
+      "executionCancel": "停止任务",
+      "executionInterrupted": "后台执行进程已经停止，未产生结果。请重新开始任务。",
       "executionRunning": "正在执行",
       "executionStartFailed": "任务未能开始",
       "executionStartFailedDescription": "请查看上方错误并重试",

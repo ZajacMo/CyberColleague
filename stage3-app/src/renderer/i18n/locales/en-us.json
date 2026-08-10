@@ -4209,6 +4209,8 @@
       "executionApprovalDeny": "Deny and stop",
       "executionApprovalDescription": "Your colleague needs to use {{tool}} to continue. Review the operation below; the task is paused until you decide.",
       "executionApprovalTitle": "Task is waiting for your approval",
+      "executionCancel": "Stop task",
+      "executionInterrupted": "The background execution stopped without producing a result. Start the task again.",
       "executionRunning": "Working on it now",
       "executionStartFailed": "The task could not start",
       "executionStartFailedDescription": "Review the error above and try again",

@@ -20,6 +20,13 @@ type ProjectOverview = {
   conversation: ConversationTurn[]
 }
 
+type IntakeExecutionStatus = {
+  executionId: string
+  status: 'idle' | 'starting' | 'running' | 'completed' | 'failed' | 'cancelled'
+  reply: string
+  error: string
+}
+
 const EMPTY_OVERVIEW: ProjectOverview = {
   goal: '',
   conversation: []
@@ -37,6 +44,7 @@ const CyberColleagueSettings: FC = () => {
   const [chatLoading, setChatLoading] = useState(false)
   const [newTaskPending, setNewTaskPending] = useState(false)
   const [executionActivity, setExecutionActivity] = useState<ConversationActivity>()
+  const [executionId, setExecutionId] = useState('')
 
   const loadOverview = useCallback(async () => {
     const restored = await window.api.cyberColleague.request(
@@ -53,14 +61,25 @@ const CyberColleagueSettings: FC = () => {
     setLoading(true)
     setError('')
     try {
-      const [ping, restored] = await Promise.all([
+      const [ping, restored, execution] = await Promise.all([
         window.api.cyberColleague.request('ping', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY),
-        window.api.cyberColleague.request('project_overview', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+        window.api.cyberColleague.request('project_overview', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY),
+        window.api.cyberColleague.request('intake_execution_status', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
       ])
+      const executionStatus = toIntakeExecutionStatus(execution)
       setReady(isPong(ping))
       setOverview(toOverview(restored))
       setNewTaskPending(false)
-      setExecutionActivity(undefined)
+      if (executionStatus.status === 'starting' || executionStatus.status === 'running') {
+        setExecutionId(executionStatus.executionId)
+        setExecutionActivity('running')
+        setChatLoading(true)
+      } else {
+        setExecutionId('')
+        setExecutionActivity(undefined)
+        setChatLoading(false)
+        if (executionStatus.status === 'failed' && executionStatus.error) setError(executionStatus.error)
+      }
     } catch (caught) {
       setReady(false)
       setError(toMessage(caught))
@@ -133,6 +152,7 @@ const CyberColleagueSettings: FC = () => {
       setChatInput('')
       setStreamingReply('')
       setExecutionActivity(undefined)
+      setExecutionId('')
     } catch (caught) {
       setNewTaskPending(false)
       setError(toMessage(caught))
@@ -148,21 +168,87 @@ const CyberColleagueSettings: FC = () => {
     setChatLoading(true)
     setError('')
     try {
-      const result = toExecutionResult(
+      const status = toIntakeExecutionStatus(
         await window.api.cyberColleague.request('intake_execute', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
       )
-      const restored = await loadOverview()
-      if (result.reply && !restored.conversation.some((turn) => turn.content === result.reply)) {
-        setOverview(appendAssistantReply(restored, result.reply))
+      if (!status.executionId || !['starting', 'running'].includes(status.status)) {
+        throw new Error(status.error || t('settings.cyberColleague.executionInterrupted'))
       }
-      setExecutionActivity(undefined)
+      setExecutionId(status.executionId)
     } catch (caught) {
+      setExecutionId('')
       setExecutionActivity('failed')
       setError(toMessage(caught))
-    } finally {
       setChatLoading(false)
     }
   }
+
+  const cancelExecution = async () => {
+    try {
+      await window.api.cyberColleague.request('intake_execution_cancel', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+    } finally {
+      setExecutionId('')
+      setExecutionActivity(undefined)
+      setChatLoading(false)
+      setError('')
+    }
+  }
+
+  useEffect(() => {
+    if (!executionId) return
+    let disposed = false
+    let polling = false
+
+    const poll = async () => {
+      if (disposed || polling) return
+      polling = true
+      try {
+        const status = toIntakeExecutionStatus(
+          await window.api.cyberColleague.request(
+            'intake_execution_status',
+            undefined,
+            CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+          )
+        )
+        if (disposed) return
+        if (status.executionId && status.executionId !== executionId) return
+
+        if (status.status === 'completed') {
+          const restored = await loadOverview()
+          if (disposed) return
+          setOverview(status.reply ? appendAssistantReply(restored, status.reply) : restored)
+          setExecutionId('')
+          setExecutionActivity(undefined)
+          setChatLoading(false)
+        } else if (status.status === 'failed') {
+          setExecutionId('')
+          setExecutionActivity('failed')
+          setChatLoading(false)
+          setError(status.error || t('settings.cyberColleague.executionInterrupted'))
+        } else if (status.status === 'cancelled') {
+          setExecutionId('')
+          setExecutionActivity(undefined)
+          setChatLoading(false)
+        } else if (status.status === 'idle') {
+          setExecutionId('')
+          setExecutionActivity('failed')
+          setChatLoading(false)
+          setError(t('settings.cyberColleague.executionInterrupted'))
+        }
+      } catch (caught) {
+        if (!disposed) setError(toMessage(caught))
+      } finally {
+        polling = false
+      }
+    }
+
+    void poll()
+    const timer = window.setInterval(() => void poll(), 1_000)
+    return () => {
+      disposed = true
+      window.clearInterval(timer)
+    }
+  }, [executionId, loadOverview, t])
 
   return (
     <SettingsContentColumn theme={theme} innerClassName="max-w-4xl space-y-4 pb-8">
@@ -274,6 +360,13 @@ const CyberColleagueSettings: FC = () => {
           turns={overview.conversation}
           streamingReply={streamingReply}
           activity={executionActivity}
+          activityAction={
+            executionActivity === 'running' ? (
+              <Button variant="outline" size="sm" onClick={() => void cancelExecution()}>
+                {t('settings.cyberColleague.executionCancel')}
+              </Button>
+            ) : undefined
+          }
           className="min-h-72"
         />
         <CyberColleaguePermissionPrompt visible={executionActivity === 'running'} />
@@ -317,6 +410,20 @@ function toConversationTurn(record: Record<string, unknown>): ConversationTurn {
 function toExecutionResult(value: unknown): { reply: string } {
   if (!isRecord(value)) return { reply: '' }
   return { reply: textValue(value.reply) }
+}
+
+function toIntakeExecutionStatus(value: unknown): IntakeExecutionStatus {
+  if (!isRecord(value)) return { executionId: '', status: 'idle', reply: '', error: '' }
+  const rawStatus = textValue(value.status)
+  const status = ['idle', 'starting', 'running', 'completed', 'failed', 'cancelled'].includes(rawStatus)
+    ? (rawStatus as IntakeExecutionStatus['status'])
+    : 'idle'
+  return {
+    executionId: textValue(value.execution_id),
+    status,
+    reply: textValue(value.reply),
+    error: textValue(value.error)
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

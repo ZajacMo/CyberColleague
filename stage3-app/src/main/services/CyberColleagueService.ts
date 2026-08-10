@@ -92,6 +92,16 @@ type ManagedExecutor = {
     options?: { timeoutMs?: number; effort?: 'low'; thinking?: { type: 'disabled' }; newSession?: boolean }
   ): Promise<string>
   beginTask?: () => void
+  cancel?: () => boolean
+}
+
+type IntakeExecutionState = {
+  execution_id: string
+  status: 'starting' | 'running' | 'completed' | 'failed' | 'cancelled'
+  started_at: string
+  updated_at: string
+  reply?: string
+  error?: string
 }
 
 type SharedMicrophoneAudio = {
@@ -114,6 +124,7 @@ export class CyberColleagueService extends BaseService {
   private stdoutBuffer = ''
   private pending = new Map<number, PendingRequest>()
   private activeExecution: Promise<unknown> | null = null
+  private intakeExecution: IntakeExecutionState | null = null
 
   constructor(
     private readonly requestTimeoutMs: number = resolveRequestTimeoutMs(),
@@ -249,8 +260,13 @@ export class CyberColleagueService extends BaseService {
     if (method === 'desktop_frame_ingest') return this.ingestSharedDesktopFrame(params, sessionKey)
     if (method === 'voice_capture_chunk') return this.ingestMicrophoneAudio(params, sessionKey)
     if (method === 'intake_finalize') return this.finalizeIntake(params, sessionKey)
-    if (method === 'intake_execute') return this.executeIntakeTask(sessionKey)
-    if (method === 'brain_reset') this.managedExecutor.beginTask?.()
+    if (method === 'intake_execute') return this.startIntakeExecution(sessionKey)
+    if (method === 'intake_execution_status') return Promise.resolve(this.intakeExecutionStatus())
+    if (method === 'intake_execution_cancel') return Promise.resolve(this.cancelIntakeExecution())
+    if (method === 'brain_reset') {
+      this.cancelIntakeExecution()
+      this.managedExecutor.beginTask?.()
+    }
     return this.send(method, params, undefined, sessionKey)
   }
 
@@ -270,8 +286,35 @@ export class CyberColleagueService extends BaseService {
     return result
   }
 
-  private async executeIntakeTask(sessionKey?: string): Promise<unknown> {
+  private startIntakeExecution(sessionKey?: string): Promise<unknown> {
+    if (this.intakeExecution && ['starting', 'running'].includes(this.intakeExecution.status)) {
+      return Promise.resolve({ ...this.intakeExecution })
+    }
+
+    const now = new Date().toISOString()
+    const executionId = randomUUID()
+    this.intakeExecution = {
+      execution_id: executionId,
+      status: 'starting',
+      started_at: now,
+      updated_at: now
+    }
+
+    void this.runIntakeExecution(executionId, sessionKey).catch((error) => {
+      const cause = toError(error)
+      logger.error('CyberColleague intake execution failed', cause)
+      this.updateIntakeExecution(executionId, {
+        status: 'failed',
+        error: cause.message
+      })
+    })
+
+    return Promise.resolve({ ...this.intakeExecution })
+  }
+
+  private async runIntakeExecution(executionId: string, sessionKey?: string): Promise<void> {
     const handoff = await this.send('brain_handoff', undefined, undefined, sessionKey)
+    if (!this.isIntakeExecutionActive(executionId)) return
     const goal = isRecord(handoff) && typeof handoff.goal === 'string' ? handoff.goal.trim() : ''
     if (!goal) throw new Error('还没有可执行的任务目标，请先完成信息摄取。')
     const agentContext =
@@ -289,15 +332,53 @@ export class CyberColleagueService extends BaseService {
     ]
       .filter(Boolean)
       .join('\n')
+
+    this.updateIntakeExecution(executionId, { status: 'running' })
     const reply = (
       await this.managedExecutor.execute(message, {
         newSession: true,
         timeoutMs: LONG_REQUEST_TIMEOUT_MS
       })
     ).trim()
+    if (!this.isIntakeExecutionActive(executionId)) return
     if (!reply) throw new Error('模型没有返回内容，请检查模型服务后重试。')
     await this.send('execution_reply_record', { reply }, undefined, sessionKey)
-    return { reply, handoff }
+    this.updateIntakeExecution(executionId, { status: 'completed', reply })
+  }
+
+  private intakeExecutionStatus(): IntakeExecutionState | { status: 'idle' } {
+    return this.intakeExecution ? { ...this.intakeExecution } : { status: 'idle' }
+  }
+
+  private isIntakeExecutionActive(executionId: string): boolean {
+    return Boolean(
+      this.intakeExecution?.execution_id === executionId &&
+        ['starting', 'running'].includes(this.intakeExecution.status)
+    )
+  }
+
+  private cancelIntakeExecution(): IntakeExecutionState | { status: 'idle' } {
+    const current = this.intakeExecution
+    if (!current || !['starting', 'running'].includes(current.status)) {
+      return this.intakeExecutionStatus()
+    }
+
+    this.managedExecutor.cancel?.()
+    this.updateIntakeExecution(current.execution_id, { status: 'cancelled' })
+    return { ...this.intakeExecution! }
+  }
+
+  private updateIntakeExecution(
+    executionId: string,
+    update: Pick<IntakeExecutionState, 'status'> & Partial<Pick<IntakeExecutionState, 'reply' | 'error'>>
+  ): void {
+    if (!this.intakeExecution || this.intakeExecution.execution_id !== executionId) return
+    if (this.intakeExecution.status === 'cancelled' && update.status !== 'cancelled') return
+    this.intakeExecution = {
+      ...this.intakeExecution,
+      ...update,
+      updated_at: new Date().toISOString()
+    }
   }
 
   private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
@@ -392,6 +473,7 @@ export class CyberColleagueService extends BaseService {
   }
 
   stop(): void {
+    this.cancelIntakeExecution()
     const bridgeProcess = this.process
     this.process = null
     this.stdoutBuffer = ''

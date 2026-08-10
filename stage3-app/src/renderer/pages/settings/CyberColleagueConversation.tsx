@@ -16,6 +16,7 @@ type ConversationThreadProps = {
   turns: ConversationTurn[]
   streamingReply?: string
   activity?: ConversationActivity
+  activityAction?: ReactNode
   className?: string
   emptyAction?: ReactNode
 }
@@ -24,6 +25,7 @@ export function ConversationThread({
   turns,
   streamingReply = '',
   activity,
+  activityAction,
   className = '',
   emptyAction
 }: ConversationThreadProps) {
@@ -62,13 +64,13 @@ export function ConversationThread({
         <ConversationMessage key={`${turn.role}-${index}-${turn.content.slice(0, 16)}`} turn={turn} />
       ))}
       {streamingReply && <ConversationMessage turn={{ role: 'assistant', content: streamingReply }} streaming />}
-      {activity && <ConversationActivityMessage activity={activity} />}
+      {activity && <ConversationActivityMessage activity={activity} action={activityAction} />}
       <div ref={endRef} />
     </div>
   )
 }
 
-function ConversationActivityMessage({ activity }: { activity: ConversationActivity }) {
+function ConversationActivityMessage({ activity, action }: { activity: ConversationActivity; action?: ReactNode }) {
   const { t } = useTranslation()
   const running = activity === 'running'
 
@@ -97,6 +99,7 @@ function ConversationActivityMessage({ activity }: { activity: ConversationActiv
                   : 'settings.cyberColleague.executionStartFailedDescription'
               )}
             </div>
+            {action && <div className="mt-2">{action}</div>}
           </div>
         </div>
       </div>
