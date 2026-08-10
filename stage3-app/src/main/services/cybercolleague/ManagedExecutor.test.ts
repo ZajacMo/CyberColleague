@@ -221,7 +221,7 @@ describe('CyberColleagueManagedExecutor', () => {
         effort: 'low',
         thinking: { type: 'disabled' }
       })
-    ).rejects.toThrow('整理信息超时')
+    ).rejects.toThrow('执行超时')
     expect(executionSignal?.aborted).toBe(true)
     expect(messages.createSessionMessage).toHaveBeenCalledWith(
       expect.anything(),
@@ -233,5 +233,46 @@ describe('CyberColleagueManagedExecutor', () => {
       expect.any(AbortController),
       expect.anything()
     )
+  })
+
+  it('surfaces an SDK completion failure even when its stream never closes', async () => {
+    const managedAgent = {
+      id: 'managed-1',
+      type: 'claude-code',
+      name: 'CyberColleague',
+      configuration: { cybercolleague_managed: true }
+    }
+    const managedSession = {
+      ...managedAgent,
+      id: 'session-1',
+      agentId: managedAgent.id,
+      agentType: 'claude-code'
+    }
+    let executionSignal: AbortSignal | undefined
+    const executor = new CyberColleagueManagedExecutor({
+      agents: {
+        listAgents: vi.fn().mockResolvedValue({ agents: [managedAgent], total: 1 }),
+        createAgent: vi.fn()
+      } as never,
+      sessions: {
+        listSessions: vi.fn().mockResolvedValue({ sessions: [managedSession], total: 1 }),
+        createSession: vi.fn()
+      } as never,
+      models: { getModels: vi.fn() },
+      messages: {
+        createSessionMessage: vi.fn(async (_session: unknown, _input: unknown, abortController: AbortController) => {
+          executionSignal = abortController.signal
+          return {
+            stream: new ReadableStream({ start: () => undefined }),
+            completion: Promise.reject(new Error('执行子进程已退出'))
+          }
+        })
+      } as never,
+      getPreferredModelId: () => null,
+      getWorkspaceRoot: () => '/unused'
+    })
+
+    await expect(executor.execute('继续执行。')).rejects.toThrow('执行子进程已退出')
+    expect(executionSignal?.aborted).toBe(true)
   })
 })

@@ -462,7 +462,7 @@ describe('CyberColleagueService', () => {
     await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(2))
     expect(managedExecutor.execute).toHaveBeenCalledWith(
       expect.stringContaining('当前任务目标：完成数据结构课程设计'),
-      { newSession: true }
+      { newSession: true, timeoutMs: 300_000 }
     )
     expect(managedExecutor.execute.mock.calls[0][0]).toContain('目标与屏幕材料摘要')
     expect(JSON.parse(bridge.stdin.write.mock.calls[1][0])).toMatchObject({

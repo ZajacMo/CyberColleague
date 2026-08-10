@@ -289,7 +289,12 @@ export class CyberColleagueService extends BaseService {
     ]
       .filter(Boolean)
       .join('\n')
-    const reply = (await this.managedExecutor.execute(message, { newSession: true })).trim()
+    const reply = (
+      await this.managedExecutor.execute(message, {
+        newSession: true,
+        timeoutMs: LONG_REQUEST_TIMEOUT_MS
+      })
+    ).trim()
     if (!reply) throw new Error('模型没有返回内容，请检查模型服务后重试。')
     await this.send('execution_reply_record', { reply }, undefined, sessionKey)
     return { reply, handoff }

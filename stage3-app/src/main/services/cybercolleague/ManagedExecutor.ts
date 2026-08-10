@@ -58,36 +58,44 @@ const defaultDependencies: ManagedExecutorDependencies = {
 
 export class CyberColleagueManagedExecutor {
   private activeSession: AgentSessionEntity | null = null
+  private activeAbortController: AbortController | null = null
   private freshSessionPending = false
 
   constructor(private readonly dependencies: ManagedExecutorDependencies = defaultDependencies) {}
 
   beginTask(): void {
+    this.activeAbortController?.abort()
+    this.activeAbortController = null
     this.activeSession = null
     this.freshSessionPending = true
   }
 
   async execute(message: string, options: ManagedExecutionOptions = {}): Promise<string> {
+    // Only one managed turn may own the colleague at a time. Starting a new
+    // turn also releases a previous turn that is stuck on a tool or approval.
+    this.activeAbortController?.abort()
     const abortController = new AbortController()
+    this.activeAbortController = abortController
     const startFresh = Boolean(options.newSession || this.freshSessionPending)
     this.freshSessionPending = false
     const execution = this.run(message, abortController, { ...options, newSession: startFresh })
-    if (!options.timeoutMs || options.timeoutMs <= 0) return await execution
 
     let timer: NodeJS.Timeout | undefined
     try {
+      if (!options.timeoutMs || options.timeoutMs <= 0) return await execution
       return await Promise.race([
         execution,
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             abortController.abort()
-            reject(new Error(`赛博同事整理信息超时（${Math.ceil(options.timeoutMs! / 1000)} 秒）。`))
+            reject(new Error(`赛博同事执行超时（${Math.ceil(options.timeoutMs! / 1000)} 秒），已自动停止。`))
           }, options.timeoutMs)
           timer.unref?.()
         })
       ])
     } finally {
       if (timer) clearTimeout(timer)
+      if (this.activeAbortController === abortController) this.activeAbortController = null
     }
   }
 
@@ -112,9 +120,23 @@ export class CyberColleagueManagedExecutor {
       { persist: true, displayContent: message }
     )
 
-    const reply = await collectAssistantText(stream)
-    await completion
-    return reply
+    // Observe completion immediately. Some SDK failures reject completion
+    // before the stream closes; without this race they become an unhandled
+    // rejection while the UI remains stuck in its running state.
+    const completionFailure = completion.then<never>(
+      () => new Promise<never>(() => undefined),
+      (error) => {
+        throw error
+      }
+    )
+    try {
+      const reply = await Promise.race([collectAssistantText(stream), completionFailure])
+      await completion
+      return reply
+    } catch (error) {
+      abortController.abort()
+      throw error
+    }
   }
 
   private async ensureSession(forceNew: boolean): Promise<AgentSessionEntity> {
