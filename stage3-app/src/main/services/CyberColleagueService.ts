@@ -334,7 +334,8 @@ export class CyberColleagueService extends BaseService {
       '优先使用共享大脑中已经提取的屏幕文字；不要用 Bash 反复检查截图格式。',
       agentContext ? `阶段一共享任务摘要：\n${agentContext}` : '',
       '立即调用 mcp__cybercolleague__collaboration_tick，并按照它返回的唯一下一步开始执行。',
-      '不要重新询问已经提供的信息；只有真正阻塞或涉及付费、发布、删除等高风险操作时才询问。'
+      '不要重新询问已经提供的信息；只有真正阻塞或涉及付费、发布、删除等高风险操作时才询问。',
+      '完成后不要复述任务内容、执行过程或文档正文，最终只回复“任务已完成。”。'
     ]
       .filter(Boolean)
       .join('\n')
@@ -348,8 +349,9 @@ export class CyberColleagueService extends BaseService {
     ).trim()
     if (!this.isIntakeExecutionActive(executionId)) return
     if (!reply) throw new Error('模型没有返回内容，请检查模型服务后重试。')
-    await this.send('execution_reply_record', { reply }, undefined, sessionKey)
-    this.updateIntakeExecution(executionId, { status: 'completed', reply })
+    const visibleReply = compactExecutionReply(reply)
+    await this.send('execution_reply_record', { reply: visibleReply }, undefined, sessionKey)
+    this.updateIntakeExecution(executionId, { status: 'completed', reply: visibleReply })
   }
 
   private intakeExecutionStatus(): IntakeExecutionState | { status: 'idle' } {
@@ -743,6 +745,23 @@ export async function extractSystemScreenText(imagePath: string): Promise<string
     count: 1
   }
   return (await systemOcrService.ocr(file)).text
+}
+
+export function compactExecutionReply(reply: string): string {
+  const normalized = reply.replace(/\r\n/g, '\n').trim()
+  if (/任务(?:已经|已)?完成|已(?:经)?在.+(?:生成|保存)|task completed/i.test(normalized)) {
+    return '任务已完成。'
+  }
+
+  // A non-completion response can contain a genuine blocker. Keep it visible,
+  // but never let internal execution narration flood the collaboration chat.
+  const firstParagraph =
+    normalized
+      .split(/\n\s*\n/)[0]
+      ?.replace(/\s+/g, ' ')
+      .trim() ?? ''
+  if (!firstParagraph) return '任务处理结束。'
+  return firstParagraph.length <= 160 ? firstParagraph : `${firstParagraph.slice(0, 159)}…`
 }
 
 export async function saveSharedMicrophoneAudio(

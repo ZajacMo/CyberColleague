@@ -51,7 +51,7 @@ describe('CyberColleagueManagedExecutor', () => {
             controller.enqueue({ type: 'text-delta', text: '我先检查内部工作区。' })
             controller.enqueue({ type: 'text-end' })
             controller.enqueue({ type: 'text-delta', text: '已完成' })
-            controller.enqueue({ type: 'text-delta', text: '第一轮检查。' })
+            controller.enqueue({ type: 'text-delta', text: '已完成第一轮检查。' })
             controller.enqueue({ type: 'text-end' })
             controller.close()
           }
@@ -104,6 +104,51 @@ describe('CyberColleagueManagedExecutor', () => {
       expect.any(AbortController),
       { persist: true, displayContent: '继续推进当前任务。' }
     )
+  })
+
+  it('keeps only the newest cumulative snapshot from a streaming text block', async () => {
+    const managedAgent = {
+      id: 'managed-1',
+      type: 'claude-code',
+      name: 'CyberColleague',
+      allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'],
+      configuration: { cybercolleague_managed: true, permission_mode: 'acceptEdits' }
+    }
+    const managedSession = {
+      ...managedAgent,
+      id: 'session-1',
+      agentId: managedAgent.id,
+      agentType: 'claude-code'
+    }
+    const executor = new CyberColleagueManagedExecutor({
+      agents: {
+        listAgents: vi.fn().mockResolvedValue({ agents: [managedAgent], total: 1 }),
+        createAgent: vi.fn()
+      } as never,
+      sessions: {
+        listSessions: vi.fn().mockResolvedValue({ sessions: [managedSession], total: 1 }),
+        createSession: vi.fn()
+      } as never,
+      models: { getModels: vi.fn() },
+      messages: {
+        createSessionMessage: vi.fn().mockResolvedValue({
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: 'text-delta', text: '任务' })
+              controller.enqueue({ type: 'text-delta', text: '任务已完成' })
+              controller.enqueue({ type: 'text-delta', text: '任务已完成。已在桌面生成 Word 文档。' })
+              controller.enqueue({ type: 'text-end' })
+              controller.close()
+            }
+          }),
+          completion: Promise.resolve({})
+        })
+      } as never,
+      getPreferredModelId: () => null,
+      getWorkspaceRoot: () => '/unused'
+    })
+
+    await expect(executor.execute('执行任务。')).resolves.toBe('任务已完成。已在桌面生成 Word 文档。')
   })
 
   it('explains how to enable automatic execution when no compatible model is configured', async () => {

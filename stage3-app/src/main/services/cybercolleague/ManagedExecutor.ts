@@ -276,7 +276,11 @@ async function collectAssistantText(stream: ReadableStream): Promise<string> {
     if (part.providerMetadata?.raw?.type === 'user') continue
 
     if (part.type === 'text-delta' && part.text) {
-      currentBlockText += part.text
+      // The Claude Agent SDK adapter emits a snapshot of the current text
+      // block on every update ("任" -> "任务" -> "任务已完成"), not a raw
+      // token delta. Replacing the snapshot avoids concatenating every prefix
+      // into the exponentially repeated completion text shown to the user.
+      currentBlockText = part.text
     } else if (part.type === 'text-end' && currentBlockText) {
       // Claude Code emits short narration blocks before tool calls. The
       // workspace should expose only the last delivery block; internal

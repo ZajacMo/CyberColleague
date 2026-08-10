@@ -20,6 +20,7 @@ vi.mock('../cybercolleague/ManagedExecutor', () => ({
 
 const {
   CyberColleagueService,
+  compactExecutionReply,
   resolveBridgeCwd,
   resolveBridgeEnvFile,
   resolveBridgeStateDir,
@@ -70,6 +71,17 @@ describe('CyberColleagueService', () => {
     restoreEnv('CYBERCOLLEAGUE_PYTHON', originalPythonPath)
     restoreEnv('CYBERCOLLEAGUE_ENV_FILE', originalEnvFile)
     restoreEnv('CYBERCOLLEAGUE_WHISPER_MODEL', originalWhisperModel)
+  })
+
+  it('reduces a successful execution delivery to one user-facing sentence', () => {
+    expect(
+      compactExecutionReply(
+        '任务任务已完成任务已完成。已在你的桌面生成 Word 文档：\n\n**位置：** `/Users/test/Desktop/result.docx`'
+      )
+    ).toBe('任务已完成。')
+    expect(compactExecutionReply('需要你确认是否允许发布到公网。\n\n内部执行细节')).toBe(
+      '需要你确认是否允许发布到公网。'
+    )
   })
 
   it('times out a stuck request and starts a fresh bridge', async () => {
