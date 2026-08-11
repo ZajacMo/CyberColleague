@@ -470,18 +470,21 @@ export class CyberColleagueService extends BaseService {
     }
 
     const executionId = current.execution_id
-    await this.send('collaboration_tick', { user_message: answer }, undefined, sessionKey)
+    const contextualAnswer = contextualizeExecutionAnswer(current.question, answer)
+    await this.send('collaboration_tick', { user_message: contextualAnswer }, undefined, sessionKey)
     if (!this.isIntakeExecutionActive(executionId)) return this.intakeExecutionStatus()
     this.updateIntakeExecution(executionId, {
       status: 'running',
       question: undefined,
       question_id: undefined
     })
-    void this.runIntakeExecution(executionId, sessionKey, { newSession: false, answer }).catch((error) => {
-      const cause = toError(error)
-      logger.error('CyberColleague intake execution resume failed', cause)
-      this.updateIntakeExecution(executionId, { status: 'failed', error: cause.message })
-    })
+    void this.runIntakeExecution(executionId, sessionKey, { newSession: false, answer: contextualAnswer }).catch(
+      (error) => {
+        const cause = toError(error)
+        logger.error('CyberColleague intake execution resume failed', cause)
+        this.updateIntakeExecution(executionId, { status: 'failed', error: cause.message })
+      }
+    )
     return { ...this.intakeExecution! }
   }
 
@@ -911,6 +914,13 @@ export function compactExecutionReply(reply: string): string {
       .trim() ?? ''
   if (!firstParagraph) return '任务处理结束。'
   return firstParagraph.length <= 160 ? firstParagraph : `${firstParagraph.slice(0, 159)}…`
+}
+
+export function contextualizeExecutionAnswer(question: string | undefined, answer: string): string {
+  const normalizedQuestion = question?.replace(/\s+/g, ' ').trim()
+  const normalizedAnswer = answer.trim()
+  if (!normalizedQuestion) return normalizedAnswer
+  return `用户针对第二轮阻塞问题“${normalizedQuestion}”回答：${normalizedAnswer}`
 }
 
 export async function saveSharedMicrophoneAudio(

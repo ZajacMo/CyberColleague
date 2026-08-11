@@ -594,7 +594,10 @@ describe('CyberColleagueService', () => {
     await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(4))
     expect(JSON.parse(bridge.stdin.write.mock.calls[3][0])).toMatchObject({
       method: 'collaboration_tick',
-      params: { user_message: '可以使用 AutoDL，预算上限 20 元，超过就停止。' }
+      params: {
+        user_message:
+          '用户针对第二轮阻塞问题“继续实验需要付费算力，请确认预算上限。”回答：可以使用 AutoDL，预算上限 20 元，超过就停止。'
+      }
     })
     bridge.stdout.emit('data', Buffer.from('{"id":4,"ok":true,"result":{"action":"plan_task"}}\n'))
     await expect(resumed).resolves.toMatchObject({ status: 'running' })
@@ -605,6 +608,7 @@ describe('CyberColleagueService', () => {
       Buffer.from('{"id":5,"ok":true,"result":{"goal":"跑预实验并输出结果","agent_context":"预算已确认"}}\n')
     )
     await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledTimes(2))
+    expect(managedExecutor.execute.mock.calls[1][0]).toContain('继续实验需要付费算力，请确认预算上限。')
     expect(managedExecutor.execute.mock.calls[1][0]).toContain('预算上限 20 元')
     expect(managedExecutor.execute.mock.calls[1][1]).toMatchObject({ newSession: false })
     await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(6))
@@ -617,6 +621,68 @@ describe('CyberColleagueService', () => {
         status: 'completed',
         reply: '任务已完成。'
       })
+    })
+    service.stop()
+  })
+
+  it('keeps the pending blocker context when speech recognition returns a plausible homophone', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = {
+      execute: vi.fn().mockResolvedValueOnce('请确认预算。').mockResolvedValueOnce('任务已完成。'),
+      beginTask: vi.fn()
+    }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    await service.request('intake_execute', undefined, 'desktop:primary')
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":1,"ok":true,"result":{"goal":"跑预实验","agent_context":"需要 AutoDL"}}\n')
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(2))
+    bridge.stdout.emit(
+      'data',
+      Buffer.from(
+        '{"id":2,"ok":true,"result":{"action":"wait_for_user","question":"付费前请确认预算上限。","question_id":"cost-2"}}\n'
+      )
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(3))
+    bridge.stdout.emit('data', Buffer.from('{"id":3,"ok":true,"result":{"reply":"saved"}}\n'))
+    await vi.waitFor(async () => {
+      await expect(service.request('intake_execution_status')).resolves.toMatchObject({ status: 'waiting_for_user' })
+    })
+
+    const resumed = service.request(
+      'intake_execution_answer',
+      { answer: '计算上限是20元，只能使用本地小样本。' },
+      'desktop:primary'
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(4))
+    expect(JSON.parse(bridge.stdin.write.mock.calls[3][0])).toMatchObject({
+      method: 'collaboration_tick',
+      params: {
+        user_message: '用户针对第二轮阻塞问题“付费前请确认预算上限。”回答：计算上限是20元，只能使用本地小样本。'
+      }
+    })
+    bridge.stdout.emit('data', Buffer.from('{"id":4,"ok":true,"result":{"action":"plan_task"}}\n'))
+    await expect(resumed).resolves.toMatchObject({ status: 'running' })
+
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(5))
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":5,"ok":true,"result":{"goal":"跑预实验","agent_context":"预算问题已回答"}}\n')
+    )
+    await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledTimes(2))
+    expect(managedExecutor.execute.mock.calls[1][0]).toContain('付费前请确认预算上限。')
+    expect(managedExecutor.execute.mock.calls[1][0]).toContain('计算上限是20元')
+
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(6))
+    bridge.stdout.emit('data', Buffer.from('{"id":6,"ok":true,"result":{"action":"complete"}}\n'))
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(7))
+    bridge.stdout.emit('data', Buffer.from('{"id":7,"ok":true,"result":{"reply":"任务已完成。"}}\n'))
+    await vi.waitFor(async () => {
+      await expect(service.request('intake_execution_status')).resolves.toMatchObject({ status: 'completed' })
     })
     service.stop()
   })
