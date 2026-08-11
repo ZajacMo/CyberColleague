@@ -1,0 +1,215 @@
+"""End-to-end acceptance for spoken intake, deep blockers, and resumption."""
+
+from __future__ import annotations
+
+from cybercolleague.agent import ChatMessage, ChatModel
+from cybercolleague.bridge import BridgeSession, handle_request
+from cybercolleague.context import ContextSource, ReadResult
+from cybercolleague.workflow import ChecklistEngine, DeepReader, LiveSession, WorkflowSession
+
+
+class OfflineChat(ChatModel):
+    """Exercise the deterministic product path without a provider dependency."""
+
+    def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+        return ""
+
+    def reply_stream(self, messages: list[ChatMessage], *, system: str = ""):
+        return iter(())
+
+
+def test_spoken_phase_one_to_deep_phase_two_to_resumed_plan(monkeypatch) -> None:
+    """Simulate the user's complete two-round voice workflow through the bridge."""
+    transcripts = {
+        "/tmp/intake-1.wav": "我要复现一个本地基线实验。",
+        "/tmp/intake-2.wav": "数据使用同一文件夹里的 sample_data.csv。",
+        "/tmp/intake-3.wav": "最后输出简体中文 Word 文档到桌面。",
+        "/tmp/intake-4.wav": "其他可逆细节你自己决定，不用问我。",
+        "/tmp/stage-two-answer.wav": "不允许付费，预算零元，只能使用本地小样本。",
+    }
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, audio_path: str) -> str:
+            return transcripts[audio_path]
+
+    chat = OfflineChat()
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+        deep_reader=DeepReader(chat_model=chat),
+        scheduler=None,
+        attach_screen=False,
+    )
+    bridge = BridgeSession(live=live)
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input",
+        lambda _live: FakeVoiceInput(),
+    )
+
+    started = handle_request(
+        bridge,
+        {"id": 1, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    assert started["result"]["started"] is True
+
+    for request_id, audio_path in enumerate(list(transcripts)[:4], start=2):
+        chunk = handle_request(
+            bridge,
+            {
+                "id": request_id,
+                "method": "voice_capture_chunk",
+                "params": {"path": audio_path, "source": "renderer"},
+            },
+        )
+        assert chunk["result"]["segments"] == [transcripts[audio_path]]
+
+    handle_request(
+        bridge,
+        {"id": 6, "method": "voice_capture_stop", "params": {"source": "renderer"}},
+    )
+    finalized = handle_request(
+        bridge,
+        {"id": 7, "method": "intake_finalize", "params": {}},
+    )
+
+    assert finalized["result"]["checklist_ready"] is True
+    assert finalized["result"]["remaining_questions"] == 0
+    assert finalized["result"]["readiness_confidence"] >= 0.95
+    assert "确认" not in finalized["result"]["reply"]
+    assert live.session.work.known_facts["expected_output"]
+
+    live.session.add_reference(
+        source=ContextSource.DOCUMENT,
+        title="完整实验说明.docx",
+        uri_or_path="/tmp/experiment-requirements.docx",
+        content="",
+    )
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(
+            text="完整版本要求在 AutoDL 租 GPU 跑预实验并记录结果。",
+            ok=True,
+        ),
+    )
+    studied = handle_request(
+        bridge,
+        {"id": 8, "method": "study_materials", "params": {}},
+    )
+    assert len(studied["result"]["results"][0]["questions"]) == 1
+
+    first_stage_two = handle_request(
+        bridge,
+        {"id": 9, "method": "collaboration_tick", "params": {"user_message": ""}},
+    )
+    assert first_stage_two["result"]["action"] == "ask_user"
+    assert "预算上限" in first_stage_two["result"]["question"]
+
+    spoken_answer = handle_request(
+        bridge,
+        {
+            "id": 10,
+            "method": "execution_answer_chunk",
+            "params": {"path": "/tmp/stage-two-answer.wav"},
+        },
+    )
+    answer_text = spoken_answer["result"]["transcript"]
+    assert "预算零元" in answer_text
+
+    resumed = handle_request(
+        bridge,
+        {
+            "id": 11,
+            "method": "collaboration_tick",
+            "params": {"user_message": answer_text},
+        },
+    )
+    assert resumed["result"]["answered_question_id"] == first_stage_two["result"]["question_id"]
+    assert resumed["result"]["action"] == "plan_task"
+    assert resumed["result"]["should_ask_user"] is False
+
+    no_repeat = handle_request(
+        bridge,
+        {"id": 12, "method": "collaboration_tick", "params": {"user_message": ""}},
+    )
+    assert no_repeat["result"]["action"] == "plan_task"
+    assert no_repeat["result"]["should_ask_user"] is False
+
+
+def test_twenty_consecutive_voice_tasks_do_not_leak_old_gaps(monkeypatch) -> None:
+    """Repeated new tasks alternate ready/blocked without inheriting prior state."""
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, audio_path: str) -> str:
+            if "ready" in audio_path:
+                return "用 Python 做一个本地排序 Demo，代码保存到桌面，其他细节你决定。"
+            return "我想做一个课程项目。"
+
+    chat = OfflineChat()
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+        scheduler=None,
+        attach_screen=False,
+    )
+    bridge = BridgeSession(live=live)
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input",
+        lambda _live: FakeVoiceInput(),
+    )
+
+    for round_number in range(20):
+        ready = round_number % 2 == 0
+        prefix = round_number * 4
+        handle_request(
+            bridge,
+            {
+                "id": prefix + 1,
+                "method": "voice_capture_start",
+                "params": {"source": "renderer"},
+            },
+        )
+        handle_request(
+            bridge,
+            {
+                "id": prefix + 2,
+                "method": "voice_capture_chunk",
+                "params": {
+                    "path": f"/tmp/{'ready' if ready else 'vague'}-{round_number}.wav",
+                    "source": "renderer",
+                },
+            },
+        )
+        handle_request(
+            bridge,
+            {
+                "id": prefix + 3,
+                "method": "voice_capture_stop",
+                "params": {"source": "renderer"},
+            },
+        )
+        finalized = handle_request(
+            bridge,
+            {"id": prefix + 4, "method": "intake_finalize", "params": {}},
+        )["result"]
+
+        assert finalized["checklist_ready"] is ready
+        assert finalized["remaining_questions"] == (0 if ready else 1)
+        if ready:
+            assert finalized["readiness_confidence"] >= 0.95
+            assert "具体结果" not in finalized["reply"]
+        else:
+            assert "具体结果" in finalized["reply"]

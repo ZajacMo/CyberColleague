@@ -638,6 +638,16 @@ def _apply_filled(
             slot.value = value
             slot.sources.append(source)
             continue
+        # A later definite user answer fills an earlier explicitly uncertain
+        # value.  Treating "还没决定" -> "就用 CIFAR10" as a conflict left a
+        # stale hole open and made the first-round colleague ask for facts the
+        # user had already supplied.
+        if slot.status is SlotStatus.PARTIAL:
+            slot.status = SlotStatus.CONFIRMED
+            slot.value = value
+            slot.sources.append(source)
+            slot.conflicting_sources.clear()
+            continue
         if slot.key in _ACCUMULATING_SLOT_KEYS and slot.value:
             existing_values = [part.strip() for part in slot.value.split("\n") if part.strip()]
             if value not in existing_values:
@@ -1126,25 +1136,85 @@ def _explicit_blocking_questions(transcript: str) -> list[str]:
     # the whole transcript used to ask about an already-set topic merely
     # because a later sentence said that the colour palette was undecided.
     clauses = [part.strip() for part in re.split(r"[。！？!?;；\n]+", normalized) if part.strip()]
-    for clause in clauses:
+    for index, clause in enumerate(clauses):
         lowered = clause.lower()
         if not any(marker in lowered for marker in unresolved_markers):
             continue
         if any(marker in lowered for marker in delegated_markers):
             continue
-        question = next(
+        matched_category = next(
             (
-                candidate
+                (markers, candidate)
                 for markers, candidate in categories
                 if any(marker in lowered for marker in markers)
             ),
+            None,
+        )
+        markers, question = matched_category or (
+            (),
             "你刚才保留了一项必须由你决定的关键选择，请确认具体采用哪一个方案。",
         )
+
+        # Intake is chronological.  A definite later sentence fills an older
+        # hole, while a later "又没决定" reopens it.  Only scan forward from
+        # this uncertainty so the user's latest statement wins.
+        later_clauses = clauses[index + 1 :]
+        if markers and any(
+            _later_clause_resolves_gap(
+                later_clause,
+                category_markers=markers,
+                question=question,
+                unresolved_markers=unresolved_markers,
+                delegated_markers=delegated_markers,
+            )
+            for later_clause in later_clauses
+        ):
+            continue
         if question not in questions:
             questions.append(question)
         if len(questions) == 2:
             break
     return questions
+
+
+def _later_clause_resolves_gap(
+    clause: str,
+    *,
+    category_markers: tuple[str, ...],
+    question: str,
+    unresolved_markers: tuple[str, ...],
+    delegated_markers: tuple[str, ...],
+) -> bool:
+    """Return whether a later utterance definitively closes one reserved gap."""
+    lowered = clause.lower()
+    if any(marker in lowered for marker in unresolved_markers):
+        return False
+    # A value extractor can identify the answer even when the later sentence
+    # omits the field name, for example "最后明天之前交付" after asking about
+    # the deadline.
+    if _question_is_already_answered(question, clause):
+        return True
+    if not any(marker in lowered for marker in category_markers):
+        return False
+    if any(marker in lowered for marker in delegated_markers):
+        return True
+    assignment_markers = (
+        "就用",
+        "使用",
+        "采用",
+        "确定为",
+        "确定",
+        "选择",
+        "选用",
+        "定为",
+        "就是",
+        "指标用",
+        "metric is",
+        "use ",
+        "using ",
+        "is ",
+    )
+    return any(marker in lowered for marker in assignment_markers)
 
 
 def _question_is_already_answered(question: str, transcript: str) -> bool:

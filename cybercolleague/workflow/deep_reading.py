@@ -265,13 +265,7 @@ def _deterministic_execution_blockers(goal: str, material_text: str) -> list[str
             "cloud gpu",
         )
     )
-    has_budget = bool(
-        re.search(
-            r"(?:预算|费用|花费|budget|cost).{0,20}(?:\d+(?:\.\d+)?|免费|free)"
-            r"|(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+",
-            combined,
-        )
-    )
+    has_budget = _has_budget_or_no_spend(combined)
     blockers: list[str] = []
     if needs_compute and paid_compute and not has_budget:
         blockers.append(
@@ -393,14 +387,37 @@ def _material_already_answers(question: str, material_text: str) -> bool:
     normalized = question.lower()
     material = material_text.lower()
     if any(marker in normalized for marker in ("预算", "费用", "budget", "cost")):
-        return bool(
-            re.search(
-                r"(?:预算|费用|花费|budget|cost).{0,20}(?:\d+(?:\.\d+)?|免费|free)"
-                r"|(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+",
-                material,
-            )
-        )
+        return _has_budget_or_no_spend(material)
     return False
+
+
+def _has_budget_or_no_spend(text: str) -> bool:
+    """Recognize both a numeric cap and an explicit zero-cost boundary."""
+    normalized = " ".join(text.lower().split())
+    if re.search(
+        r"(?:预算|费用|花费|budget|cost).{0,20}(?:\d+(?:\.\d+)?|免费|free)"
+        r"|(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+",
+        normalized,
+    ):
+        return True
+    no_spend_markers = (
+        "不要花钱",
+        "不允许付费",
+        "不能付费",
+        "不付费",
+        "零预算",
+        "预算为零",
+        "预算 0",
+        "预算0",
+        "免费方案",
+        "只能在本地",
+        "只能使用本地",
+        "do not spend",
+        "no paid",
+        "zero budget",
+        "local only",
+    )
+    return any(marker in normalized for marker in no_spend_markers)
 
 
 def _dedupe_questions(questions: list[str]) -> list[str]:

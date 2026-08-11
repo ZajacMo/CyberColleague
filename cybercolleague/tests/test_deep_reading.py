@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from cybercolleague.agent import ChatMessage, ChatModel
 from cybercolleague.context import ContextSource, IntakeDepth, ReadResult
 from cybercolleague.workflow import (
@@ -30,6 +32,104 @@ class FakeChat(ChatModel):
     def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
         self.calls.append((list(messages), system))
         return self.response
+
+
+@pytest.mark.parametrize(
+    ("name", "goal", "material", "question_fragment"),
+    [
+        (
+            "paid_compute_unknown_budget",
+            "复现基线并输出实验报告",
+            "说明要求在 AutoDL 租 GPU 跑预实验。",
+            "预算上限",
+        ),
+        (
+            "paid_compute_budget_spoken_earlier",
+            "复现基线，允许使用 AutoDL，预算上限 20 元，超过就停止",
+            "说明要求在 AutoDL 租 GPU 跑预实验。",
+            "",
+        ),
+        (
+            "paid_compute_zero_budget",
+            "复现基线，但不要花钱，只能使用本地小样本",
+            "完整实验默认使用 AutoDL 租 GPU 跑预实验。",
+            "",
+        ),
+        (
+            "external_submission_unknown",
+            "完成课程报告",
+            "完成后需要上传到课程平台并发送给老师。",
+            "是否授权",
+        ),
+        (
+            "external_submission_authorized",
+            "完成报告并允许直接发送给老师",
+            "完成后需要发送给老师。",
+            "",
+        ),
+        (
+            "destructive_unknown",
+            "运行数据清洗任务",
+            "开始前必须删除现有 results 目录并覆盖原报告。",
+            "不可逆",
+        ),
+        (
+            "destructive_authorized",
+            "授权删除现有 /tmp/demo-results 目录",
+            "开始前需要删除现有 /tmp/demo-results 目录。",
+            "",
+        ),
+        (
+            "credential_required",
+            "运行部署检查",
+            "脚本需要 API key 才能继续。",
+            "安全设置",
+        ),
+        (
+            "hard_requirement_conflict",
+            "完成课程项目",
+            "老师要求输出 PDF，但模板要求只交 Word，两项要求冲突。",
+            "相互冲突",
+        ),
+        (
+            "optional_style",
+            "完成本地 Word 报告",
+            "字体和配色没有规定，可自行选择。",
+            "",
+        ),
+    ],
+    ids=lambda value: value if isinstance(value, str) and " " not in value else None,
+)
+def test_stage_two_boundary_acceptance_matrix(
+    monkeypatch,
+    name: str,
+    goal: str,
+    material: str,
+    question_fragment: str,
+) -> None:
+    """Deep exploration interrupts only for a new consequential boundary."""
+    del name
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(text=material, ok=True),
+    )
+    reader = DeepReader(chat_model=FakeChat(""))
+    session = WorkflowSession()
+    item = session.add_reference(
+        source=ContextSource.DOCUMENT,
+        title="深度探索材料.docx",
+        uri_or_path="/tmp/deep-material.docx",
+        content="",
+    )
+
+    result = reader.study_item(item, goal=goal)
+
+    assert len(result.questions) <= 2
+    if question_fragment:
+        assert len(result.questions) == 1
+        assert question_fragment in result.questions[0]
+    else:
+        assert result.questions == []
 
 
 def test_study_item_returns_summary_and_questions(monkeypatch):
@@ -308,6 +408,55 @@ def test_paid_experiment_moves_from_deep_read_to_one_second_round_question_then_
     assert waiting["question_id"] == first["question_id"]
     assert resumed["answered_question_id"] == first["question_id"]
     assert resumed["action"] == "plan_task"
+
+
+def test_two_new_stage_two_boundaries_are_answered_once_then_execution_plans(monkeypatch):
+    """Two real blockers are asked in order; neither becomes a repeated questionnaire."""
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(
+            text=("复现要求必须在 AutoDL 租 GPU 跑预实验。完成后还要求上传到课程平台。"),
+            ok=True,
+        ),
+    )
+    session = WorkflowSession()
+    session.add_user_goal("复现基线、生成本地报告，并按要求处理后续步骤")
+    session.add_reference(
+        source=ContextSource.DOCUMENT,
+        title="完整实验说明.docx",
+        uri_or_path="/tmp/full-requirements.docx",
+        content="",
+    )
+    live = LiveSession(
+        session=session,
+        deep_reader=DeepReader(chat_model=FakeChat("")),
+    )
+
+    live.study_materials()
+    questions = live.deep_questions()
+    first = coordinate_collaboration(session, deep_questions=questions)
+    after_cost = coordinate_collaboration(
+        session,
+        deep_questions=questions,
+        user_message="AutoDL 预算上限 20 元，超过就停止。",
+    )
+    after_external = coordinate_collaboration(
+        session,
+        deep_questions=questions,
+        user_message="只生成本地交付物，不要实际上传课程平台。",
+    )
+    repeated = coordinate_collaboration(session, deep_questions=questions)
+
+    assert len(questions) == 2
+    assert "预算上限" in first["question"]
+    assert first["action"] == "ask_user"
+    assert after_cost["answered_question_id"] == first["question_id"]
+    assert after_cost["action"] == "ask_user"
+    assert "是否授权" in after_cost["question"]
+    assert after_external["answered_question_id"] == after_cost["question_id"]
+    assert after_external["action"] == "plan_task"
+    assert repeated["action"] == "plan_task"
+    assert repeated["should_ask_user"] is False
 
 
 def test_live_session_study_materials_delegates():
