@@ -1,8 +1,9 @@
 import { Alert, Button } from '@cherrystudio/ui'
 import { useTheme } from '@renderer/context/ThemeProvider'
 import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
+import type { TFunction } from 'i18next'
 import { MessageCircle, Plus, RotateCcw, Settings2 } from 'lucide-react'
-import { type FC, useCallback, useEffect, useState } from 'react'
+import { type FC, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SettingGroup, SettingsContentColumn, SettingTitle } from '.'
@@ -23,9 +24,19 @@ type ProjectOverview = {
 
 type IntakeExecutionStatus = {
   executionId: string
-  status: 'idle' | 'starting' | 'running' | 'completed' | 'failed' | 'cancelled'
+  status: 'idle' | 'starting' | 'running' | 'waiting_for_user' | 'completed' | 'failed' | 'cancelled'
   reply: string
   error: string
+  question: string
+  questionId: string
+  cycle: number
+  currentAction: string
+}
+
+type VoiceQuestion = {
+  id: number
+  text: string
+  round: 'intake' | 'execution'
 }
 
 const EMPTY_OVERVIEW: ProjectOverview = {
@@ -35,6 +46,8 @@ const EMPTY_OVERVIEW: ProjectOverview = {
 
 const CyberColleagueSettings: FC = () => {
   const { t } = useTranslation()
+  const translationRef = useRef(t)
+  translationRef.current = t
   const { theme } = useTheme()
   const [overview, setOverview] = useState<ProjectOverview>(EMPTY_OVERVIEW)
   const [ready, setReady] = useState<boolean | null>(null)
@@ -46,7 +59,8 @@ const CyberColleagueSettings: FC = () => {
   const [newTaskPending, setNewTaskPending] = useState(false)
   const [executionActivity, setExecutionActivity] = useState<ConversationActivity>()
   const [executionId, setExecutionId] = useState('')
-  const [voiceQuestion, setVoiceQuestion] = useState<{ id: number; text: string }>()
+  const [executionProgress, setExecutionProgress] = useState('')
+  const [voiceQuestion, setVoiceQuestion] = useState<VoiceQuestion>()
 
   const loadOverview = useCallback(async () => {
     const restored = await window.api.cyberColleague.request(
@@ -76,10 +90,17 @@ const CyberColleagueSettings: FC = () => {
       if (executionStatus.status === 'starting' || executionStatus.status === 'running') {
         setExecutionId(executionStatus.executionId)
         setExecutionActivity('running')
+        setExecutionProgress(formatExecutionProgress(executionStatus, translationRef.current))
         setChatLoading(true)
+      } else if (executionStatus.status === 'waiting_for_user' && executionStatus.question) {
+        setExecutionId(executionStatus.executionId)
+        setExecutionActivity(undefined)
+        setChatLoading(false)
+        setVoiceQuestion({ id: Date.now(), text: executionStatus.question, round: 'execution' })
       } else {
         setExecutionId('')
         setExecutionActivity(undefined)
+        setExecutionProgress('')
         setChatLoading(false)
         if (executionStatus.status === 'failed' && executionStatus.error) setError(executionStatus.error)
       }
@@ -156,6 +177,7 @@ const CyberColleagueSettings: FC = () => {
       setChatInput('')
       setStreamingReply('')
       setExecutionActivity(undefined)
+      setExecutionProgress('')
       setExecutionId('')
       setVoiceQuestion(undefined)
     } catch (caught) {
@@ -170,6 +192,7 @@ const CyberColleagueSettings: FC = () => {
   const executeReadyIntake = async () => {
     if (chatLoading) return
     setExecutionActivity('running')
+    setExecutionProgress(t('settings.cyberColleague.executionRunning'))
     setChatLoading(true)
     setError('')
     try {
@@ -183,6 +206,7 @@ const CyberColleagueSettings: FC = () => {
     } catch (caught) {
       setExecutionId('')
       setExecutionActivity('failed')
+      setExecutionProgress('')
       setError(toMessage(caught))
       setChatLoading(false)
     }
@@ -194,6 +218,7 @@ const CyberColleagueSettings: FC = () => {
     } finally {
       setExecutionId('')
       setExecutionActivity(undefined)
+      setExecutionProgress('')
       setChatLoading(false)
       setError('')
     }
@@ -213,7 +238,7 @@ const CyberColleagueSettings: FC = () => {
 
     const remainingQuestions = Math.max(0, Number(result.remaining_questions || 0))
     if (reply && remainingQuestions > 0) {
-      setVoiceQuestion({ id: Date.now(), text: reply })
+      setVoiceQuestion({ id: Date.now(), text: reply, round: 'intake' })
       return
     }
 
@@ -223,7 +248,25 @@ const CyberColleagueSettings: FC = () => {
     }
   }
 
-  const finishVoiceAnswer = async () => {
+  const finishVoiceAnswer = async (transcript: string) => {
+    if (voiceQuestion?.round === 'execution') {
+      setVoiceQuestion(undefined)
+      setExecutionActivity('running')
+      setExecutionProgress(t('settings.cyberColleague.executionRunning'))
+      setChatLoading(true)
+      const status = toIntakeExecutionStatus(
+        await window.api.cyberColleague.request(
+          'intake_execution_answer',
+          { answer: transcript },
+          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+        )
+      )
+      if (!status.executionId || status.status !== 'running') {
+        throw new Error(status.error || t('settings.cyberColleague.executionInterrupted'))
+      }
+      setExecutionId(status.executionId)
+      return
+    }
     const finalized = (await window.api.cyberColleague.request(
       'intake_finalize',
       undefined,
@@ -257,21 +300,39 @@ const CyberColleagueSettings: FC = () => {
           setOverview(status.reply ? appendAssistantReply(restored, status.reply) : restored)
           setExecutionId('')
           setExecutionActivity(undefined)
+          setExecutionProgress('')
           setChatLoading(false)
+        } else if (status.status === 'waiting_for_user' && status.question) {
+          const restored = await loadOverview()
+          if (disposed) return
+          setOverview(appendAssistantReply(restored, status.question))
+          setExecutionActivity(undefined)
+          setExecutionProgress('')
+          setChatLoading(false)
+          setVoiceQuestion((current) =>
+            current?.round === 'execution' && current.text === status.question
+              ? current
+              : { id: Date.now(), text: status.question, round: 'execution' }
+          )
         } else if (status.status === 'failed') {
           setExecutionId('')
           setExecutionActivity('failed')
+          setExecutionProgress('')
           setChatLoading(false)
           setError(status.error || t('settings.cyberColleague.executionInterrupted'))
         } else if (status.status === 'cancelled') {
           setExecutionId('')
           setExecutionActivity(undefined)
+          setExecutionProgress('')
           setChatLoading(false)
         } else if (status.status === 'idle') {
           setExecutionId('')
           setExecutionActivity('failed')
+          setExecutionProgress('')
           setChatLoading(false)
           setError(t('settings.cyberColleague.executionInterrupted'))
+        } else if (status.status === 'starting' || status.status === 'running') {
+          setExecutionProgress(formatExecutionProgress(status, t))
         }
       } catch (caught) {
         if (!disposed) setError(toMessage(caught))
@@ -381,6 +442,7 @@ const CyberColleagueSettings: FC = () => {
           turns={overview.conversation}
           streamingReply={streamingReply}
           activity={executionActivity}
+          activityDetail={executionProgress}
           activityAction={
             executionActivity === 'running' ? (
               <Button variant="outline" size="sm" onClick={() => void cancelExecution()}>
@@ -394,7 +456,8 @@ const CyberColleagueSettings: FC = () => {
           <CyberColleagueVoiceQuestion
             key={voiceQuestion.id}
             question={voiceQuestion.text}
-            onAnswered={() => finishVoiceAnswer()}
+            requestMethod={voiceQuestion.round === 'execution' ? 'execution_answer_chunk' : 'intake_answer_chunk'}
+            onAnswered={finishVoiceAnswer}
             onError={setError}
           />
         )}
@@ -404,7 +467,7 @@ const CyberColleagueSettings: FC = () => {
           onValueChange={setChatInput}
           onSend={() => void sendConversationMessage()}
           sending={chatLoading}
-          disabled={ready === false}
+          disabled={ready === false || Boolean(voiceQuestion)}
         />
       </SettingGroup>
     </SettingsContentColumn>
@@ -442,17 +505,60 @@ function toExecutionResult(value: unknown): { reply: string } {
 }
 
 function toIntakeExecutionStatus(value: unknown): IntakeExecutionStatus {
-  if (!isRecord(value)) return { executionId: '', status: 'idle', reply: '', error: '' }
+  if (!isRecord(value))
+    return {
+      executionId: '',
+      status: 'idle',
+      reply: '',
+      error: '',
+      question: '',
+      questionId: '',
+      cycle: 0,
+      currentAction: ''
+    }
   const rawStatus = textValue(value.status)
-  const status = ['idle', 'starting', 'running', 'completed', 'failed', 'cancelled'].includes(rawStatus)
+  const status = ['idle', 'starting', 'running', 'waiting_for_user', 'completed', 'failed', 'cancelled'].includes(
+    rawStatus
+  )
     ? (rawStatus as IntakeExecutionStatus['status'])
     : 'idle'
   return {
     executionId: textValue(value.execution_id),
     status,
     reply: textValue(value.reply),
-    error: textValue(value.error)
+    error: textValue(value.error),
+    question: textValue(value.question),
+    questionId: textValue(value.question_id),
+    cycle: typeof value.cycle === 'number' && Number.isFinite(value.cycle) ? Math.max(0, Math.floor(value.cycle)) : 0,
+    currentAction: textValue(value.current_action)
   }
+}
+
+function formatExecutionProgress(status: IntakeExecutionStatus, t: TFunction): string {
+  const action = (() => {
+    switch (status.currentAction) {
+      case 'observe_context':
+        return t('settings.cyberColleague.executionReadingContext')
+      case 'study_material':
+        return t('settings.cyberColleague.executionStudyingMaterial')
+      case 'plan_task':
+        return t('settings.cyberColleague.executionPlanning')
+      case 'execute_step':
+      case 'continue_execution':
+        return t('settings.cyberColleague.executionWorkingStep')
+      case 'verify_result':
+        return t('settings.cyberColleague.executionVerifying')
+      case 'deliver_result':
+        return t('settings.cyberColleague.executionPreparingDelivery')
+      case 'review_with_user':
+        return t('settings.cyberColleague.executionReviewing')
+      default:
+        return t('settings.cyberColleague.executionRunning')
+    }
+  })()
+  return status.cycle > 0
+    ? t('settings.cyberColleague.executionCycleProgress', { cycle: status.cycle, action })
+    : action
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

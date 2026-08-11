@@ -16,7 +16,8 @@ const canRunBridge = existsSync(pythonPath)
 const originalEnvironment = {
   directory: process.env.CYBERCOLLEAGUE_DIR,
   python: process.env.CYBERCOLLEAGUE_PYTHON,
-  state: process.env.CYBERCOLLEAGUE_STATE_DIR
+  state: process.env.CYBERCOLLEAGUE_STATE_DIR,
+  disableLlm: process.env.CYBERCOLLEAGUE_DISABLE_LLM
 }
 
 describe('CyberColleagueService real bridge', () => {
@@ -35,6 +36,7 @@ describe('CyberColleagueService real bridge', () => {
     restoreEnv('CYBERCOLLEAGUE_DIR', originalEnvironment.directory)
     restoreEnv('CYBERCOLLEAGUE_PYTHON', originalEnvironment.python)
     restoreEnv('CYBERCOLLEAGUE_STATE_DIR', originalEnvironment.state)
+    restoreEnv('CYBERCOLLEAGUE_DISABLE_LLM', originalEnvironment.disableLlm)
   })
 
   it.skipIf(!canRunBridge)('starts Python and isolates two desktop sessions', async () => {
@@ -85,6 +87,7 @@ describe('CyberColleagueService real bridge', () => {
     process.env.CYBERCOLLEAGUE_PYTHON = pythonPath
     stateDirectory = mkdtempSync(path.join(os.tmpdir(), 'cybercolleague-state-'))
     process.env.CYBERCOLLEAGUE_STATE_DIR = stateDirectory
+    process.env.CYBERCOLLEAGUE_DISABLE_LLM = 'true'
     const materialPath = path.join(stateDirectory, 'research-plan.txt')
     writeFileSync(materialPath, 'Run the baseline and report top-1 accuracy above 90%.', 'utf8')
     const sessionKey = 'agent:coordinated-resume'

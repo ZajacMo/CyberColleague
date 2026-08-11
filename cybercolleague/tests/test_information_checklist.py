@@ -175,6 +175,83 @@ def test_model_cannot_reask_an_output_already_named_in_the_transcript():
     ]
 
 
+def test_first_round_asks_only_the_user_reserved_topic_choice():
+    """A concrete artifact cannot hide a decision the user explicitly left open."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="完成数据结构课程报告", slots=[]),
+        transcript=(
+            "请写一份 Word 文档，总结老师发的课程要求。"
+            "选题还没决定，必须由我确认，不要替我选。其他样式你直接决定。"
+        ),
+    )
+
+    assert assessment.ready is False
+    assert assessment.blocking_questions == ["请确认这次要采用的选题或方向。"]
+
+
+def test_first_round_does_not_reask_facts_already_spoken():
+    """The authoritative transcript fills common gap categories, not only output format."""
+    engine = ChecklistEngine(
+        chat_model=FakeChat(
+            '{"ready":false,"confidence":0.4,"inferred_goal":"做实验报告",'
+            '"blocking_questions":['
+            '"请确认输出语言和技术栈。",'
+            '"请确认数据集、截止时间和预算。"]}'
+        )
+    )
+    transcript = (
+        "用 Python 和 PyTorch 在 CIFAR10 数据集做一个最小实验，"
+        "用简体中文写成 Word 文档，明天之前完成，预算不超过 20 元。"
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="做最小实验并写报告", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is True
+    assert assessment.confidence >= 0.95
+    assert assessment.blocking_questions == []
+
+
+def test_explicit_paid_budget_and_permission_does_not_get_asked_twice():
+    """A narrow paid-compute authorization is already a filled cost boundary."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="跑一个最小训练实验", slots=[]),
+        transcript="可以租用 AutoDL 跑实验，预算上限 20 元，超过就停止并问我。输出实验结果表格。",
+    )
+
+    assert assessment.ready is True
+    assert assessment.blocking_questions == []
+
+
+def test_first_round_extracts_high_confidence_spoken_facts_without_model():
+    """Offline intake still records facts needed to suppress stale questions."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    checklist = InformationChecklist(goal="实验报告", slots=[])
+
+    engine.ingest_part(
+        checklist,
+        text=(
+            "使用 Python 和 PyTorch，数据集用 CIFAR10，明天之前完成，"
+            "预算最多 20 元，用简体中文输出 Word 文档。"
+        ),
+    )
+
+    values = {slot.key: slot.value for slot in checklist.slots}
+    assert values["output_format"] == "Word 文档"
+    assert values["response_language"] == "简体中文"
+    assert "Python" in values["implementation_stack"]
+    assert "PyTorch" in values["implementation_stack"]
+    assert values["deadline"]
+    assert values["budget"]
+    assert values["dataset"] == "CIFAR10"
+
+
 def test_vague_project_intent_is_not_short_circuited_as_ready():
     """General ambition without a concrete first deliverable still uses judgment."""
     chat = FakeChat(

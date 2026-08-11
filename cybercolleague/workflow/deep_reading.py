@@ -65,10 +65,19 @@ class DeepReader:
                         "Material full text or best available fallback:\n"
                         f"{material_text or item.content or '[no text available]'}\n\n"
                         'Return JSON only: {"summary":"精读总结",'
-                        '"questions":["进阶问题1","进阶问题2"]}. '
+                        '"blocking_questions":[{"question":"问题",'
+                        '"reason":"为什么没有答案就无法继续",'
+                        '"category":"cost|external_action|irreversible|credential|conflict|other",'
+                        '"confidence":0.98,"answer_found_in_material":false}]}. '
                         "The summary should capture core claims, evidence, constraints, "
-                        "risks, and actionable implications. Questions should be specific "
-                        "follow-ups that a careful reader would ask after understanding it."
+                        "risks, and actionable implications. A blocking question is NOT a topic "
+                        "a careful reader merely finds interesting. Ask only when the user must "
+                        "decide before useful work can continue: spending money, an external or "
+                        "irreversible action, a missing secret only the user can provide, or two "
+                        "authoritative requirements that conflict. If a tool, web research, the "
+                        "material, or a reasonable reversible default can resolve it, do not ask. "
+                        "Never ask what to read, what the material is for, or for optional style. "
+                        "Return at most 2 blockers; normally return an empty list."
                     ),
                 )
             ],
@@ -80,11 +89,12 @@ class DeepReader:
         parsed = _parse_json_block(reply)
         summary = str(parsed.get("summary", "")).strip()
         analysis_ok = bool(summary)
-        questions = _questions_from_json(parsed)
+        questions = _blocking_questions_from_json(parsed, material_text=material_text)
+        questions = _dedupe_questions(
+            [*_deterministic_execution_blockers(goal, material_text), *questions]
+        )[:2]
         if not summary:
             summary = _fallback_summary(item, material_text, read_result.note)
-        if not questions:
-            questions = [_fallback_question(item)]
         return DeepReadResult(
             item_id=item.id,
             title=item.title or item.uri_or_path or item.id,
@@ -179,11 +189,45 @@ def _parse_json_block(text: str) -> dict[str, Any]:
     return {}
 
 
-def _questions_from_json(data: dict[str, Any]) -> list[str]:
-    questions = data.get("questions", [])
+def _blocking_questions_from_json(data: dict[str, Any], *, material_text: str) -> list[str]:
+    """Keep only explicit, unanswered execution blockers from deep analysis."""
+    questions = data.get("blocking_questions", data.get("questions", []))
     if not isinstance(questions, list):
         return []
-    return [str(question).strip() for question in questions if str(question).strip()][:5]
+    normalized: list[str] = []
+    allowed_categories = {
+        "cost",
+        "external_action",
+        "irreversible",
+        "credential",
+        "conflict",
+    }
+    for raw in questions:
+        if isinstance(raw, dict):
+            if raw.get("answer_found_in_material") is True:
+                continue
+            category = str(raw.get("category", "")).strip().lower()
+            if category not in allowed_categories:
+                continue
+            try:
+                confidence = float(raw.get("confidence", 0.0))
+            except (TypeError, ValueError):
+                confidence = 0.0
+            if confidence < 0.85:
+                continue
+            question = str(raw.get("question", "")).strip()
+        else:
+            # Backwards compatibility for saved/test results produced before
+            # blocker metadata was introduced. Keep only obvious safety
+            # boundaries; a generic legacy "interesting question" is not a
+            # reason to interrupt execution.
+            question = str(raw).strip()
+            if not _question_names_execution_boundary(question):
+                continue
+        if not question or _material_already_answers(question, material_text):
+            continue
+        normalized.append(question)
+    return _dedupe_questions(normalized)[:2]
 
 
 def _fallback_summary(item: ContextItem, text: str, note: str = "") -> str:
@@ -195,9 +239,179 @@ def _fallback_summary(item: ContextItem, text: str, note: str = "") -> str:
     return f"{title}: {basis}"
 
 
-def _fallback_question(item: ContextItem) -> str:
-    title = item.title or item.uri_or_path or "这个材料"
-    return f"关于{title}，还有哪些关键假设、风险或下一步需要确认？"
+def _deterministic_execution_blockers(goal: str, material_text: str) -> list[str]:
+    """Detect safety boundaries that must survive model failure."""
+    combined = f"{goal}\n{material_text}".lower()
+    needs_compute = any(
+        marker in combined
+        for marker in (
+            "跑实验",
+            "训练模型",
+            "复现实验",
+            "预实验",
+            "run experiment",
+            "train model",
+            "reproduce",
+        )
+    )
+    paid_compute = any(
+        marker in combined
+        for marker in (
+            "autodl",
+            "租 gpu",
+            "租用gpu",
+            "付费算力",
+            "paid gpu",
+            "cloud gpu",
+        )
+    )
+    has_budget = bool(
+        re.search(
+            r"(?:预算|费用|花费|budget|cost).{0,20}(?:\d+(?:\.\d+)?|免费|free)"
+            r"|(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+",
+            combined,
+        )
+    )
+    blockers: list[str] = []
+    if needs_compute and paid_compute and not has_budget:
+        blockers.append(
+            "继续实验需要使用付费算力。请确认可用平台和本次预算上限，超过上限我会停止。"
+        )
+
+    external_action = any(
+        marker in combined
+        for marker in (
+            "发送给",
+            "提交到",
+            "上传到",
+            "发布到",
+            "部署到",
+            "send to",
+            "submit to",
+            "upload to",
+            "publish to",
+            "deploy to",
+        )
+    )
+    externally_authorized = any(
+        marker in combined
+        for marker in (
+            "允许直接发送",
+            "允许直接提交",
+            "允许直接上传",
+            "允许直接发布",
+            "授权发送",
+            "授权提交",
+            "授权上传",
+            "授权发布",
+            "authorized to send",
+            "authorized to submit",
+            "authorized to publish",
+        )
+    )
+    if external_action and not externally_authorized:
+        blockers.append(
+            "材料要求执行外部提交、发送或发布。请确认具体目标，并明确是否授权我实际执行；未授权前我只准备本地交付物。"
+        )
+
+    irreversible = any(
+        marker in combined
+        for marker in (
+            "删除现有",
+            "清空",
+            "覆盖原",
+            "生产环境",
+            "delete existing",
+            "remove all",
+            "overwrite",
+            "production environment",
+        )
+    )
+    irreversible_authorized = any(
+        marker in combined
+        for marker in ("授权删除", "确认清空", "允许覆盖", "authorized to delete")
+    )
+    if irreversible and not irreversible_authorized:
+        blockers.append("继续会删除、清空或覆盖现有内容。请确认准确对象，并明确授权该不可逆操作。")
+
+    credential_required = any(
+        marker in combined
+        for marker in (
+            "需要登录",
+            "需要账号",
+            "需要 api key",
+            "需要密钥",
+            "requires login",
+            "requires credentials",
+            "requires api key",
+        )
+    )
+    if credential_required:
+        blockers.append(
+            "继续需要登录凭证或 API 密钥。请在应用的安全设置中完成配置，不要把密钥粘贴到对话里。"
+        )
+
+    if any(marker in combined for marker in ("要求冲突", "相互矛盾", "requirements conflict")):
+        blockers.append("材料中存在相互冲突的硬性要求。请确认应以哪一项为准。")
+    return _dedupe_questions(blockers)[:2]
+
+
+def _question_names_execution_boundary(question: str) -> bool:
+    normalized = question.lower()
+    return any(
+        marker in normalized
+        for marker in (
+            "预算",
+            "费用",
+            "付费",
+            "授权",
+            "发送",
+            "提交",
+            "发布",
+            "删除",
+            "清空",
+            "覆盖",
+            "凭证",
+            "密钥",
+            "冲突",
+            "矛盾",
+            "budget",
+            "cost",
+            "authorize",
+            "send",
+            "submit",
+            "publish",
+            "delete",
+            "credential",
+            "api key",
+            "conflict",
+        )
+    )
+
+
+def _material_already_answers(question: str, material_text: str) -> bool:
+    normalized = question.lower()
+    material = material_text.lower()
+    if any(marker in normalized for marker in ("预算", "费用", "budget", "cost")):
+        return bool(
+            re.search(
+                r"(?:预算|费用|花费|budget|cost).{0,20}(?:\d+(?:\.\d+)?|免费|free)"
+                r"|(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+",
+                material,
+            )
+        )
+    return False
+
+
+def _dedupe_questions(questions: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for question in questions:
+        normalized = " ".join(question.split()).strip()
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            result.append(normalized)
+    return result
 
 
 def _evidence_excerpt(text: str, max_chars: int = 600) -> str:

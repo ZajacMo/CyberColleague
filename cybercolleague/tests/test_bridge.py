@@ -223,6 +223,34 @@ def test_spoken_intake_answer_stays_in_the_current_task(monkeypatch):
     assert bridge.live.drain_intake(timeout=2.0)
 
 
+def test_spoken_execution_answer_is_transcribed_without_reopening_phase_one(monkeypatch):
+    """A stage-two answer stays separate from the phase-one intake queue."""
+
+    class FakeVoiceInput:
+        def transcribe_file(self, audio_path: str) -> str:
+            assert audio_path == "/tmp/execution-answer.wav"
+            return "可以使用 AutoDL，预算上限 20 元"
+
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+    bridge = _bridge()
+
+    answered = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "execution_answer_chunk",
+            "params": {"path": "/tmp/execution-answer.wav"},
+        },
+    )
+
+    assert answered["result"]["transcript"] == "可以使用 AutoDL，预算上限 20 元"
+    assert answered["result"]["transcribed"] is True
+    assert bridge.live.history == []
+    assert bridge.live.pending_intake() == 0
+
+
 def test_intake_status_reports_silent_background_understanding(monkeypatch):
     """The desktop can show real per-segment progress without visible replies."""
 

@@ -244,7 +244,7 @@ def _dispatch(
             "has_detected_speech": bool(transcript),
             **live.intake_status(),
         }
-    if method == "intake_answer_chunk":
+    if method in {"intake_answer_chunk", "execution_answer_chunk"}:
         audio_path = _required_param_text(params, "path")
         voice_input = _desktop_voice_input(live)
         transcribe_file = getattr(voice_input, "transcribe_file", None)
@@ -252,8 +252,9 @@ def _dispatch(
             raise ValueError("voice transcriber cannot accept desktop audio")
         transcript = str(transcribe_file(audio_path)).strip()
         segments = [transcript] if transcript else []
-        _queue_voice_segments(live, segments)
-        if transcript:
+        if method == "intake_answer_chunk":
+            _queue_voice_segments(live, segments)
+        if transcript and method == "intake_answer_chunk":
             live.record_intake_answer(transcript)
         return {
             "transcript": transcript,

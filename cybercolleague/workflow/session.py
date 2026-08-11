@@ -625,7 +625,19 @@ class WorkflowSession:
             from .clarification_policy import record_session_question_asked
 
             self.work.add_question(question.question)
-            record_session_question_asked(self, question.id)
+            recorded = record_session_question_asked(self, question.id)
+            # Questions discovered while deeply reading material (cost,
+            # credentials, conflicting requirements, and similar execution
+            # blockers) are intentionally dynamic and are not part of the
+            # static clarification-policy catalogue.  They still need a
+            # durable correlation id so a restart can restore the exact
+            # question and apply the user's spoken answer once, rather than
+            # silently losing the blocker or asking it again.
+            if recorded is None:
+                self.events.record_assistant_asked(
+                    question.question,
+                    correlation_id=question.id,
+                )
             return True
 
         newly_queued = self.digestion.enqueue(question)

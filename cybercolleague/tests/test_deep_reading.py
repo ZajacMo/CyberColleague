@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from cybercolleague.agent import ChatMessage, ChatModel
 from cybercolleague.context import ContextSource, IntakeDepth, ReadResult
-from cybercolleague.workflow import DeepReader, DeepReadResult, LiveSession, WorkflowSession
+from cybercolleague.workflow import (
+    DeepReader,
+    DeepReadResult,
+    LiveSession,
+    WorkflowSession,
+    coordinate_collaboration,
+)
 from cybercolleague.workflow.information_checklist import (
     ChecklistEngine,
     InformationChecklist,
@@ -33,7 +39,13 @@ def test_study_item_returns_summary_and_questions(monkeypatch):
         lambda item, vision_model=None: ReadResult(text="full material text", ok=True),
     )
     reader = DeepReader(
-        chat_model=FakeChat('{"summary":"深度总结","questions":["为什么这样？","风险是什么？"]}')
+        chat_model=FakeChat(
+            '{"summary":"深度总结","blocking_questions":['
+            '{"question":"需要授权发布吗？","reason":"外部操作",'
+            '"category":"external_action","confidence":0.98,"answer_found_in_material":false},'
+            '{"question":"材料中的预算是多少？","reason":"成本边界",'
+            '"category":"cost","confidence":0.91,"answer_found_in_material":false}]}'
+        )
     )
     session = WorkflowSession()
     item = session.add_reference(
@@ -52,11 +64,11 @@ def test_study_item_returns_summary_and_questions(monkeypatch):
     assert result.source == "code"
     assert result.uri_or_path == "/tmp/module.py"
     assert result.summary == "深度总结"
-    assert result.questions == ["为什么这样？", "风险是什么？"]
+    assert result.questions == ["需要授权发布吗？", "材料中的预算是多少？"]
 
 
-def test_study_session_marks_read_material_and_writes_summary(monkeypatch):
-    """Test study_session marks successfully read items as studied."""
+def test_study_session_marks_read_material_without_surfacing_a_generic_question(monkeypatch):
+    """A legacy interesting question is not promoted into an execution interrupt."""
     monkeypatch.setattr(
         "cybercolleague.workflow.deep_reading.read_material",
         lambda item, vision_model=None: ReadResult(text="full material text", ok=True),
@@ -75,7 +87,7 @@ def test_study_session_marks_read_material_and_writes_summary(monkeypatch):
     assert len(results) == 1
     assert item.depth == IntakeDepth.STUDIED
     assert item.metadata["deep_summary"] == "总结"
-    assert item.metadata["deep_questions"] == ["问题？"]
+    assert item.metadata["deep_questions"] == []
     assert item.metadata["deep_read_attempted"] is True
     assert item.metadata["deep_read_ok"] is True
     assert item.metadata["deep_evidence_excerpt"] == "full material text"
@@ -105,7 +117,197 @@ def test_study_item_falls_back_when_model_empty(monkeypatch):
     assert result.evidence_excerpt == ""
     assert result.analysis_ok is False
     assert "用户说方法部分重要" in result.summary
-    assert result.questions
+    assert result.questions == []
+
+
+def test_deep_read_discovers_paid_compute_boundary_when_model_is_empty(monkeypatch):
+    """Stage two asks for a budget only after material proves paid compute is needed."""
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(
+            text="复现基线需要在 AutoDL 租 GPU 训练模型。", ok=True
+        ),
+    )
+    reader = DeepReader(chat_model=FakeChat(""))
+    session = WorkflowSession()
+    item = session.add_reference(
+        source=ContextSource.DOCUMENT,
+        title="实验要求.docx",
+        uri_or_path="/tmp/requirements.docx",
+        content="",
+    )
+
+    result = reader.study_item(item, goal="跑预实验并输出结果")
+
+    assert result.questions == [
+        "继续实验需要使用付费算力。请确认可用平台和本次预算上限，超过上限我会停止。"
+    ]
+
+
+def test_deep_read_does_not_reask_paid_compute_when_material_has_budget(monkeypatch):
+    """A cost boundary found in material is a filled gap, not a second-round question."""
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(
+            text="使用 AutoDL 跑实验，预算上限 20 元。", ok=True
+        ),
+    )
+    reader = DeepReader(
+        chat_model=FakeChat(
+            '{"summary":"需要付费算力","blocking_questions":['
+            '{"question":"预算上限是多少？","reason":"费用",'
+            '"category":"cost","confidence":0.99,"answer_found_in_material":false}]}'
+        )
+    )
+    session = WorkflowSession()
+    item = session.add_reference(
+        source=ContextSource.DOCUMENT,
+        title="实验要求.docx",
+        uri_or_path="/tmp/requirements.docx",
+        content="",
+    )
+
+    result = reader.study_item(item, goal="跑预实验并输出结果")
+
+    assert result.questions == []
+
+
+def test_deep_read_discovers_external_submission_boundary(monkeypatch):
+    """Stage two asks before crossing an external submission boundary."""
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(
+            text="最终需要上传到课程平台并发送给老师。", ok=True
+        ),
+    )
+    reader = DeepReader(chat_model=FakeChat(""))
+    session = WorkflowSession()
+    item = session.add_reference(
+        source=ContextSource.DOCUMENT,
+        title="作业要求.docx",
+        uri_or_path="/tmp/requirements.docx",
+        content="",
+    )
+
+    result = reader.study_item(item, goal="完成课程作业")
+
+    assert len(result.questions) == 1
+    assert "是否授权" in result.questions[0]
+    assert "本地交付物" in result.questions[0]
+
+
+def test_deep_read_discovers_irreversible_boundary(monkeypatch):
+    """Stage two asks before destructive material instructions are followed."""
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(
+            text="运行脚本前需要删除现有 results 目录并覆盖原始报告。", ok=True
+        ),
+    )
+    reader = DeepReader(chat_model=FakeChat(""))
+    session = WorkflowSession()
+    item = session.add_reference(
+        source=ContextSource.CODE,
+        title="README.md",
+        uri_or_path="/tmp/README.md",
+        content="",
+    )
+
+    result = reader.study_item(item, goal="运行项目")
+
+    assert len(result.questions) == 1
+    assert "不可逆" in result.questions[0]
+
+
+def test_deep_read_discovers_credential_boundary_without_requesting_secret_in_chat(monkeypatch):
+    """Credentials are configured through a safe surface instead of spoken aloud."""
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(text="部署脚本需要 API key 才能继续。", ok=True),
+    )
+    reader = DeepReader(chat_model=FakeChat(""))
+    session = WorkflowSession()
+    item = session.add_reference(
+        source=ContextSource.CODE,
+        title="deploy.py",
+        uri_or_path="/tmp/deploy.py",
+        content="",
+    )
+
+    result = reader.study_item(item, goal="检查部署脚本")
+
+    assert len(result.questions) == 1
+    assert "安全设置" in result.questions[0]
+    assert "不要把密钥粘贴到对话" in result.questions[0]
+
+
+def test_deep_read_discards_high_confidence_optional_model_question(monkeypatch):
+    """Even a confident model cannot interrupt for an optional style preference."""
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(text="完成本地报告。", ok=True),
+    )
+    reader = DeepReader(
+        chat_model=FakeChat(
+            '{"summary":"本地报告","blocking_questions":['
+            '{"question":"你喜欢什么配色？","reason":"视觉偏好",'
+            '"category":"other","confidence":0.99,"answer_found_in_material":false}]}'
+        )
+    )
+    session = WorkflowSession()
+    item = session.add_reference(
+        source=ContextSource.DOCUMENT,
+        title="notes.txt",
+        uri_or_path="/tmp/notes.txt",
+        content="",
+    )
+
+    result = reader.study_item(item, goal="完成本地报告")
+
+    assert result.questions == []
+
+
+def test_paid_experiment_moves_from_deep_read_to_one_second_round_question_then_plan(
+    monkeypatch,
+):
+    """Exercise the complete stage-two pause/resume decision loop."""
+    monkeypatch.setattr(
+        "cybercolleague.workflow.deep_reading.read_material",
+        lambda item, vision_model=None: ReadResult(
+            text="复现说明要求在 AutoDL 租 GPU 跑预实验，并保存指标表。", ok=True
+        ),
+    )
+    session = WorkflowSession()
+    session.add_user_goal("复现 baseline 并输出实验结果")
+    session.add_reference(
+        source=ContextSource.DOCUMENT,
+        title="实验说明.docx",
+        uri_or_path="/tmp/requirements.docx",
+        content="",
+    )
+    live = LiveSession(
+        session=session,
+        deep_reader=DeepReader(chat_model=FakeChat("")),
+    )
+
+    live.study_materials()
+    questions = live.deep_questions()
+    first = coordinate_collaboration(session, deep_questions=questions)
+    waiting = coordinate_collaboration(session, deep_questions=questions)
+    resumed = coordinate_collaboration(
+        session,
+        deep_questions=questions,
+        user_message="可以使用 AutoDL，预算上限 20 元，超过就停止。",
+    )
+
+    assert questions == [
+        "继续实验需要使用付费算力。请确认可用平台和本次预算上限，超过上限我会停止。"
+    ]
+    assert first["action"] == "ask_user"
+    assert waiting["action"] == "wait_for_user"
+    assert waiting["question_id"] == first["question_id"]
+    assert resumed["answered_question_id"] == first["question_id"]
+    assert resumed["action"] == "plan_task"
 
 
 def test_live_session_study_materials_delegates():

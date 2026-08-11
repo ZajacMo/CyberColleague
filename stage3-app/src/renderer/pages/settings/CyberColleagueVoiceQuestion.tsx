@@ -10,6 +10,7 @@ type VoiceQuestionState = 'speaking' | 'starting' | 'listening' | 'transcribing'
 
 type VoiceQuestionProps = {
   question: string
+  requestMethod?: 'intake_answer_chunk' | 'execution_answer_chunk'
   onAnswered: (transcript: string) => Promise<void> | void
   onError: (message: string) => void
 }
@@ -19,7 +20,12 @@ type AnswerChunkResponse = {
   transcript?: string
 }
 
-export function CyberColleagueVoiceQuestion({ question, onAnswered, onError }: VoiceQuestionProps) {
+export function CyberColleagueVoiceQuestion({
+  question,
+  requestMethod = 'intake_answer_chunk',
+  onAnswered,
+  onError
+}: VoiceQuestionProps) {
   const { t } = useTranslation()
   const detectorRef = useRef<VoiceActivityDetector | null>(null)
   const microphoneRef = useRef<MediaStream | null>(null)
@@ -47,7 +53,7 @@ export function CyberColleagueVoiceQuestion({ question, onAnswered, onError }: V
         await stopListening()
         const dataUrl = await blobToDataUrl(audio)
         const response = (await window.api.cyberColleague.request(
-          'intake_answer_chunk',
+          requestMethod,
           { data_url: dataUrl, mime_type: audio.type || 'audio/wav' },
           CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
         )) as AnswerChunkResponse
@@ -61,7 +67,7 @@ export function CyberColleagueVoiceQuestion({ question, onAnswered, onError }: V
         submittingRef.current = false
       }
     },
-    [onAnswered, onError, stopListening, t]
+    [onAnswered, onError, requestMethod, stopListening, t]
   )
 
   const startListening = useCallback(async () => {

@@ -361,6 +361,20 @@ class ChecklistEngine:
                 blocking_questions=["你希望我完成什么任务？"],
             )
 
+        # Explicitly unresolved user decisions are real gaps even when the
+        # requested artifact itself is concrete.  This gate must run before the
+        # low-risk shortcut below; otherwise a sentence such as “做一个 Word
+        # 报告，但 A/B 方案必须由我确认” would incorrectly start immediately.
+        explicit_questions = _explicit_blocking_questions(normalized_transcript)
+        if explicit_questions:
+            return IntakeReadinessAssessment(
+                ready=False,
+                confidence=0.0,
+                blocking_questions=explicit_questions[:2],
+                inferred_goal=checklist.goal.strip()
+                or " ".join(normalized_transcript.split())[:240],
+            )
+
         # A concrete, low-risk deliverable should start immediately even if a
         # model tries to turn the generic checklist back into a questionnaire.
         # General intent such as "I want to do a course project" is not enough:
@@ -426,7 +440,11 @@ class ChecklistEngine:
         consequential_context = "\n".join(
             part for part in (checklist.goal.strip(), normalized_transcript) if part
         )
-        if _has_consequential_intent(consequential_context) and not questions:
+        if (
+            _has_consequential_intent(consequential_context)
+            and not _consequential_authorization_is_explicit(consequential_context)
+            and not questions
+        ):
             # Cost, external publication, deletion, and production changes
             # always require an explicit user checkpoint.  This deterministic
             # gate remains in force even if a model incorrectly returns ready.
@@ -708,7 +726,17 @@ def _fallback_readiness(
         "",
     )
     consequential_context = "\n".join(part for part in (known_goal, transcript) if part)
-    if _has_consequential_intent(consequential_context):
+    explicit_questions = _explicit_blocking_questions(transcript)
+    if explicit_questions:
+        return IntakeReadinessAssessment(
+            ready=False,
+            confidence=0.0,
+            blocking_questions=explicit_questions[:2],
+            inferred_goal=known_goal or " ".join(transcript.split())[:240],
+        )
+    if _has_consequential_intent(
+        consequential_context
+    ) and not _consequential_authorization_is_explicit(consequential_context):
         return IntakeReadinessAssessment(
             ready=False,
             confidence=0.0,
@@ -863,6 +891,47 @@ def _has_consequential_intent(text: str) -> bool:
     return any(marker in normalized for marker in markers)
 
 
+def _consequential_authorization_is_explicit(text: str) -> bool:
+    """Return whether the user already supplied a narrow, actionable permission.
+
+    A bare “可以/yes” is deliberately insufficient.  Paid work needs a stated
+    cap; external or destructive work needs an explicit action and target.  The
+    second-stage executor still performs its own tool boundary check.
+    """
+    normalized = " ".join(text.lower().split())
+    paid = any(
+        marker in normalized for marker in ("花钱", "付费", "租用", "充值", "spend", "purchase")
+    )
+    if paid:
+        has_cap = bool(
+            re.search(
+                r"(?:预算|费用|花费|cost|budget).{0,16}(?:不超过|上限|最多|within|limit|max)"
+                r".{0,12}(?:\d+(?:\.\d+)?|免费|free)",
+                normalized,
+            )
+            or re.search(r"(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+", normalized)
+        )
+        has_consent = any(
+            marker in normalized
+            for marker in ("可以", "允许", "授权", "直接", "approved", "proceed")
+        )
+        return has_cap and has_consent
+
+    action_markers = (
+        "直接发布",
+        "允许发布",
+        "直接发送给",
+        "允许发送给",
+        "授权删除",
+        "确认删除",
+        "deploy to",
+        "publish to",
+        "send to",
+        "authorized to delete",
+    )
+    return any(marker in normalized for marker in action_markers)
+
+
 def _consequential_confirmation_question(transcript: str) -> str:
     """Return one deterministic permission question when model assessment is unavailable."""
     if _contains_cjk(transcript):
@@ -910,22 +979,33 @@ def _normalize_blocking_questions(raw_questions: list[Any], *, transcript: str) 
 
 def _explicit_facts_from_segment(text: str) -> list[dict[str, str]]:
     """Extract high-confidence facts that must not depend on model availability."""
-    output_format = _named_output_format(text)
-    return [{"key": "output_format", "value": output_format}] if output_format else []
+    facts: list[dict[str, str]] = []
+    extractors = (
+        ("output_format", _named_output_format),
+        ("response_language", _named_response_language),
+        ("implementation_stack", _named_implementation_stack),
+        ("deadline", _named_deadline),
+        ("budget", _named_budget),
+        ("dataset", _named_dataset),
+    )
+    for key, extractor in extractors:
+        value = extractor(text)
+        if value:
+            facts.append({"key": key, "value": value})
+    return facts
 
 
 def _merge_filled_facts(
     model_facts: list[Any], deterministic_facts: list[dict[str, str]]
 ) -> list[Any]:
     """Prefer explicit local facts while preserving other model-derived fields."""
-    deterministic_keys = {fact["key"] for fact in deterministic_facts}
-    retained = [
-        fact
-        for fact in model_facts
-        if not isinstance(fact, dict)
-        or _normalize_key(str(fact.get("key", ""))) not in deterministic_keys
+    model_keys = {
+        _normalize_key(str(fact.get("key", ""))) for fact in model_facts if isinstance(fact, dict)
+    }
+    missing_local_facts = [
+        fact for fact in deterministic_facts if _normalize_key(fact["key"]) not in model_keys
     ]
-    return [*retained, *deterministic_facts]
+    return [*model_facts, *missing_local_facts]
 
 
 def _named_output_format(text: str) -> str:
@@ -940,23 +1020,174 @@ def _named_output_format(text: str) -> str:
     return next((label for pattern, label in formats if re.search(pattern, normalized)), "")
 
 
+def _named_response_language(text: str) -> str:
+    normalized = text.lower()
+    languages = (
+        (r"中英(?:文)?双语|中文和英文|chinese\s+and\s+english|bilingual", "中英双语"),
+        (r"简体中文|用中文|中文输出|write\s+in\s+chinese", "简体中文"),
+        (r"用英文|英文输出|write\s+in\s+english", "英文"),
+    )
+    return next((label for pattern, label in languages if re.search(pattern, normalized)), "")
+
+
+def _named_implementation_stack(text: str) -> str:
+    matches = re.findall(
+        r"(?i)(?<![\w.])(?:python|java(?:script)?|typescript|c\+\+|c#|go|rust|"
+        r"react|vue|svelte|next\.js|electron|spring\s*boot|pytorch|tensorflow|django|flask)(?![\w.])",
+        text,
+    )
+    return "、".join(dict.fromkeys(match.strip() for match in matches))
+
+
+def _named_deadline(text: str) -> str:
+    normalized = " ".join(text.split())
+    match = re.search(
+        r"(?:今天|明天|后天|本周|这周|下周|月底|周[一二三四五六日天]|"
+        r"\d{1,2}\s*(?:月|/|-)\s*\d{1,2}\s*(?:日|号)?|"
+        r"\d{4}-\d{1,2}-\d{1,2}|today|tomorrow|this week|next week)"
+        r"(?:.{0,12}(?:前|之前|以前|截止|完成|交付|due|deadline))?",
+        normalized,
+        flags=re.IGNORECASE,
+    )
+    return match.group(0).strip() if match else ""
+
+
+def _named_budget(text: str) -> str:
+    normalized = " ".join(text.split())
+    match = re.search(
+        r"(?:预算|费用|花费|cost|budget).{0,18}(?:人民币|rmb|¥|￥|\$)?\s*\d+(?:\.\d+)?\s*(?:元|块|美元|usd)?"
+        r"|(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+(?:\.\d+)?\s*(?:元|块|美元|usd)?"
+        r"|(?:不要花钱|不付费|免费方案|zero[- ]cost)",
+        normalized,
+        flags=re.IGNORECASE,
+    )
+    return match.group(0).strip() if match else ""
+
+
+def _named_dataset(text: str) -> str:
+    match = re.search(
+        r"(?:数据集|dataset)\s*(?:就?用|使用|采用|是|is|use|using|:|：)?\s*"
+        r"([A-Za-z0-9_.\-/\u3400-\u9fff]{2,80})",
+        text,
+        flags=re.IGNORECASE,
+    )
+    return match.group(1).strip("，。,. ") if match else ""
+
+
+def _explicit_blocking_questions(transcript: str) -> list[str]:
+    """Find gaps the user explicitly reserved for a later decision.
+
+    We intentionally avoid inventing fields here.  A question is created only
+    when the user's own words mark a decision as unknown or user-controlled.
+    """
+    normalized = " ".join(transcript.split())
+    unresolved_markers = (
+        "还没决定",
+        "没有决定",
+        "尚未决定",
+        "还没确定",
+        "没有确定",
+        "尚未确定",
+        "还没选",
+        "没有选",
+        "必须由我确认",
+        "需要我确认",
+        "不要替我决定",
+        "之后再告诉你",
+        "not decided",
+        "not determined",
+        "haven't decided",
+        "must ask me",
+    )
+    categories = (
+        (("选题", "主题", "方向", "topic"), "请确认这次要采用的选题或方向。"),
+        (("技术栈", "框架", "语言", "framework", "stack"), "请确认这次要采用的技术栈或框架。"),
+        (("数据集", "dataset"), "请确认这次要使用的数据集。"),
+        (("指标", "评价标准", "metric"), "请确认判断结果是否达标的指标。"),
+        (("截止", "时间", "deadline"), "请确认必须完成的时间节点。"),
+        (("预算", "费用", "付费", "budget", "cost"), "请确认本次允许的预算上限。"),
+        (("格式", "交付", "输出", "format", "deliverable"), "请确认最终需要的交付形式。"),
+    )
+    delegated_markers = (
+        "你直接决定",
+        "你来决定",
+        "你自己决定",
+        "你直接选",
+        "你来选",
+        "你自己选",
+        "不用问我",
+        "不需要我确认",
+        "无需确认",
+        "use your judgment",
+        "you decide",
+    )
+    questions: list[str] = []
+    # Associate an unresolved marker only with its own sentence. Looking at
+    # the whole transcript used to ask about an already-set topic merely
+    # because a later sentence said that the colour palette was undecided.
+    clauses = [part.strip() for part in re.split(r"[。！？!?;；\n]+", normalized) if part.strip()]
+    for clause in clauses:
+        lowered = clause.lower()
+        if not any(marker in lowered for marker in unresolved_markers):
+            continue
+        if any(marker in lowered for marker in delegated_markers):
+            continue
+        question = next(
+            (
+                candidate
+                for markers, candidate in categories
+                if any(marker in lowered for marker in markers)
+            ),
+            "你刚才保留了一项必须由你决定的关键选择，请确认具体采用哪一个方案。",
+        )
+        if question not in questions:
+            questions.append(question)
+        if len(questions) == 2:
+            break
+    return questions
+
+
 def _question_is_already_answered(question: str, transcript: str) -> bool:
     """Suppress a blocker when the authoritative transcript already contains its fact."""
     normalized_question = question.lower()
-    asks_for_output = any(
-        marker in normalized_question
-        for marker in (
-            "交付",
-            "具体结果",
-            "结果形式",
-            "输出形式",
-            "output",
-            "outcome",
-            "deliver",
-            "result format",
-        )
+    categories = (
+        (
+            (
+                "交付",
+                "具体结果",
+                "结果形式",
+                "输出形式",
+                "output",
+                "outcome",
+                "deliver",
+                "result format",
+            ),
+            lambda: bool(
+                _named_output_format(transcript) or _looks_like_concrete_deliverable(transcript)
+            ),
+        ),
+        (("中文", "英文", "语言", "language"), lambda: bool(_named_response_language(transcript))),
+        (
+            ("技术栈", "框架", "编程语言", "framework", "technology", "stack"),
+            lambda: bool(_named_implementation_stack(transcript)),
+        ),
+        (
+            ("截止", "时间节点", "什么时候", "deadline", "due"),
+            lambda: bool(_named_deadline(transcript)),
+        ),
+        (("预算", "费用", "多少钱", "budget", "cost"), lambda: bool(_named_budget(transcript))),
+        (("数据集", "dataset"), lambda: bool(_named_dataset(transcript))),
+        (
+            ("参考", "模仿", "风格", "reference", "style"),
+            lambda: bool(
+                re.search(r"参考|模仿|按照|风格|reference|based on", transcript, re.IGNORECASE)
+            ),
+        ),
     )
-    return asks_for_output and _looks_like_concrete_deliverable(transcript)
+    return any(
+        any(marker in normalized_question for marker in markers) and answered()
+        for markers, answered in categories
+    )
 
 
 def _contains_cjk(text: str) -> bool:

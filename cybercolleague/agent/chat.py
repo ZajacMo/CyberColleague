@@ -251,6 +251,8 @@ def _settings_llm_config() -> tuple[str, str, str]:
 
 def default_chat_model() -> ChatModel:
     """Return the configured chat adapter, otherwise a null chat model."""
+    if os.getenv("CYBERCOLLEAGUE_DISABLE_LLM", "").strip().lower() in {"1", "true", "yes"}:
+        return NullChatModel()
     try:
         from cybercolleague.config import get_settings
 

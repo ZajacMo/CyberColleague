@@ -1,7 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { application } from '@application'
@@ -87,6 +87,7 @@ export function resolveBridgeEnvFile(cwd: string = resolveBridgeCwd()): string {
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const LONG_REQUEST_TIMEOUT_MS = 300_000
 const MANAGED_EXECUTION_TIMEOUT_MS = 30 * 60_000
+const MANAGED_EXECUTION_MAX_CYCLES = 100
 const LIVE_VOICE_REQUEST_TIMEOUT_MS = 120_000
 
 type ManagedExecutor = {
@@ -100,11 +101,16 @@ type ManagedExecutor = {
 
 type IntakeExecutionState = {
   execution_id: string
-  status: 'starting' | 'running' | 'completed' | 'failed' | 'cancelled'
+  status: 'starting' | 'running' | 'waiting_for_user' | 'completed' | 'failed' | 'cancelled'
   started_at: string
   updated_at: string
   reply?: string
   error?: string
+  question?: string
+  question_id?: string
+  session_key?: string
+  cycle?: number
+  current_action?: string
 }
 
 type SharedMicrophoneAudio = {
@@ -128,6 +134,8 @@ export class CyberColleagueService extends BaseService {
   private pending = new Map<number, PendingRequest>()
   private activeExecution: Promise<unknown> | null = null
   private intakeExecution: IntakeExecutionState | null = null
+  private intakeExecutionLoaded = false
+  private intakeExecutionWrite: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly requestTimeoutMs: number = resolveRequestTimeoutMs(),
@@ -264,9 +272,12 @@ export class CyberColleagueService extends BaseService {
     if (method === 'desktop_frame_ingest') return this.ingestSharedDesktopFrame(params, sessionKey)
     if (method === 'voice_capture_chunk') return this.ingestMicrophoneAudio(params, sessionKey, 'voice_capture_chunk')
     if (method === 'intake_answer_chunk') return this.ingestMicrophoneAudio(params, sessionKey, 'intake_answer_chunk')
+    if (method === 'execution_answer_chunk')
+      return this.ingestMicrophoneAudio(params, sessionKey, 'execution_answer_chunk')
     if (method === 'intake_finalize') return this.finalizeIntake(params, sessionKey)
     if (method === 'intake_execute') return this.startIntakeExecution(sessionKey)
-    if (method === 'intake_execution_status') return Promise.resolve(this.intakeExecutionStatus())
+    if (method === 'intake_execution_answer') return this.answerIntakeExecution(params, sessionKey)
+    if (method === 'intake_execution_status') return this.restoreIntakeExecutionStatus(sessionKey)
     if (method === 'intake_execution_cancel') return Promise.resolve(this.cancelIntakeExecution())
     if (method === 'brain_reset') {
       this.cancelIntakeExecution()
@@ -292,20 +303,23 @@ export class CyberColleagueService extends BaseService {
   }
 
   private startIntakeExecution(sessionKey?: string): Promise<unknown> {
-    if (this.intakeExecution && ['starting', 'running'].includes(this.intakeExecution.status)) {
+    if (this.intakeExecution && ['starting', 'running', 'waiting_for_user'].includes(this.intakeExecution.status)) {
       return Promise.resolve({ ...this.intakeExecution })
     }
 
     const now = new Date().toISOString()
     const executionId = randomUUID()
+    this.intakeExecutionLoaded = true
     this.intakeExecution = {
       execution_id: executionId,
       status: 'starting',
       started_at: now,
-      updated_at: now
+      updated_at: now,
+      session_key: sessionKey
     }
+    this.persistIntakeExecution()
 
-    void this.runIntakeExecution(executionId, sessionKey).catch((error) => {
+    void this.runIntakeExecution(executionId, sessionKey, { newSession: true }).catch((error) => {
       const cause = toError(error)
       logger.error('CyberColleague intake execution failed', cause)
       this.updateIntakeExecution(executionId, {
@@ -317,41 +331,97 @@ export class CyberColleagueService extends BaseService {
     return Promise.resolve({ ...this.intakeExecution })
   }
 
-  private async runIntakeExecution(executionId: string, sessionKey?: string): Promise<void> {
-    const handoff = await this.send('brain_handoff', undefined, undefined, sessionKey)
-    if (!this.isIntakeExecutionActive(executionId)) return
-    const goal = isRecord(handoff) && typeof handoff.goal === 'string' ? handoff.goal.trim() : ''
-    if (!goal) throw new Error('还没有可执行的任务目标，请先完成信息摄取。')
-    const agentContext =
-      isRecord(handoff) && typeof handoff.agent_context === 'string'
-        ? handoff.agent_context.trim().slice(0, 20_000)
-        : ''
+  private async runIntakeExecution(
+    executionId: string,
+    sessionKey?: string,
+    options: { newSession: boolean; answer?: string } = { newSession: true }
+  ): Promise<void> {
+    let newSession = options.newSession
+    let answer = options.answer
+    let continuation = ''
+    let cycle = Math.max(0, this.intakeExecution?.cycle ?? 0)
+    let firstCycle = true
 
-    const message = [
-      '这是一个全新的赛博同事任务，不要沿用其他任务的目标或上下文。',
-      `当前任务目标：${goal}`,
-      '用户的语音、屏幕材料和阶段一理解已保存在共享大脑中。',
-      '优先使用共享大脑中已经提取的屏幕文字；不要用 Bash 反复检查截图格式。',
-      agentContext ? `阶段一共享任务摘要：\n${agentContext}` : '',
-      '立即调用 mcp__cybercolleague__collaboration_tick，并按照它返回的唯一下一步开始执行。',
-      '不要重新询问已经提供的信息；只有真正阻塞或涉及付费、发布、删除等高风险操作时才询问。',
-      '完成后不要复述任务内容、执行过程或文档正文，最终只回复“任务已完成。”。'
-    ]
-      .filter(Boolean)
-      .join('\n')
+    while (cycle < MANAGED_EXECUTION_MAX_CYCLES) {
+      const handoff = await this.send('brain_handoff', undefined, undefined, sessionKey)
+      if (!this.isIntakeExecutionActive(executionId)) return
+      const goal = isRecord(handoff) && typeof handoff.goal === 'string' ? handoff.goal.trim() : ''
+      if (!goal) throw new Error('还没有可执行的任务目标，请先完成信息摄取。')
+      const agentContext =
+        isRecord(handoff) && typeof handoff.agent_context === 'string'
+          ? handoff.agent_context.trim().slice(0, 20_000)
+          : ''
 
-    this.updateIntakeExecution(executionId, { status: 'running' })
-    const reply = (
-      await this.managedExecutor.execute(message, {
-        newSession: true,
-        timeoutMs: MANAGED_EXECUTION_TIMEOUT_MS
+      cycle += 1
+      const message = [
+        newSession
+          ? '这是一个全新的赛博同事任务，不要沿用其他任务的目标或上下文。'
+          : '继续当前赛博同事任务，保留已经完成的研究、计划、工具结果和验证证据。',
+        !newSession && !answer && firstCycle
+          ? '这是中断恢复：先核验已经生成的文件、外部任务和付费操作，再从未完成的步骤继续；不得重复产生副作用。'
+          : '',
+        continuation ? `上一轮尚未完成。共享大脑要求的下一步：${continuation}` : '',
+        `当前任务目标：${goal}`,
+        '用户的语音、屏幕材料和阶段一理解已保存在共享大脑中。',
+        '优先使用共享大脑中已经提取的屏幕文字；不要用 Bash 反复检查截图格式。',
+        agentContext ? `阶段一共享任务摘要：\n${agentContext}` : '',
+        answer ? `用户刚刚回答了第二轮阻塞问题：${answer}` : '',
+        '立即调用 mcp__cybercolleague__collaboration_tick，并按照它返回的唯一下一步开始执行。',
+        '每完成一个工具动作都要把结果和验证证据写回共享大脑；失败时查明原因、修复并重试。',
+        '不要重新询问已经提供的信息；只有真正阻塞或涉及付费、发布、删除等高风险操作时才询问。',
+        '完成后不要复述任务内容、执行过程或文档正文，最终只回复“任务已完成。”。'
+      ]
+        .filter(Boolean)
+        .join('\n')
+
+      this.updateIntakeExecution(executionId, { status: 'running', cycle })
+      const reply = (
+        await this.managedExecutor.execute(message, {
+          newSession,
+          timeoutMs: MANAGED_EXECUTION_TIMEOUT_MS
+        })
+      ).trim()
+      firstCycle = false
+      newSession = false
+      answer = undefined
+      if (!this.isIntakeExecutionActive(executionId)) return
+      if (!reply) throw new Error('模型没有返回内容，请检查模型服务后重试。')
+      const directive = await this.send('collaboration_tick', { user_message: '' }, undefined, sessionKey)
+      if (!this.isIntakeExecutionActive(executionId)) return
+      const pendingQuestion = questionFromDirective(directive)
+      if (pendingQuestion) {
+        await this.send('execution_reply_record', { reply: pendingQuestion.question }, undefined, sessionKey)
+        this.updateIntakeExecution(executionId, {
+          status: 'waiting_for_user',
+          question: pendingQuestion.question,
+          question_id: pendingQuestion.id,
+          current_action: 'wait_for_user'
+        })
+        return
+      }
+
+      const action = directiveAction(directive)
+      if (action === 'complete') {
+        const visibleReply = compactExecutionReply(reply)
+        await this.send('execution_reply_record', { reply: visibleReply }, undefined, sessionKey)
+        this.updateIntakeExecution(executionId, {
+          status: 'completed',
+          reply: visibleReply,
+          current_action: 'complete'
+        })
+        return
+      }
+      if (!action) throw new Error('共享大脑没有返回有效的下一步，任务已安全停止。')
+
+      continuation = directiveSummary(directive)
+      this.updateIntakeExecution(executionId, {
+        status: 'running',
+        cycle,
+        current_action: action
       })
-    ).trim()
-    if (!this.isIntakeExecutionActive(executionId)) return
-    if (!reply) throw new Error('模型没有返回内容，请检查模型服务后重试。')
-    const visibleReply = compactExecutionReply(reply)
-    await this.send('execution_reply_record', { reply: visibleReply }, undefined, sessionKey)
-    this.updateIntakeExecution(executionId, { status: 'completed', reply: visibleReply })
+    }
+
+    throw new Error(`任务连续执行已达到 ${MANAGED_EXECUTION_MAX_CYCLES} 轮，已停止以避免无效循环。`)
   }
 
   private intakeExecutionStatus(): IntakeExecutionState | { status: 'idle' } {
@@ -361,13 +431,13 @@ export class CyberColleagueService extends BaseService {
   private isIntakeExecutionActive(executionId: string): boolean {
     return Boolean(
       this.intakeExecution?.execution_id === executionId &&
-        ['starting', 'running'].includes(this.intakeExecution.status)
+        ['starting', 'running', 'waiting_for_user'].includes(this.intakeExecution.status)
     )
   }
 
   private cancelIntakeExecution(): IntakeExecutionState | { status: 'idle' } {
     const current = this.intakeExecution
-    if (!current || !['starting', 'running'].includes(current.status)) {
+    if (!current || !['starting', 'running', 'waiting_for_user'].includes(current.status)) {
       return this.intakeExecutionStatus()
     }
 
@@ -378,7 +448,8 @@ export class CyberColleagueService extends BaseService {
 
   private updateIntakeExecution(
     executionId: string,
-    update: Pick<IntakeExecutionState, 'status'> & Partial<Pick<IntakeExecutionState, 'reply' | 'error'>>
+    update: Pick<IntakeExecutionState, 'status'> &
+      Partial<Pick<IntakeExecutionState, 'reply' | 'error' | 'question' | 'question_id' | 'cycle' | 'current_action'>>
   ): void {
     if (!this.intakeExecution || this.intakeExecution.execution_id !== executionId) return
     if (this.intakeExecution.status === 'cancelled' && update.status !== 'cancelled') return
@@ -387,6 +458,84 @@ export class CyberColleagueService extends BaseService {
       ...update,
       updated_at: new Date().toISOString()
     }
+    this.persistIntakeExecution()
+  }
+
+  private async answerIntakeExecution(params: unknown, sessionKey?: string): Promise<unknown> {
+    const answer = isRecord(params) && typeof params.answer === 'string' ? params.answer.trim() : ''
+    if (!answer) throw new Error('没有识别到第二轮问题的回答。')
+    const current = this.intakeExecution
+    if (!current || current.status !== 'waiting_for_user') {
+      throw new Error('当前没有等待回答的执行问题。')
+    }
+
+    const executionId = current.execution_id
+    await this.send('collaboration_tick', { user_message: answer }, undefined, sessionKey)
+    if (!this.isIntakeExecutionActive(executionId)) return this.intakeExecutionStatus()
+    this.updateIntakeExecution(executionId, {
+      status: 'running',
+      question: undefined,
+      question_id: undefined
+    })
+    void this.runIntakeExecution(executionId, sessionKey, { newSession: false, answer }).catch((error) => {
+      const cause = toError(error)
+      logger.error('CyberColleague intake execution resume failed', cause)
+      this.updateIntakeExecution(executionId, { status: 'failed', error: cause.message })
+    })
+    return { ...this.intakeExecution! }
+  }
+
+  private async restoreIntakeExecutionStatus(sessionKey?: string): Promise<unknown> {
+    if (this.intakeExecution || this.intakeExecutionLoaded) return this.intakeExecutionStatus()
+    this.intakeExecutionLoaded = true
+    try {
+      const raw = await readFile(this.intakeExecutionStatePath(), 'utf8')
+      const restored = JSON.parse(raw) as unknown
+      if (!isIntakeExecutionState(restored)) {
+        logger.warn('Ignored an invalid persisted CyberColleague execution state')
+        return { status: 'idle' }
+      }
+      this.intakeExecution = restored
+      if (['starting', 'running'].includes(restored.status)) {
+        this.updateIntakeExecution(restored.execution_id, { status: 'running' })
+        void this.runIntakeExecution(restored.execution_id, restored.session_key || sessionKey, {
+          newSession: false
+        }).catch((error) => {
+          const cause = toError(error)
+          logger.error('CyberColleague persisted execution recovery failed', cause)
+          this.updateIntakeExecution(restored.execution_id, { status: 'failed', error: cause.message })
+        })
+      }
+      return this.intakeExecutionStatus()
+    } catch (error) {
+      if (isNodeError(error) && error.code !== 'ENOENT') {
+        logger.warn('Failed to restore CyberColleague execution state', { error: error.message })
+      }
+      return { status: 'idle' }
+    }
+  }
+
+  private intakeExecutionStatePath(): string {
+    return path.join(resolveBridgeStateDir(), 'intake-execution.json')
+  }
+
+  private persistIntakeExecution(): void {
+    if (!this.intakeExecution) return
+    const snapshot = JSON.stringify(this.intakeExecution, null, 2)
+    const statePath = this.intakeExecutionStatePath()
+    this.intakeExecutionWrite = this.intakeExecutionWrite
+      .catch(() => undefined)
+      .then(async () => {
+        await mkdir(path.dirname(statePath), { recursive: true, mode: 0o700 })
+        const temporaryPath = `${statePath}.${process.pid}.tmp`
+        await writeFile(temporaryPath, snapshot, { encoding: 'utf8', mode: 0o600 })
+        await rename(temporaryPath, statePath)
+      })
+      .catch((error) => {
+        logger.warn('Failed to persist CyberColleague execution state', {
+          error: error instanceof Error ? error.message : String(error)
+        })
+      })
   }
 
   private async testDesktopCapture(sessionKey?: string): Promise<unknown> {
@@ -451,7 +600,7 @@ export class CyberColleagueService extends BaseService {
   private async ingestMicrophoneAudio(
     params: unknown,
     sessionKey: string | undefined,
-    bridgeMethod: 'voice_capture_chunk' | 'intake_answer_chunk'
+    bridgeMethod: 'voice_capture_chunk' | 'intake_answer_chunk' | 'execution_answer_chunk'
   ): Promise<unknown> {
     if (!isSharedMicrophoneAudio(params)) throw new Error('Shared microphone audio payload is invalid')
     const audio = await this.microphoneAudioSave(resolveBridgeStateDir(), params)
@@ -791,6 +940,61 @@ export async function saveSharedMicrophoneAudio(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function isNodeError(error: unknown): error is NodeJS.ErrnoException {
+  return error instanceof Error && 'code' in error
+}
+
+function isIntakeExecutionState(value: unknown): value is IntakeExecutionState {
+  if (!isRecord(value)) return false
+  const statuses: IntakeExecutionState['status'][] = [
+    'starting',
+    'running',
+    'waiting_for_user',
+    'completed',
+    'failed',
+    'cancelled'
+  ]
+  if (
+    typeof value.execution_id !== 'string' ||
+    !statuses.includes(value.status as IntakeExecutionState['status']) ||
+    typeof value.started_at !== 'string' ||
+    typeof value.updated_at !== 'string'
+  ) {
+    return false
+  }
+  if (value.status === 'waiting_for_user' && typeof value.question !== 'string') return false
+  if (
+    typeof value.cycle !== 'undefined' &&
+    (typeof value.cycle !== 'number' || !Number.isInteger(value.cycle) || value.cycle < 0)
+  )
+    return false
+  if (typeof value.current_action !== 'undefined' && typeof value.current_action !== 'string') return false
+  return true
+}
+
+function directiveAction(value: unknown): string {
+  return isRecord(value) && typeof value.action === 'string' ? value.action.trim() : ''
+}
+
+function directiveSummary(value: unknown): string {
+  if (!isRecord(value)) return ''
+  const action = typeof value.action === 'string' ? value.action.trim() : ''
+  const target = typeof value.target === 'string' ? value.target.trim() : ''
+  const reason = typeof value.reason === 'string' ? value.reason.trim() : ''
+  return [action, target, reason].filter(Boolean).join('；').slice(0, 1_000)
+}
+
+function questionFromDirective(value: unknown): { id: string; question: string } | null {
+  if (!isRecord(value)) return null
+  const action = typeof value.action === 'string' ? value.action : ''
+  const question = typeof value.question === 'string' ? value.question.trim() : ''
+  if (!['ask_user', 'wait_for_user'].includes(action) || !question) return null
+  return {
+    id: typeof value.question_id === 'string' ? value.question_id : '',
+    question
+  }
 }
 
 function toError(error: unknown): Error {

@@ -69,6 +69,15 @@ def test_default_chat_model_can_reuse_groq_credentials(monkeypatch):
     assert model.model == "qwen/test"
 
 
+def test_default_chat_model_can_be_forced_offline(monkeypatch):
+    """Bridge integration tests can exercise deterministic fallbacks without network calls."""
+    monkeypatch.setenv("CYBERCOLLEAGUE_DISABLE_LLM", "true")
+    monkeypatch.setenv("LLM_OPENAI_API_KEY", "must-not-be-used")
+    monkeypatch.setenv("LLM_OPENAI_BASE_URL", "https://example.invalid")
+
+    assert isinstance(default_chat_model(), NullChatModel)
+
+
 def test_openai_compatible_chat_payload_keeps_spoken_text(monkeypatch):
     captured: dict[str, object] = {}
     image_bytes = b"\x89PNG\r\n\x1a\nvisual-payload"

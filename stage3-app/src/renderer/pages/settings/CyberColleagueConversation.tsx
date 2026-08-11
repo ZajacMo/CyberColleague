@@ -17,6 +17,7 @@ type ConversationThreadProps = {
   streamingReply?: string
   activity?: ConversationActivity
   activityAction?: ReactNode
+  activityDetail?: ReactNode
   className?: string
   emptyAction?: ReactNode
 }
@@ -26,6 +27,7 @@ export function ConversationThread({
   streamingReply = '',
   activity,
   activityAction,
+  activityDetail,
   className = '',
   emptyAction
 }: ConversationThreadProps) {
@@ -64,13 +66,21 @@ export function ConversationThread({
         <ConversationMessage key={`${turn.role}-${index}-${turn.content.slice(0, 16)}`} turn={turn} />
       ))}
       {streamingReply && <ConversationMessage turn={{ role: 'assistant', content: streamingReply }} streaming />}
-      {activity && <ConversationActivityMessage activity={activity} action={activityAction} />}
+      {activity && <ConversationActivityMessage activity={activity} action={activityAction} detail={activityDetail} />}
       <div ref={endRef} />
     </div>
   )
 }
 
-function ConversationActivityMessage({ activity, action }: { activity: ConversationActivity; action?: ReactNode }) {
+function ConversationActivityMessage({
+  activity,
+  action,
+  detail
+}: {
+  activity: ConversationActivity
+  action?: ReactNode
+  detail?: ReactNode
+}) {
   const { t } = useTranslation()
   const running = activity === 'running'
 
@@ -93,11 +103,9 @@ function ConversationActivityMessage({ activity, action }: { activity: Conversat
               {t(running ? 'settings.cyberColleague.executionStarted' : 'settings.cyberColleague.executionStartFailed')}
             </div>
             <div className={running ? 'text-foreground-muted' : ''}>
-              {t(
-                running
-                  ? 'settings.cyberColleague.executionRunning'
-                  : 'settings.cyberColleague.executionStartFailedDescription'
-              )}
+              {running
+                ? detail || t('settings.cyberColleague.executionRunning')
+                : t('settings.cyberColleague.executionStartFailedDescription')}
             </div>
             {action && <div className="mt-2">{action}</div>}
           </div>

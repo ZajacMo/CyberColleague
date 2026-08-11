@@ -132,4 +132,29 @@ describe('CyberColleagueVoiceQuestion', () => {
     )
     await waitFor(() => expect(onAnswered).toHaveBeenCalledWith('交付一个本地 Demo'))
   })
+
+  it('routes a stage-two spoken answer through the execution transcription endpoint', async () => {
+    const onAnswered = vi.fn()
+    render(
+      <CyberColleagueVoiceQuestion
+        question="继续实验需要付费算力，请确认预算上限。"
+        requestMethod="execution_answer_chunk"
+        onAnswered={onAnswered}
+        onError={vi.fn()}
+      />
+    )
+
+    await act(async () => spokenUtterance?.onend?.())
+    await waitFor(() => expect(detectorOptions).toBeDefined())
+    await act(async () => detectorOptions?.onSpeechEnd(new Blob(['RIFF-budget'], { type: 'audio/wav' })))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'execution_answer_chunk',
+        expect.objectContaining({ mime_type: 'audio/wav' }),
+        'desktop:primary'
+      )
+    )
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith('交付一个本地 Demo'))
+  })
 })

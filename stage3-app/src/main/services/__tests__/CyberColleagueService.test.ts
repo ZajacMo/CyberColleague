@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -32,6 +32,7 @@ const originalBridgeExecutable = process.env.CYBERCOLLEAGUE_BRIDGE_EXECUTABLE
 const originalPythonPath = process.env.CYBERCOLLEAGUE_PYTHON
 const originalEnvFile = process.env.CYBERCOLLEAGUE_ENV_FILE
 const originalWhisperModel = process.env.CYBERCOLLEAGUE_WHISPER_MODEL
+const originalStateDir = process.env.CYBERCOLLEAGUE_STATE_DIR
 
 function fakeBridgeProcess() {
   const process = new EventEmitter() as EventEmitter & {
@@ -71,6 +72,7 @@ describe('CyberColleagueService', () => {
     restoreEnv('CYBERCOLLEAGUE_PYTHON', originalPythonPath)
     restoreEnv('CYBERCOLLEAGUE_ENV_FILE', originalEnvFile)
     restoreEnv('CYBERCOLLEAGUE_WHISPER_MODEL', originalWhisperModel)
+    restoreEnv('CYBERCOLLEAGUE_STATE_DIR', originalStateDir)
   })
 
   it('reduces a successful execution delivery to one user-facing sentence', () => {
@@ -528,11 +530,19 @@ describe('CyberColleagueService', () => {
     expect(managedExecutor.execute.mock.calls[0][0]).toContain('目标与屏幕材料摘要')
     await expect(service.request('intake_execution_status')).resolves.toMatchObject({ status: 'running' })
     expect(JSON.parse(bridge.stdin.write.mock.calls[1][0])).toMatchObject({
+      method: 'collaboration_tick',
+      params: { user_message: '' },
+      session_key: 'desktop:primary'
+    })
+    bridge.stdout.emit('data', Buffer.from('{"id":2,"ok":true,"result":{"action":"complete"}}\n'))
+
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(3))
+    expect(JSON.parse(bridge.stdin.write.mock.calls[2][0])).toMatchObject({
       method: 'execution_reply_record',
       params: { reply: '已经开始搭建课程项目。' },
       session_key: 'desktop:primary'
     })
-    bridge.stdout.emit('data', Buffer.from('{"id":2,"ok":true,"result":{"reply":"已经开始搭建课程项目。"}}\n'))
+    bridge.stdout.emit('data', Buffer.from('{"id":3,"ok":true,"result":{"reply":"已经开始搭建课程项目。"}}\n'))
 
     await vi.waitFor(async () => {
       await expect(service.request('intake_execution_status')).resolves.toMatchObject({
@@ -541,6 +551,200 @@ describe('CyberColleagueService', () => {
       })
     })
     service.stop()
+  })
+
+  it('pauses on a stage-two blocker and resumes the same execution after a spoken answer', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = {
+      execute: vi.fn().mockResolvedValueOnce('请确认预算。').mockResolvedValueOnce('任务已完成。'),
+      beginTask: vi.fn()
+    }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    await service.request('intake_execute', undefined, 'desktop:primary')
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":1,"ok":true,"result":{"goal":"跑预实验并输出结果","agent_context":"已精读实验要求"}}\n')
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(2))
+    bridge.stdout.emit(
+      'data',
+      Buffer.from(
+        '{"id":2,"ok":true,"result":{"action":"wait_for_user","question":"继续实验需要付费算力，请确认预算上限。","question_id":"cost-1"}}\n'
+      )
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(3))
+    bridge.stdout.emit('data', Buffer.from('{"id":3,"ok":true,"result":{"reply":"saved"}}\n'))
+
+    await vi.waitFor(async () => {
+      await expect(service.request('intake_execution_status')).resolves.toMatchObject({
+        status: 'waiting_for_user',
+        question: '继续实验需要付费算力，请确认预算上限。',
+        question_id: 'cost-1'
+      })
+    })
+
+    const resumed = service.request(
+      'intake_execution_answer',
+      { answer: '可以使用 AutoDL，预算上限 20 元，超过就停止。' },
+      'desktop:primary'
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(4))
+    expect(JSON.parse(bridge.stdin.write.mock.calls[3][0])).toMatchObject({
+      method: 'collaboration_tick',
+      params: { user_message: '可以使用 AutoDL，预算上限 20 元，超过就停止。' }
+    })
+    bridge.stdout.emit('data', Buffer.from('{"id":4,"ok":true,"result":{"action":"plan_task"}}\n'))
+    await expect(resumed).resolves.toMatchObject({ status: 'running' })
+
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(5))
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":5,"ok":true,"result":{"goal":"跑预实验并输出结果","agent_context":"预算已确认"}}\n')
+    )
+    await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledTimes(2))
+    expect(managedExecutor.execute.mock.calls[1][0]).toContain('预算上限 20 元')
+    expect(managedExecutor.execute.mock.calls[1][1]).toMatchObject({ newSession: false })
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(6))
+    bridge.stdout.emit('data', Buffer.from('{"id":6,"ok":true,"result":{"action":"complete"}}\n'))
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(7))
+    bridge.stdout.emit('data', Buffer.from('{"id":7,"ok":true,"result":{"reply":"任务已完成。"}}\n'))
+
+    await vi.waitFor(async () => {
+      await expect(service.request('intake_execution_status')).resolves.toMatchObject({
+        status: 'completed',
+        reply: '任务已完成。'
+      })
+    })
+    service.stop()
+  })
+
+  it('keeps working in the same session until the shared brain explicitly reports completion', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = {
+      execute: vi.fn().mockResolvedValueOnce('已经完成研究。').mockResolvedValueOnce('任务已完成。'),
+      beginTask: vi.fn()
+    }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    await service.request('intake_execute', undefined, 'desktop:primary')
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":1,"ok":true,"result":{"goal":"完成课程项目","agent_context":"已有屏幕材料"}}\n')
+    )
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(2))
+    bridge.stdout.emit(
+      'data',
+      Buffer.from(
+        '{"id":2,"ok":true,"result":{"action":"plan_task","reason":"研究完成但还没有执行计划","next_tool":"plan_update"}}\n'
+      )
+    )
+
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(3))
+    expect(JSON.parse(bridge.stdin.write.mock.calls[2][0])).toMatchObject({
+      method: 'brain_handoff',
+      session_key: 'desktop:primary'
+    })
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":3,"ok":true,"result":{"goal":"完成课程项目","agent_context":"研究已完成"}}\n')
+    )
+    await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledTimes(2))
+    expect(managedExecutor.execute.mock.calls[1][0]).toContain('上一轮尚未完成')
+    expect(managedExecutor.execute.mock.calls[1][0]).toContain('plan_task')
+    expect(managedExecutor.execute.mock.calls[1][1]).toMatchObject({ newSession: false })
+
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(4))
+    bridge.stdout.emit('data', Buffer.from('{"id":4,"ok":true,"result":{"action":"complete"}}\n'))
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(5))
+    expect(JSON.parse(bridge.stdin.write.mock.calls[4][0])).toMatchObject({
+      method: 'execution_reply_record',
+      params: { reply: '任务已完成。' }
+    })
+    bridge.stdout.emit('data', Buffer.from('{"id":5,"ok":true,"result":{"reply":"任务已完成。"}}\n'))
+
+    await vi.waitFor(async () => {
+      await expect(service.request('intake_execution_status')).resolves.toMatchObject({
+        status: 'completed',
+        reply: '任务已完成。',
+        cycle: 2,
+        current_action: 'complete'
+      })
+    })
+    service.stop()
+  })
+
+  it('restores a persisted stage-two question without inventing a bridge turn', async () => {
+    vi.useRealTimers()
+    const stateDir = mkdtempSync(path.join(tmpdir(), 'cybercolleague-execution-'))
+    process.env.CYBERCOLLEAGUE_STATE_DIR = stateDir
+    writeFileSync(
+      path.join(stateDir, 'intake-execution.json'),
+      JSON.stringify({
+        execution_id: 'execution-waiting',
+        status: 'waiting_for_user',
+        started_at: '2026-08-11T10:00:00.000Z',
+        updated_at: '2026-08-11T10:01:00.000Z',
+        question: '继续使用 AutoDL 需要付费，请确认预算上限。',
+        question_id: 'cost-1',
+        session_key: 'desktop:primary'
+      })
+    )
+    const service = new CyberColleagueService(5_000, { execute: vi.fn() })
+
+    await expect(service.request('intake_execution_status', undefined, 'desktop:primary')).resolves.toMatchObject({
+      status: 'waiting_for_user',
+      question: '继续使用 AutoDL 需要付费，请确认预算上限。',
+      question_id: 'cost-1'
+    })
+    expect(mockSpawn).not.toHaveBeenCalled()
+
+    service.stop()
+    rmSync(stateDir, { recursive: true, force: true })
+  })
+
+  it('resumes a persisted running task in the same managed session and warns against repeated effects', async () => {
+    vi.useRealTimers()
+    const stateDir = mkdtempSync(path.join(tmpdir(), 'cybercolleague-recovery-'))
+    process.env.CYBERCOLLEAGUE_STATE_DIR = stateDir
+    writeFileSync(
+      path.join(stateDir, 'intake-execution.json'),
+      JSON.stringify({
+        execution_id: 'execution-running',
+        status: 'running',
+        started_at: '2026-08-11T10:00:00.000Z',
+        updated_at: '2026-08-11T10:02:00.000Z',
+        session_key: 'desktop:primary'
+      })
+    )
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = {
+      execute: vi.fn<(message: string, options?: { newSession?: boolean }) => Promise<string>>(
+        () => new Promise<string>(() => undefined)
+      )
+    }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+
+    await expect(service.request('intake_execution_status', undefined, 'desktop:primary')).resolves.toMatchObject({
+      status: 'running',
+      execution_id: 'execution-running'
+    })
+    await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledOnce())
+    bridge.stdout.emit(
+      'data',
+      Buffer.from('{"id":1,"ok":true,"result":{"goal":"完成课程项目","agent_context":"已有文件"}}\n')
+    )
+    await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledOnce())
+    expect(managedExecutor.execute.mock.calls[0][0]).toContain('先核验已经生成的文件、外部任务和付费操作')
+    expect(managedExecutor.execute.mock.calls[0][1]).toMatchObject({ newSession: false })
+
+    service.stop()
+    rmSync(stateDir, { recursive: true, force: true })
   })
 
   it('cancels an active intake execution instead of leaving a false running state', async () => {

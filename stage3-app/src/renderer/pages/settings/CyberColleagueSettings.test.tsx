@@ -68,6 +68,8 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.desktopReady': '已成功读取桌面',
     'settings.cyberColleague.desktopTesting': '正在读取当前桌面',
     'settings.cyberColleague.executionRunning': '正在执行',
+    'settings.cyberColleague.executionCycleProgress': '第 {{cycle}} 轮 · {{action}}',
+    'settings.cyberColleague.executionVerifying': '正在核验结果',
     'settings.cyberColleague.executionCancel': '停止任务',
     'settings.cyberColleague.executionInterrupted': '后台执行进程已经停止，未产生结果。请重新开始任务。',
     'settings.cyberColleague.executionStarted': '任务已开始',
@@ -843,6 +845,89 @@ describe('CyberColleagueSettings', () => {
     expect(await screen.findByText('已经开始搭建课程项目。')).toBeInTheDocument()
     expect(screen.queryByText('任务已开始')).not.toBeInTheDocument()
     expect(screen.queryByText('正在执行')).not.toBeInTheDocument()
+  })
+
+  it('restores the real execution cycle and current action instead of showing an endless generic spinner', async () => {
+    activeOverview = populatedOverview()
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'intake_execution_status') {
+        return Promise.resolve({
+          execution_id: 'execution-progress',
+          status: 'running',
+          cycle: 4,
+          current_action: 'verify_result'
+        })
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+
+    expect(await screen.findByText('任务已开始')).toBeInTheDocument()
+    expect(await screen.findByText('第 4 轮 · 正在核验结果')).toBeInTheDocument()
+  })
+
+  it('speaks a restored stage-two blocker and resumes execution from one pause-delimited answer', async () => {
+    activeOverview = {
+      ...populatedOverview(),
+      conversation: [{ role: 'assistant', content: '继续使用 AutoDL 需要付费，请确认预算上限。' }]
+    }
+    const track = { stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] })
+      }
+    })
+    const normalRequest = request.getMockImplementation()!
+    let stageTwoAnswered = false
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'intake_execution_status') {
+        if (stageTwoAnswered) {
+          return Promise.resolve({ execution_id: 'execution-stage-two', status: 'running' })
+        }
+        return Promise.resolve({
+          execution_id: 'execution-stage-two',
+          status: 'waiting_for_user',
+          question: '继续使用 AutoDL 需要付费，请确认预算上限。',
+          question_id: 'cost-1'
+        })
+      }
+      if (method === 'execution_answer_chunk') {
+        return Promise.resolve({ transcript: '可以使用 AutoDL，预算上限 20 元，超过就停止。' })
+      }
+      if (method === 'intake_execution_answer') {
+        stageTwoAnswered = true
+        return Promise.resolve({ execution_id: 'execution-stage-two', status: 'running' })
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+
+    expect(await screen.findByText('继续使用 AutoDL 需要付费，请确认预算上限。')).toBeInTheDocument()
+    await waitFor(() => expect(voiceActivityDetectorOptions).toBeDefined())
+    await act(async () =>
+      voiceActivityDetectorOptions?.onSpeechEnd(new Blob(['RIFF-budget-answer'], { type: 'audio/wav' }))
+    )
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'execution_answer_chunk',
+        expect.objectContaining({ mime_type: 'audio/wav' }),
+        'desktop:primary'
+      )
+    )
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'intake_execution_answer',
+        { answer: '可以使用 AutoDL，预算上限 20 元，超过就停止。' },
+        'desktop:primary'
+      )
+    )
+    expect(await screen.findByText('任务已开始')).toBeInTheDocument()
+    expect(screen.getByText('正在执行')).toBeInTheDocument()
   })
 
   it('marks a failed intake execution without persisting the temporary status as conversation', async () => {
