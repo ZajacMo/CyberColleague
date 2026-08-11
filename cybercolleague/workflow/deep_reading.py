@@ -254,17 +254,7 @@ def _deterministic_execution_blockers(goal: str, material_text: str) -> list[str
             "reproduce",
         )
     )
-    paid_compute = any(
-        marker in combined
-        for marker in (
-            "autodl",
-            "租 gpu",
-            "租用gpu",
-            "付费算力",
-            "paid gpu",
-            "cloud gpu",
-        )
-    )
+    paid_compute = _requires_paid_compute(goal, material_text)
     has_budget = _has_budget_or_no_spend(combined)
     blockers: list[str] = []
     if needs_compute and paid_compute and not has_budget:
@@ -394,12 +384,6 @@ def _material_already_answers(question: str, material_text: str) -> bool:
 def _has_budget_or_no_spend(text: str) -> bool:
     """Recognize both a numeric cap and an explicit zero-cost boundary."""
     normalized = " ".join(text.lower().split())
-    if re.search(
-        r"(?:预算|费用|花费|budget|cost).{0,20}(?:\d+(?:\.\d+)?|免费|free)"
-        r"|(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+",
-        normalized,
-    ):
-        return True
     no_spend_markers = (
         "不要花钱",
         "不允许付费",
@@ -412,12 +396,98 @@ def _has_budget_or_no_spend(text: str) -> bool:
         "免费方案",
         "只能在本地",
         "只能使用本地",
+        "不要使用 autodl",
+        "不要用 autodl",
+        "不能使用 autodl",
+        "不使用 autodl",
         "do not spend",
         "no paid",
         "zero budget",
         "local only",
+        "do not use autodl",
     )
-    return any(marker in normalized for marker in no_spend_markers)
+    if any(marker in normalized for marker in no_spend_markers):
+        return True
+
+    unknown_budget_markers = (
+        "没有给出预算",
+        "没有预算上限",
+        "未给出预算",
+        "未提供预算",
+        "尚未给出预算",
+        "预算未知",
+        "预算待定",
+        "预算还没确定",
+        "预算尚未确定",
+        "no budget provided",
+        "budget is unknown",
+        "budget not decided",
+    )
+    clauses = re.split(r"[\n。！？!?；;]", normalized)
+    for clause in clauses:
+        if not clause.strip() or any(marker in clause for marker in unknown_budget_markers):
+            continue
+        if re.search(
+            r"(?:预算|费用|花费|budget|cost).{0,20}(?:\d+(?:\.\d+)?|免费|free)"
+            r"|(?:不超过|最多|上限)\s*(?:人民币|rmb|¥|￥|\$)?\s*\d+",
+            clause,
+        ):
+            return True
+    return False
+
+
+def _requires_paid_compute(goal: str, material_text: str) -> bool:
+    """Distinguish a required paid resource from an optional fallback mention."""
+    paid_markers = ("autodl", "租 gpu", "租用gpu", "付费算力", "paid gpu", "cloud gpu")
+    required_markers = (
+        "需要",
+        "必须",
+        "要求",
+        "默认使用",
+        "默认采用",
+        "应当使用",
+        "只能使用",
+        "请使用",
+        "请租用",
+        "requires",
+        "required",
+        "must",
+        "mandatory",
+        "defaults to",
+    )
+    excluded_markers = (
+        "可以考虑",
+        "可考虑",
+        "可选",
+        "如果需要",
+        "如有需要",
+        "不得",
+        "不能",
+        "不允许",
+        "没有授权",
+        "may consider",
+        "optional",
+        "must not",
+        "not authorized",
+    )
+
+    goal_normalized = " ".join(goal.lower().split())
+    if any(marker in goal_normalized for marker in paid_markers) and any(
+        marker in goal_normalized
+        for marker in ("使用", "租用", "启动", "请", "use", "rent", "start")
+    ):
+        return True
+
+    material_normalized = material_text.lower()
+    clauses = re.split(r"[\n。！？!?；;]", material_normalized)
+    for clause in clauses:
+        if not any(marker in clause for marker in paid_markers):
+            continue
+        if any(marker in clause for marker in excluded_markers):
+            continue
+        if any(marker in clause for marker in required_markers):
+            return True
+    return False
 
 
 def _dedupe_questions(questions: list[str]) -> list[str]:

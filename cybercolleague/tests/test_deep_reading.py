@@ -56,6 +56,32 @@ class FakeChat(ChatModel):
             "",
         ),
         (
+            "paid_compute_explicitly_missing_budget_before_numbered_rules",
+            "复现基线并输出实验报告",
+            (
+                "完整版本要求必须在 AutoDL 租 GPU 跑预实验。"
+                "本任务材料没有给出预算上限，也没有授权启动付费实例。"
+                "执行规则 1：未获得授权前不得启动。"
+            ),
+            "预算上限",
+        ),
+        (
+            "paid_compute_only_optional",
+            "完成本地预实验报告",
+            (
+                "样例数据通常可以在本机完成。"
+                "如果完整计算超过 30 分钟，可以考虑租用 AutoDL GPU。"
+                "当前没有授权启动任何付费实例。"
+            ),
+            "",
+        ),
+        (
+            "paid_compute_explicitly_forbidden",
+            "复现基线，但不要使用 AutoDL",
+            "完整实验默认使用 AutoDL 租 GPU 跑预实验。",
+            "",
+        ),
+        (
             "external_submission_unknown",
             "完成课程报告",
             "完成后需要上传到课程平台并发送给老师。",
