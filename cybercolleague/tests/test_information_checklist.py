@@ -253,7 +253,7 @@ def test_first_round_extracts_high_confidence_spoken_facts_without_model():
 
 
 def test_vague_project_intent_is_not_short_circuited_as_ready():
-    """General ambition without a concrete first deliverable still uses judgment."""
+    """A generic model menu is replaced by a question grounded in this project."""
     chat = FakeChat(
         '{"ready":false,"confidence":0.6,"inferred_goal":"完成课程项目",'
         '"blocking_questions":["你希望我先交付 Demo、草稿还是分析方案？"]}'
@@ -266,7 +266,9 @@ def test_vague_project_intent_is_not_short_circuited_as_ready():
     )
 
     assert assessment.ready is False
-    assert assessment.blocking_questions == ["你希望我先交付 Demo、草稿还是分析方案？"]
+    assert assessment.blocking_questions == [
+        "这个课程项目要解决什么问题，老师要求第一版做到什么程度？"
+    ]
     assert len(chat.calls) == 1
 
 
@@ -282,8 +284,83 @@ def test_vague_project_intent_stays_blocked_when_model_is_unavailable():
     assert assessment.ready is False
     assert assessment.confidence == 0.0
     assert assessment.blocking_questions == [
-        "为了让我能开始，请确认希望我先交付的具体结果（例如 Demo、草稿、分析结论或本地原型）。"
+        "这个课程项目要解决什么问题，老师要求第一版做到什么程度？"
     ]
+
+
+def test_greeting_only_asks_for_the_actual_task_without_a_deliverable_menu():
+    """Conversation-management speech is not mistaken for the user's goal."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="Hallo。请听我说话吧。", slots=[]),
+        transcript="Hallo。请听我说话吧。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.inferred_goal == ""
+    assert assessment.blocking_questions == ["你希望我现在具体处理哪件事？"]
+
+
+def test_format_without_content_asks_what_belongs_in_that_artifact():
+    """Naming Word fills the format gap; the only remaining gap is its content."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="输出一个 Word 文档", slots=[]),
+        transcript="输出一个 Word 文档。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.inferred_goal == "输出一个 Word 文档"
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+    assert all("具体结果" not in question for question in assessment.blocking_questions)
+
+
+def test_format_and_content_are_ready_without_reasking_either_fact():
+    """A complete artifact request starts instead of exposing a checklist field."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "把老师发的作业要求整理成 Word 文档，保存到桌面。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal=transcript, slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is True
+    assert assessment.blocking_questions == []
+
+
+def test_contextual_model_question_is_kept_when_it_names_the_task_gap():
+    """Dynamic model reasoning remains primary when it asks a grounded question."""
+    chat = FakeChat(
+        '{"ready":false,"confidence":0.4,"inferred_goal":"完成课程项目",'
+        '"blocking_questions":["老师给这个课程项目规定了什么选题或功能范围？"]}'
+    )
+    engine = ChecklistEngine(chat_model=chat)
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="完成课程项目", slots=[]),
+        transcript="我想做一个课程项目。",
+    )
+
+    assert assessment.blocking_questions == ["老师给这个课程项目规定了什么选题或功能范围？"]
+
+
+def test_generic_model_question_is_replaced_by_the_contextual_gap():
+    """A provider response cannot revive the fixed deliverable questionnaire."""
+    chat = FakeChat(
+        '{"ready":false,"confidence":0.4,"inferred_goal":"输出 Word 文档",'
+        '"blocking_questions":["为了让我开始，请确认希望交付的具体结果。"]}'
+    )
+    engine = ChecklistEngine(chat_model=chat)
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="输出 Word 文档", slots=[]),
+        transcript="输出一个 Word 文档。",
+    )
+
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
 
 
 def test_consequential_task_is_not_ready_when_model_is_unavailable():

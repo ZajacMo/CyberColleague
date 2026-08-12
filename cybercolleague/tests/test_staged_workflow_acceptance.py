@@ -142,6 +142,99 @@ def test_spoken_phase_one_to_deep_phase_two_to_resumed_plan(monkeypatch) -> None
     assert no_repeat["result"]["should_ask_user"] is False
 
 
+def test_first_round_questions_follow_the_actual_spoken_gap(monkeypatch) -> None:
+    """One spoken answer fills one gap; the next question changes with the task."""
+    transcripts = {
+        "/tmp/listen.wav": "Hallo。请听我说话吧。",
+        "/tmp/format.wav": "输出一个 Word 文档。",
+        "/tmp/content.wav": "记录我从开始信息摄取以来说过的每一句话，保存到桌面。",
+    }
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, audio_path: str) -> str:
+            return transcripts[audio_path]
+
+    chat = OfflineChat()
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+        scheduler=None,
+        attach_screen=False,
+    )
+    bridge = BridgeSession(live=live)
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input",
+        lambda _live: FakeVoiceInput(),
+    )
+
+    handle_request(
+        bridge,
+        {"id": 1, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/listen.wav", "source": "renderer"},
+        },
+    )
+    first = handle_request(
+        bridge,
+        {"id": 3, "method": "intake_finalize", "params": {}},
+    )["result"]
+    assert first["remaining_questions"] == 1
+    assert "具体处理哪件事" in first["reply"]
+    assert "Demo" not in first["reply"]
+
+    handle_request(
+        bridge,
+        {
+            "id": 4,
+            "method": "intake_answer_chunk",
+            "params": {"path": "/tmp/format.wav"},
+        },
+    )
+    second = handle_request(
+        bridge,
+        {"id": 5, "method": "intake_finalize", "params": {}},
+    )["result"]
+    assert second["remaining_questions"] == 1
+    assert "Word 文档需要整理或记录哪些内容" in second["reply"]
+    assert "交付的具体结果" not in second["reply"]
+
+    handle_request(
+        bridge,
+        {
+            "id": 6,
+            "method": "intake_answer_chunk",
+            "params": {"path": "/tmp/content.wav"},
+        },
+    )
+    third = handle_request(
+        bridge,
+        {"id": 7, "method": "intake_finalize", "params": {}},
+    )["result"]
+    assert third["remaining_questions"] == 0
+    assert third["checklist_ready"] is True
+    assert third["readiness_confidence"] >= 0.95
+    assert "我现在直接开始" in third["reply"]
+    assert live.checklist is not None
+    assert live.checklist.goal == (
+        "输出一个 Word 文档。记录我从开始信息摄取以来说过的每一句话，保存到桌面"
+    )
+    assert live.session.work.goal == live.checklist.goal
+    goal_slot = next(slot for slot in live.checklist.slots if slot.key == "goal")
+    assert goal_slot.value == live.checklist.goal
+
+
 def test_twenty_consecutive_voice_tasks_do_not_leak_old_gaps(monkeypatch) -> None:
     """Repeated new tasks alternate ready/blocked without inheriting prior state."""
 
@@ -212,4 +305,4 @@ def test_twenty_consecutive_voice_tasks_do_not_leak_old_gaps(monkeypatch) -> Non
             assert finalized["readiness_confidence"] >= 0.95
             assert "具体结果" not in finalized["reply"]
         else:
-            assert "具体结果" in finalized["reply"]
+            assert "课程项目要解决什么问题" in finalized["reply"]

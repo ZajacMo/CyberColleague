@@ -375,18 +375,25 @@ class ChecklistEngine:
                 or " ".join(normalized_transcript.split())[:240],
             )
 
+        # Track deterministic, task-specific gaps as a guardrail, but still let
+        # the model phrase a richer contextual question when it is available.
+        # The guardrail replaces generic questionnaire output and protects the
+        # same behavior when the provider is rate-limited or offline.
+        contextual_blocker = _contextual_start_blocker(normalized_transcript)
+
         # A concrete, low-risk deliverable should start immediately even if a
         # model tries to turn the generic checklist back into a questionnaire.
         # General intent such as "I want to do a course project" is not enough:
         # the model still needs to decide whether a real blocker remains.
-        if _looks_like_concrete_deliverable(
-            normalized_transcript
-        ) and not _has_consequential_intent(normalized_transcript):
+        if (
+            _looks_like_concrete_deliverable(normalized_transcript)
+            and not _has_consequential_intent(normalized_transcript)
+            and not contextual_blocker
+        ):
             return IntakeReadinessAssessment(
                 ready=True,
                 confidence=0.97,
-                inferred_goal=checklist.goal.strip()
-                or " ".join(normalized_transcript.split())[:240],
+                inferred_goal=_inferred_task_goal(checklist, normalized_transcript),
             )
 
         state = {
@@ -419,6 +426,9 @@ class ChecklistEngine:
                         "eventual detail. Ready work must have confidence >= 0.95.\n"
                         "- Ask at most 2 blocking questions. Each question must use the same "
                         "language as the user; Chinese intake must produce Chinese questions."
+                        "\n- Never ask the user to choose from a generic deliverable menu. "
+                        "Every question must name the concrete object, artifact, decision, or "
+                        "risk found in this transcript, and must not re-ask a fact already spoken."
                     ),
                 )
             ],
@@ -437,6 +447,10 @@ class ChecklistEngine:
             raw_questions if isinstance(raw_questions, list) else [],
             transcript=normalized_transcript,
         )
+        if contextual_blocker and (
+            not questions or all(_is_generic_intake_question(question) for question in questions)
+        ):
+            questions = [contextual_blocker]
         consequential_context = "\n".join(
             part for part in (checklist.goal.strip(), normalized_transcript) if part
         )
@@ -461,6 +475,10 @@ class ChecklistEngine:
         ready = not questions
         if ready:
             confidence = max(confidence, 0.95)
+            # The complete spoken intake is authoritative. A rolling goal may
+            # have been confirmed before the user answered the first-round
+            # question, so do not hand an older partial goal to execution.
+            inferred_goal = _inferred_task_goal(checklist, normalized_transcript)
         return IntakeReadinessAssessment(
             ready=ready,
             confidence=confidence,
@@ -753,22 +771,190 @@ def _fallback_readiness(
             blocking_questions=[_consequential_confirmation_question(transcript)],
             inferred_goal=known_goal or " ".join(transcript.split())[:240],
         )
+    contextual_blocker = _contextual_start_blocker(transcript)
+    if contextual_blocker:
+        return IntakeReadinessAssessment(
+            ready=False,
+            confidence=0.0,
+            blocking_questions=[contextual_blocker],
+            inferred_goal=_inferred_task_goal(checklist, transcript),
+        )
     if _looks_like_concrete_deliverable(transcript):
         return IntakeReadinessAssessment(
             ready=True,
             confidence=0.95,
-            inferred_goal=known_goal or " ".join(transcript.split())[:240],
+            inferred_goal=_inferred_task_goal(checklist, transcript),
         )
-    question = (
-        "为了让我能开始，请确认希望我先交付的具体结果（例如 Demo、草稿、分析结论或本地原型）。"
-        if _contains_cjk(transcript)
-        else "What concrete result should I deliver first (for example, a demo, draft, analysis, or local prototype)?"
-    )
     return IntakeReadinessAssessment(
         ready=False,
         confidence=0.0,
-        blocking_questions=[question],
+        blocking_questions=[_contextual_unknown_blocker(transcript)],
+        inferred_goal=_inferred_task_goal(checklist, transcript),
     )
+
+
+def _inferred_task_goal(checklist: InformationChecklist, transcript: str) -> str:
+    """Prefer the user's actionable request over greetings and intake chatter."""
+    actionable = _actionable_task_text(transcript)
+    if actionable:
+        return actionable[:240]
+    known_goal = _actionable_task_text(checklist.goal)
+    return known_goal[:240]
+
+
+def _actionable_task_text(text: str) -> str:
+    """Remove utterances that only manage the conversation, not the task."""
+    clauses = [
+        clause.strip(" \t\n，。！？!?；;")
+        for clause in re.split(r"[\n。！？!?；;]+", text)
+        if clause.strip(" \t\n，。！？!?；;")
+    ]
+    meta_patterns = (
+        r"(?:hi|hello|hallo|hey|你好|您好|喂)",
+        r"(?:你|您)?(?:能|可以)?听(?:到|见|懂)?我(?:说话)?(?:吗|吧)?",
+        r"请听我说话(?:吧)?",
+        r"(?:我)?(?:现在)?开始(?:说|讲)(?:了|吧)?",
+        r"(?:你|您)(?:在|还在)听(?:吗|吧)?",
+        r"(?:先)?别回答(?:我)?",
+        r"我接下来(?:说|讲)(?:一下)?",
+    )
+    actionable = [
+        clause
+        for clause in clauses
+        if not any(re.fullmatch(pattern, clause, flags=re.IGNORECASE) for pattern in meta_patterns)
+    ]
+    return "。".join(actionable).strip()
+
+
+def _contextual_start_blocker(transcript: str) -> str:
+    """Return one task-specific blocker only when work truly cannot start.
+
+    This is deliberately a small deterministic safety net, not a replacement
+    for model reasoning.  It covers the high-frequency failure modes that must
+    remain correct during provider outages and never exposes checklist fields.
+    """
+    actionable = _actionable_task_text(transcript)
+    chinese = _contains_cjk(transcript)
+    if not actionable:
+        return (
+            "你希望我现在具体处理哪件事？"
+            if chinese
+            else "What specific task would you like me to handle now?"
+        )
+
+    output_format = _named_output_format(actionable)
+    if output_format and not _has_artifact_subject(actionable):
+        if chinese:
+            labels = {
+                "Word 文档": "这个 Word 文档需要整理或记录哪些内容？",
+                "PDF 文件": "这个 PDF 文件需要包含哪些内容？",
+                "PowerPoint 演示文稿": "这份演示文稿要讲什么主题，面向谁使用？",
+                "Excel 工作簿": "这个表格需要记录哪些数据或字段？",
+                "Markdown 文档": "这个 Markdown 文档需要整理哪些内容？",
+            }
+            return labels.get(output_format, f"这个{output_format}需要包含哪些内容？")
+        return f"What content should the {output_format} contain?"
+
+    lowered = actionable.lower()
+    if re.search(
+        r"课程(?:项目|设计)|大作业|course project|assignment", lowered
+    ) and not _has_project_scope(actionable):
+        return (
+            "这个课程项目要解决什么问题，老师要求第一版做到什么程度？"
+            if chinese
+            else "What problem should this course project solve, and what must its first version include?"
+        )
+
+    bare_actions = (
+        (r"(?:帮我|请|麻烦)?整理(?:一下)?", "你希望我整理哪部分内容？"),
+        (r"(?:帮我|请|麻烦)?分析(?:一下)?", "你希望我分析哪个对象或问题？"),
+        (r"(?:帮我|请|麻烦)?修复(?:一下)?", "你希望我修复哪个问题或功能？"),
+        (r"(?:帮我|请|麻烦)?修改(?:一下)?", "你希望我修改哪个文件、内容或功能？"),
+        (r"(?:帮我|请|麻烦)?写(?:一下)?", "你希望我写什么内容，给谁使用？"),
+        (r"(?:帮我|请|麻烦)?做(?:一下)?", "你希望我具体完成什么事情？"),
+    )
+    compact = re.sub(r"[\s，。！？!?；;]", "", actionable)
+    for pattern, question in bare_actions:
+        if re.fullmatch(pattern, compact):
+            return question if chinese else _contextual_unknown_blocker(transcript)
+    return ""
+
+
+def _contextual_unknown_blocker(transcript: str) -> str:
+    """Ask for the missing object/scope without presenting a template menu."""
+    actionable = _actionable_task_text(transcript)
+    if _contains_cjk(transcript):
+        if "整理" in actionable:
+            return "你希望我整理哪个对象，以及需要保留哪些内容？"
+        if "分析" in actionable:
+            return "你希望我分析哪个对象，以及要判断什么问题？"
+        if any(marker in actionable for marker in ("修复", "修改")):
+            return "请指出需要修复或修改的对象，以及现在具体哪里不符合预期。"
+        if any(marker in actionable for marker in ("写", "生成", "输出", "制作")):
+            return "请说明要生成的内容主题，以及主要给谁使用。"
+        return "请说明这次需要我处理的具体对象和目标。"
+    return "Please specify the concrete object to work on and the goal for this task."
+
+
+def _is_generic_intake_question(question: str) -> bool:
+    """Detect form-like questions that do not reference this task's content."""
+    normalized = question.lower()
+    markers = (
+        "demo、草稿",
+        "demo, draft",
+        "具体结果",
+        "交付什么结果",
+        "最终交付什么",
+        "concrete result",
+        "what outcome",
+        "what should i deliver",
+        "对象、范围或要求",
+        "object, scope, or requirement",
+    )
+    return any(marker in normalized for marker in markers)
+
+
+def _has_artifact_subject(text: str) -> bool:
+    """Return whether a format request also says what belongs in the artifact."""
+    residue = text.lower()
+    cleanup_patterns = (
+        r"\b(?:word|docx?|pdf|pptx?|powerpoint|xlsx?|excel|markdown)\b",
+        r"(?:word|pdf|markdown)\s*(?:文档|文件)?",
+        r"(?:文档|文件|演示文稿|幻灯片|工作簿|电子表格)",
+        r"(?:帮我|请|麻烦|我要|我想要|希望你|需要你|给我)",
+        r"(?:写|生成|创建|制作|输出|导出|保存|交付|做成|整理成|记录到|放到)",
+        r"(?:一个|一份|这个|这份|最终|最后|到我的桌面|到桌面|在桌面|桌面上)",
+    )
+    for pattern in cleanup_patterns:
+        residue = re.sub(pattern, " ", residue, flags=re.IGNORECASE)
+    residue = re.sub(r"[\s，。！？!?；;、:：/\\._-]+", "", residue)
+    return len(residue) >= 2
+
+
+def _has_project_scope(text: str) -> bool:
+    """Return whether a project request names a topic, requirement, or artifact."""
+    normalized = text.lower()
+    scope_markers = (
+        "题目",
+        "选题",
+        "主题",
+        "要求",
+        "实现",
+        "功能",
+        "算法",
+        "系统",
+        "可视化",
+        "报告",
+        "代码",
+        "数据",
+        "problem",
+        "requirement",
+        "implement",
+        "visualizer",
+        "report",
+        "code",
+    )
+    return any(marker in normalized for marker in scope_markers)
 
 
 def _looks_like_concrete_deliverable(text: str) -> bool:

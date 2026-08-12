@@ -95,7 +95,7 @@ CASES = [
         "vague_project",
         "我想做一个课程项目。",
         False,
-        "具体结果",
+        "课程项目要解决什么问题",
     ),
     IntakeCase(
         "paid_without_cap",

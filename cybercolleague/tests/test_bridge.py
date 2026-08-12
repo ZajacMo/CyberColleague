@@ -456,7 +456,7 @@ def test_new_voice_intake_does_not_reuse_a_previous_task(monkeypatch):
     assert bridge.live._active_intake_segments == []
 
 
-def test_intake_snapshot_exposes_current_segments_only_for_internal_model_handoff():
+def test_intake_snapshot_refreshes_goal_from_current_segments_for_model_handoff():
     bridge = _offline_bridge()
     bridge.live.session.add_user_goal("完成课程项目")
     bridge.live._active_intake_segments = ["请先给我一个简单 Demo。", "之后再补完整版本。"]
@@ -466,7 +466,7 @@ def test_intake_snapshot_exposes_current_segments_only_for_internal_model_handof
         {"id": 1, "method": "intake_snapshot", "params": {}},
     )
 
-    assert snapshot["result"]["goal"] == "完成课程项目"
+    assert snapshot["result"]["goal"] == "请先给我一个简单 Demo。之后再补完整版本"
     assert snapshot["result"]["segments_ingested"] == 2
     assert snapshot["result"]["transcript"] == ("请先给我一个简单 Demo。\n之后再补完整版本。")
 

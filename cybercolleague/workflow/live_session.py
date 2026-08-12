@@ -404,12 +404,17 @@ class LiveSession:
         inferred_goal = assessment.inferred_goal.strip() or checklist.goal.strip()
         if inferred_goal:
             goal_slot = next((slot for slot in checklist.slots if slot.key == "goal"), None)
-            if goal_slot is not None and not goal_slot.is_confirmed:
+            if goal_slot is not None:
                 goal_slot.status = SlotStatus.CONFIRMED
                 goal_slot.value = inferred_goal
             checklist.goal = inferred_goal
             if not self.session.work.goal:
                 self.session.add_user_goal(inferred_goal)
+            elif self.session.work.goal != inferred_goal:
+                # First-round answers extend the authoritative task brief. The
+                # executor reads ``work.goal``, so keeping only the early partial
+                # goal here would make the colleague ignore the gap it just filled.
+                self.session.work.set_goal(inferred_goal)
 
         if self._intake_ready:
             self._auto_answer_session_questions()
