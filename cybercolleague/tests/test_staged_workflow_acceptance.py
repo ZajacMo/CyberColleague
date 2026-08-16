@@ -145,7 +145,9 @@ def test_spoken_phase_one_to_deep_phase_two_to_resumed_plan(monkeypatch) -> None
 def test_first_round_questions_follow_the_actual_spoken_gap(monkeypatch) -> None:
     """One spoken answer fills one gap; the next question changes with the task."""
     transcripts = {
-        "/tmp/listen.wav": "Hallo。请听我说话吧。",
+        # Match real bilingual STT punctuation: English greeting ends in an
+        # ASCII full stop while the Chinese utterance uses a full-width stop.
+        "/tmp/listen.wav": "Hallo. 请听我说话吧。",
         "/tmp/format.wav": "输出一个 Word 文档。",
         "/tmp/content.wav": "记录我从开始信息摄取以来说过的每一句话，保存到桌面。",
     }

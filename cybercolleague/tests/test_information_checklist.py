@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from cybercolleague.agent import ChatMessage, ChatModel
 from cybercolleague.workflow import LiveSession, WorkflowSession
 from cybercolleague.workflow.information_checklist import (
@@ -317,6 +319,109 @@ def test_format_without_content_asks_what_belongs_in_that_artifact():
     assert all("具体结果" not in question for question in assessment.blocking_questions)
 
 
+def test_bilingual_greeting_does_not_fill_word_content_gap():
+    """ASCII punctuation after an English greeting must not become task content."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "Hallo. 请听我说话吧。 输出一个 Word 文档。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="Hallo", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert assessment.inferred_goal == "输出一个 Word 文档"
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+
+
+def test_unpunctuated_opening_chatter_does_not_fill_word_content_gap():
+    """STT may join greetings and the assignment into one sentence."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "Hallo 请听我说话吧 输出一个 Word 文档。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+
+
+def test_intake_feedback_does_not_answer_the_pending_word_content_gap():
+    """A correction about question quality is not content for the requested Word file."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = (
+        "Hallo. 请听我说话吧。 输出一个 Word 文档。 我觉得还是有 bug 的，尤其是第一轮提问这里。"
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="输出一个 Word 文档", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert assessment.inferred_goal == "输出一个 Word 文档"
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+
+
+def test_explicit_bug_fix_assignment_is_not_discarded_as_intake_feedback():
+    """An actual request to repair question logic remains valid task content."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "请修复第一轮提问的 bug，并把测试结果整理成 Word 文档。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal=transcript, slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is True
+    assert assessment.blocking_questions == []
+
+
+@pytest.mark.parametrize(
+    ("transcript", "expected_question_fragment"),
+    [
+        ("输出一个 Word 文档，保存到桌面。", "Word 文档需要整理或记录哪些内容"),
+        ("输出一个 Word 文档，格式你自己决定。", "Word 文档需要整理或记录哪些内容"),
+        ("生成一个 PDF，不要太长。", "PDF 文件需要包含哪些内容"),
+        ("制作一份 PowerPoint。", "演示文稿要讲什么主题"),
+        ("做一个 Excel 表格，用中文。", "表格需要记录哪些数据或字段"),
+        ("帮我跑一个预实验。", "实验要验证什么想法"),
+        ("我想做数据结构课程大作业。", "课程项目要解决什么问题"),
+    ],
+)
+def test_first_round_gap_is_specific_to_the_spoken_task(
+    transcript: str,
+    expected_question_fragment: str,
+):
+    """Offline guardrails ask the next executable fact, not a fixed form field."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal=transcript, slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert len(assessment.blocking_questions) == 1
+    assert expected_question_fragment in assessment.blocking_questions[0]
+
+
+def test_experiment_with_a_real_hypothesis_can_start_research_without_first_round_form():
+    """A colleague can research first and defer cost/runtime decisions to round two."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "帮我跑一个预实验，验证注意力机制是否能提高分类准确率。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal=transcript, slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is True
+    assert assessment.blocking_questions == []
+
+
 def test_format_and_content_are_ready_without_reasking_either_fact():
     """A complete artifact request starts instead of exposing a checklist field."""
     engine = ChecklistEngine(chat_model=FakeChat(""))
@@ -352,6 +457,22 @@ def test_generic_model_question_is_replaced_by_the_contextual_gap():
     chat = FakeChat(
         '{"ready":false,"confidence":0.4,"inferred_goal":"输出 Word 文档",'
         '"blocking_questions":["为了让我开始，请确认希望交付的具体结果。"]}'
+    )
+    engine = ChecklistEngine(chat_model=chat)
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="输出 Word 文档", slots=[]),
+        transcript="输出一个 Word 文档。",
+    )
+
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+
+
+def test_optional_model_question_cannot_displace_the_real_content_gap():
+    """A specific-sounding location question is still optional when content is unknown."""
+    chat = FakeChat(
+        '{"ready":false,"confidence":0.4,"inferred_goal":"输出 Word 文档",'
+        '"blocking_questions":["这个 Word 文档希望保存到哪个文件夹？"]}'
     )
     engine = ChecklistEngine(chat_model=chat)
 

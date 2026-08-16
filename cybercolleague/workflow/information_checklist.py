@@ -386,7 +386,10 @@ class ChecklistEngine:
         # General intent such as "I want to do a course project" is not enough:
         # the model still needs to decide whether a real blocker remains.
         if (
-            _looks_like_concrete_deliverable(normalized_transcript)
+            (
+                _looks_like_concrete_deliverable(normalized_transcript)
+                or _looks_like_executable_experiment(normalized_transcript)
+            )
             and not _has_consequential_intent(normalized_transcript)
             and not contextual_blocker
         ):
@@ -447,10 +450,22 @@ class ChecklistEngine:
             raw_questions if isinstance(raw_questions, list) else [],
             transcript=normalized_transcript,
         )
-        if contextual_blocker and (
-            not questions or all(_is_generic_intake_question(question) for question in questions)
-        ):
-            questions = [contextual_blocker]
+        if contextual_blocker:
+            # The deterministic blocker represents a fact without which the
+            # requested object cannot be produced at all.  Do not let a model
+            # replace it with a merely optional preference such as location,
+            # deadline, style, or framework. A richer model question is kept
+            # only when it demonstrably asks for the same missing fact.
+            grounded = [
+                question
+                for question in questions
+                if _question_addresses_contextual_gap(
+                    question,
+                    blocker=contextual_blocker,
+                    transcript=normalized_transcript,
+                )
+            ]
+            questions = grounded[:1] or [contextual_blocker]
         consequential_context = "\n".join(
             part for part in (checklist.goal.strip(), normalized_transcript) if part
         )
@@ -779,7 +794,9 @@ def _fallback_readiness(
             blocking_questions=[contextual_blocker],
             inferred_goal=_inferred_task_goal(checklist, transcript),
         )
-    if _looks_like_concrete_deliverable(transcript):
+    if _looks_like_concrete_deliverable(transcript) or _looks_like_executable_experiment(
+        transcript
+    ):
         return IntakeReadinessAssessment(
             ready=True,
             confidence=0.95,
@@ -806,11 +823,16 @@ def _actionable_task_text(text: str) -> str:
     """Remove utterances that only manage the conversation, not the task."""
     clauses = [
         clause.strip(" \t\n，。！？!?；;")
-        for clause in re.split(r"[\n。！？!?；;]+", text)
+        # STT commonly emits an ASCII full stop after an English greeting
+        # (``Hallo.``) and Chinese punctuation for the task that follows.  If
+        # the ASCII stop is not a boundary, the greeting and assignment become
+        # one clause and the greeting is later mistaken for artifact content.
+        # Keep decimal points intact while accepting both punctuation systems.
+        for clause in re.split(r"[\n。！？!?；;]+|\.(?=[\s\u3400-\u9fff]|$)", text)
         if clause.strip(" \t\n，。！？!?；;")
     ]
     meta_patterns = (
-        r"(?:hi|hello|hallo|hey|你好|您好|喂)",
+        r"(?:(?:hi|hello|hallo|hey)\b|你好|您好|喂)",
         r"(?:你|您)?(?:能|可以)?听(?:到|见|懂)?我(?:说话)?(?:吗|吧)?",
         r"请听我说话(?:吧)?",
         r"(?:我)?(?:现在)?开始(?:说|讲)(?:了|吧)?",
@@ -818,12 +840,72 @@ def _actionable_task_text(text: str) -> str:
         r"(?:先)?别回答(?:我)?",
         r"我接下来(?:说|讲)(?:一下)?",
     )
-    actionable = [
-        clause
-        for clause in clauses
-        if not any(re.fullmatch(pattern, clause, flags=re.IGNORECASE) for pattern in meta_patterns)
-    ]
+    actionable: list[str] = []
+    for clause in clauses:
+        normalized = clause
+        # A transcription can omit punctuation between short utterances. Strip
+        # consecutive opening chatter before deciding whether anything useful
+        # remains in the clause.
+        changed = True
+        while changed and normalized:
+            changed = False
+            for pattern in meta_patterns:
+                next_value = re.sub(
+                    rf"^(?:{pattern})[\s,，:：-]*",
+                    "",
+                    normalized,
+                    count=1,
+                    flags=re.IGNORECASE,
+                ).strip()
+                if next_value != normalized:
+                    normalized = next_value
+                    changed = True
+                    break
+        if not normalized or any(
+            re.fullmatch(pattern, normalized, flags=re.IGNORECASE) for pattern in meta_patterns
+        ):
+            continue
+        if _is_intake_interaction_feedback(normalized):
+            continue
+        actionable.append(normalized)
     return "。".join(actionable).strip()
+
+
+def _is_intake_interaction_feedback(clause: str) -> bool:
+    """Separate corrections about the intake UI from the requested artifact.
+
+    During clarification a user may say “第一轮提问这里还有 bug”.  That is a
+    correction to the colleague, not an answer to “Word 里写什么”.  Conversely,
+    an explicit action such as “修复第一轮提问的 bug” is a real assignment and
+    must be preserved.
+    """
+    lowered = clause.lower()
+    explicit_task_action = re.search(
+        r"(?:帮我|请|需要你|我要你|你来)?(?:修复|修改|分析|整理|记录|写|生成|输出|创建|制作|实现)",
+        lowered,
+    )
+    if explicit_task_action:
+        return False
+    feedback_signal = any(
+        marker in lowered
+        for marker in ("bug", "不对", "不应该", "没理解", "没有理解", "还是有问题")
+    )
+    interaction_signal = any(
+        marker in lowered
+        for marker in (
+            "第一轮",
+            "第二轮",
+            "提问",
+            "你问",
+            "你回答",
+            "赛博同事",
+            "挖坑",
+            "填坑",
+            "这个界面",
+            "这里",
+        )
+    )
+    return feedback_signal and interaction_signal
 
 
 def _contextual_start_blocker(transcript: str) -> str:
@@ -856,8 +938,17 @@ def _contextual_start_blocker(transcript: str) -> str:
         return f"What content should the {output_format} contain?"
 
     lowered = actionable.lower()
+    if re.search(r"预实验|跑实验|实验一下|baseline|基线|复现", lowered) and not re.search(
+        r"验证|假设|想法|模型|算法|代码|数据|论文|方法|指标|结果|仓库|项目",
+        lowered,
+    ):
+        return (
+            "这个实验要验证什么想法，以及目前有哪份代码、数据或论文可以作为起点？"
+            if chinese
+            else "What should this experiment test, and what code, data, or paper can I start from?"
+        )
     if re.search(
-        r"课程(?:项目|设计)|大作业|course project|assignment", lowered
+        r"课程(?:项目|设计|大作业)|大作业|course project|assignment", lowered
     ) and not _has_project_scope(actionable):
         return (
             "这个课程项目要解决什么问题，老师要求第一版做到什么程度？"
@@ -914,16 +1005,81 @@ def _is_generic_intake_question(question: str) -> bool:
     return any(marker in normalized for marker in markers)
 
 
+def _question_addresses_contextual_gap(
+    question: str,
+    *,
+    blocker: str,
+    transcript: str,
+) -> bool:
+    """Keep a model-authored question only when it fills the detected hole."""
+    if _is_generic_intake_question(question):
+        return False
+    normalized = question.lower()
+    if _named_output_format(_actionable_task_text(transcript)):
+        return any(
+            marker in normalized
+            for marker in (
+                "内容",
+                "主题",
+                "写什么",
+                "整理什么",
+                "记录什么",
+                "包含哪些",
+                "哪些数据",
+                "哪些字段",
+                "面向谁",
+                "content",
+                "topic",
+                "subject",
+                "data or fields",
+            )
+        )
+    if "课程项目" in blocker or "course project" in blocker.lower():
+        return any(
+            marker in normalized
+            for marker in ("选题", "问题", "要求", "功能", "范围", "做到", "目标", "topic", "scope")
+        )
+    if "实验" in blocker or "experiment" in blocker.lower():
+        return any(
+            marker in normalized
+            for marker in (
+                "验证",
+                "想法",
+                "假设",
+                "代码",
+                "数据",
+                "论文",
+                "方法",
+                "目标",
+                "起点",
+                "test",
+                "hypothesis",
+                "code",
+                "data",
+                "paper",
+            )
+        )
+    return any(
+        marker in normalized
+        for marker in ("哪个", "哪部分", "什么内容", "对象", "问题", "目标", "which", "what")
+    )
+
+
 def _has_artifact_subject(text: str) -> bool:
     """Return whether a format request also says what belongs in the artifact."""
     residue = text.lower()
     cleanup_patterns = (
         r"\b(?:word|docx?|pdf|pptx?|powerpoint|xlsx?|excel|markdown)\b",
         r"(?:word|pdf|markdown)\s*(?:文档|文件)?",
-        r"(?:文档|文件|演示文稿|幻灯片|工作簿|电子表格)",
+        r"(?:文档|文件|演示文稿|幻灯片|工作簿|电子表格|表格)",
         r"(?:帮我|请|麻烦|我要|我想要|希望你|需要你|给我)",
         r"(?:写|生成|创建|制作|输出|导出|保存|交付|做成|整理成|记录到|放到)",
         r"(?:一个|一份|这个|这份|最终|最后|到我的桌面|到桌面|在桌面|桌面上)",
+        r"(?:格式|排版|样式|细节)?(?:你自己|由你|都由你)(?:决定|看着办)",
+        r"(?:其他|其余)(?:细节)?(?:你决定|都可以)",
+        r"(?:随便|默认即可|按默认|简洁一点|正式一点|美观一点|不要太长)",
+        r"(?:用|使用)?(?:中文|英文|简体中文|繁体中文)",
+        r"(?:不超过|控制在|大约|约)?\s*\d+\s*(?:字|页|段|分钟)(?:以内|左右)?",
     )
     for pattern in cleanup_patterns:
         residue = re.sub(pattern, " ", residue, flags=re.IGNORECASE)
@@ -933,7 +1089,10 @@ def _has_artifact_subject(text: str) -> bool:
 
 def _has_project_scope(text: str) -> bool:
     """Return whether a project request names a topic, requirement, or artifact."""
-    normalized = text.lower()
+    # “数据结构课程大作业” names the course, not the assignment's selected
+    # object or requirement.  Remove that compound label before checking the
+    # remaining text for an actual scope marker.
+    normalized = re.sub(r"数据结构", "", text.lower())
     scope_markers = (
         "题目",
         "选题",
@@ -955,6 +1114,20 @@ def _has_project_scope(text: str) -> bool:
         "code",
     )
     return any(marker in normalized for marker in scope_markers)
+
+
+def _looks_like_executable_experiment(text: str) -> bool:
+    """Return whether an experiment already states what it should investigate.
+
+    Code/data availability and paid compute can be discovered during research
+    and asked in round two.  The first round only blocks when even the
+    hypothesis or target is absent.
+    """
+    normalized = text.lower()
+    return bool(
+        re.search(r"预实验|跑实验|实验一下|baseline|基线|复现", normalized)
+        and re.search(r"验证|假设|是否|比较|对比|模型|算法|方法|准确率|性能|效果", normalized)
+    )
 
 
 def _looks_like_concrete_deliverable(text: str) -> bool:
