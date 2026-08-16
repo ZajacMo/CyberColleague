@@ -117,6 +117,16 @@ const CyberColleagueSettings: FC = () => {
     void refresh()
   }, [refresh])
 
+  const applyVoiceTranscript = useCallback((transcript: string) => {
+    const spokenText = transcript.trim()
+    if (!spokenText) return
+
+    setChatInput((current) => {
+      const existingText = current.trimEnd()
+      return existingText ? `${existingText}\n${spokenText}` : spokenText
+    })
+  }, [])
+
   const sendConversationMessage = async (messageOverride?: string) => {
     const message = (messageOverride ?? chatInput).trim()
     if (!message || chatLoading) return
@@ -464,7 +474,7 @@ const CyberColleagueSettings: FC = () => {
                 ready === false || chatLoading || Boolean(voiceQuestion) || newTaskPending || !overview.goal.trim()
               }
               onError={setError}
-              onTranscript={(transcript) => sendConversationMessage(transcript)}
+              onTranscript={applyVoiceTranscript}
             />
           }
         />

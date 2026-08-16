@@ -356,7 +356,7 @@ describe('CyberColleagueSettings', () => {
     expect(execute).not.toHaveBeenCalled()
   })
 
-  it('adds a pause-delimited voice supplement to the current task from the composer', async () => {
+  it('transcribes a pause-delimited voice supplement into the composer without sending it', async () => {
     activeOverview = populatedOverview()
     const stopTrack = vi.fn()
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -374,6 +374,8 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
+    const input = await screen.findByLabelText('给赛博同事发送消息')
+    fireEvent.change(input, { target: { value: '已有文字' } })
     const voiceButton = await screen.findByRole('button', { name: '用语音补充当前任务' })
     const sendButton = screen.getByRole('button', { name: '发送消息' })
     expect(voiceButton.parentElement).toBe(sendButton.parentElement)
@@ -391,10 +393,9 @@ describe('CyberColleagueSettings', () => {
         'desktop:primary'
       )
     )
-    await waitFor(() =>
-      expect(streamChat).toHaveBeenCalledWith('补充一下，文档给老师看', expect.any(Function), 'desktop:primary')
-    )
-    expect(screen.getByText('补充一下，文档给老师看')).toBeInTheDocument()
+    await waitFor(() => expect(input).toHaveValue('已有文字\n补充一下，文档给老师看'))
+    expect(streamChat).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '用语音补充当前任务' })).toBeEnabled()
   })
 
   it('keeps internal intake, material, and research structures out of the user interface', async () => {
