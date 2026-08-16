@@ -4367,7 +4367,7 @@
       "speakerControl": "Voice",
       "start": "Hand off task",
       "startDictation": "Listen to me",
-      "startIntake": "Start information intake",
+      "startIntake": "Start a new task",
       "startVideoMeeting": "Share entire screen",
       "status": {
         "ACTING": "Acting",

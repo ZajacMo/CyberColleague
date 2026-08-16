@@ -950,6 +950,18 @@ def _contextual_start_blocker(transcript: str) -> str:
             else "What specific task would you like me to handle now?"
         )
 
+    unresolved_reference = _unresolved_prior_reference(actionable)
+    if unresolved_reference:
+        if chinese:
+            return (
+                f"你说的“{unresolved_reference}”在这轮新任务里还没有具体内容。"
+                "请直接说明内容，或者打开对应材料。"
+            )
+        return (
+            f"“{unresolved_reference}” is not defined in this new task. "
+            "Please describe it or open the relevant material."
+        )
+
     output_format = _named_output_format(actionable)
     if output_format and not _has_artifact_subject(actionable):
         if chinese:
@@ -994,6 +1006,37 @@ def _contextual_start_blocker(transcript: str) -> str:
     for pattern, question in bare_actions:
         if re.fullmatch(pattern, compact):
             return question if chinese else _contextual_unknown_blocker(transcript)
+    return ""
+
+
+def _unresolved_prior_reference(text: str) -> str:
+    """Find a reference to context that is outside the current task boundary.
+
+    A fresh intake deliberately does not inherit another task's conversation.
+    Therefore phrases such as “刚才说的那个方案” cannot be grounded by an
+    arbitrary captured screen. The user must either name the content in this
+    intake or visibly open the corresponding material.
+    """
+    chinese_match = re.search(
+        r"(?:我(?:们)?\s*)?(?:刚刚|刚才|之前|前面|上面)"
+        r"(?:\s*(?:说|提|讲|聊|提到|讨论)(?:过|的)?)?\s*"
+        r"((?:那个|这个|那份|这份)?\s*"
+        r"(?:方案|计划|内容|材料|文档|文件|项目|东西))",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if chinese_match:
+        return re.sub(r"\s+", "", chinese_match.group(1))
+
+    english_match = re.search(
+        r"\b((?:that|the|this)\s+(?:plan|proposal|idea|document|file|project|material))"
+        r"\s+(?:we|i|you)\s+(?:just|previously|earlier)\s+"
+        r"(?:discussed|mentioned|described|talked\s+about)\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if english_match:
+        return " ".join(english_match.group(1).split())
     return ""
 
 

@@ -353,6 +353,65 @@ def test_real_task_frame_and_desktop_destination_cannot_start_empty_document(
     assert live.session.work.goal == "你在桌面输出一个Word文档"
 
 
+def test_new_voice_task_asks_about_an_unresolved_prior_reference_even_with_screen(
+    monkeypatch,
+) -> None:
+    """Match the real-device regression through the full bridge boundary."""
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, _audio_path: str) -> str:
+            return "把我刚刚说的那个方案整理成一份文档放在桌面"
+
+    chat = OfflineChat()
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+        scheduler=None,
+        attach_screen=False,
+    )
+    bridge = BridgeSession(live=live)
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input",
+        lambda _live: FakeVoiceInput(),
+    )
+
+    handle_request(
+        bridge,
+        {"id": 1, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    live.session.add_reference(
+        source=ContextSource.SCREEN,
+        title="当前屏幕",
+        uri_or_path="/tmp/current-screen.jpg",
+        content="",
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/prior-reference.wav", "source": "renderer"},
+        },
+    )
+    finalized = handle_request(
+        bridge,
+        {"id": 3, "method": "intake_finalize", "params": {}},
+    )["result"]
+
+    assert finalized["checklist_ready"] is False
+    assert finalized["remaining_questions"] == 1
+    assert finalized["readiness_confidence"] == 0.0
+    assert "那个方案" in finalized["reply"]
+    assert "打开对应材料" in finalized["reply"]
+
+
 def test_twenty_consecutive_voice_tasks_do_not_leak_old_gaps(monkeypatch) -> None:
     """Repeated new tasks alternate ready/blocked without inheriting prior state."""
 

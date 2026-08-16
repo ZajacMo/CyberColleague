@@ -383,6 +383,45 @@ def test_current_real_device_task_frame_and_destination_do_not_become_content():
     assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
 
 
+def test_fresh_task_cannot_resolve_a_reference_to_an_earlier_conversation():
+    """A captured screen is not proof that “刚才那个方案” has been identified."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "把我刚刚说的那个方案整理成一份文档放在桌面。"
+    checklist = InformationChecklist(
+        goal="",
+        slots=[
+            InfoSlot(
+                key="reference",
+                description="reference",
+                status=SlotStatus.CONFIRMED,
+                value="[screen/reference captured]",
+            )
+        ],
+    )
+
+    assessment = engine.assess_execution_readiness(checklist, transcript=transcript)
+
+    assert assessment.ready is False
+    assert assessment.confidence == 0.0
+    assert assessment.blocking_questions == [
+        "你说的“那个方案”在这轮新任务里还没有具体内容。请直接说明内容，或者打开对应材料。"
+    ]
+
+
+def test_current_open_material_is_not_mistaken_for_an_unresolved_prior_reference():
+    """A user can intentionally ground the task in material visible right now."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "把当前打开的课程要求整理成一份 Word 文档放在桌面。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal=transcript, slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is True
+    assert assessment.blocking_questions == []
+
+
 @pytest.mark.parametrize(
     ("transcript", "question_fragment"),
     [

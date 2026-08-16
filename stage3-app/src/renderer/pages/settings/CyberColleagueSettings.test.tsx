@@ -129,7 +129,7 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.slots.constraint': '要求与约束',
     'settings.cyberColleague.slots.goal': '目标结果',
     'settings.cyberColleague.start': '交给同事',
-    'settings.cyberColleague.startIntake': '开始信息摄取',
+    'settings.cyberColleague.startIntake': '开始新任务',
     'settings.cyberColleague.startVideoMeeting': '共享整个屏幕',
     'settings.cyberColleague.status.NEW': '准备中',
     'settings.cyberColleague.stopIntake': '结束信息摄取',
@@ -410,12 +410,14 @@ describe('CyberColleagueSettings', () => {
     })
 
     const { unmount } = render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
 
-    expect(getDisplayMedia).toHaveBeenCalledWith({
-      audio: false,
-      video: { frameRate: 8, displaySurface: 'monitor' }
-    })
+    await waitFor(() =>
+      expect(getDisplayMedia).toHaveBeenCalledWith({
+        audio: false,
+        video: { frameRate: 8, displaySurface: 'monitor' }
+      })
+    )
     await waitFor(() =>
       expect(getUserMedia).toHaveBeenCalledWith({
         audio: {
@@ -480,7 +482,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('desktop_frame_ingest', expect.any(Object), 'desktop:primary')
     )
@@ -548,7 +550,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     await waitFor(() => expect(voiceActivityDetectorOptions).toBeDefined())
     act(() => voiceActivityDetectorOptions?.onSpeechEnd(new Blob(['audio'], { type: 'audio/wav' })))
 
@@ -601,7 +603,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
     await waitFor(() =>
@@ -645,7 +647,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
     await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
@@ -678,7 +680,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
     expect(await screen.findByText('回答已生成，即使本地持久化超时也应立即显示。')).toBeInTheDocument()
@@ -698,7 +700,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(
@@ -741,7 +743,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     const { unmount } = render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
 
     expect(await screen.findByText('正在听到你的声音')).toBeInTheDocument()
     expect(screen.getByText('已收集 0 段')).toBeInTheDocument()
@@ -770,7 +772,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
     await waitFor(() =>
@@ -780,7 +782,7 @@ describe('CyberColleagueSettings', () => {
     expect(streamChat).not.toHaveBeenCalled()
     expect(displayTrack.stop).toHaveBeenCalled()
     expect(await screen.findByText('我已经理解了课程项目和参考材料。还需要确认截止时间。')).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: '开始信息摄取' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '开始新任务' })).toBeInTheDocument()
   })
 
   it('shows a transient running state until isolated intake execution returns its real result', async () => {
@@ -820,7 +822,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
     await waitFor(() => expect(request).toHaveBeenCalledWith('intake_execute', undefined, 'desktop:primary'))
@@ -962,7 +964,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
 
     expect(await screen.findByText('任务未能开始')).toBeInTheDocument()
@@ -999,7 +1001,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('desktop_frame_ingest', expect.any(Object), 'desktop:primary')
     )
@@ -1010,7 +1012,7 @@ describe('CyberColleagueSettings', () => {
     )
     await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
     expect(displayTrack.stop).toHaveBeenCalled()
-    expect(await screen.findByRole('button', { name: '开始信息摄取' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '开始新任务' })).toBeInTheDocument()
   })
 
   it('keeps capturing the selected screen source without rejecting Electron surface metadata', async () => {
@@ -1035,7 +1037,7 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '开始信息摄取' }))
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
 
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith(
@@ -1047,20 +1049,34 @@ describe('CyberColleagueSettings', () => {
     expect(displayTrack.stop).not.toHaveBeenCalled()
   })
 
-  it('starts a fresh task from the same conversation input', async () => {
+  it('uses one fresh-task entry that resets state and starts intake', async () => {
     activeOverview = populatedOverview()
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getDisplayMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [displayTrack],
+          getAudioTracks: () => [],
+          getVideoTracks: () => [displayTrack]
+        }),
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: vi.fn() }],
+          getAudioTracks: () => [{ stop: vi.fn() }]
+        })
+      }
+    })
     render(<CyberColleagueSettings />)
 
-    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
-    expect(await screen.findByText('请先告诉同事这个新任务要完成什么。')).toBeInTheDocument()
-    const input = screen.getByLabelText('给赛博同事发送消息')
-    fireEvent.change(input, { target: { value: '验证另一篇论文' } })
-    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    const taskEntries = await screen.findAllByRole('button', { name: '开始新任务' })
+    expect(taskEntries).toHaveLength(1)
+    fireEvent.click(taskEntries[0])
 
+    await waitFor(() => expect(request).toHaveBeenCalledWith('brain_reset', undefined, 'desktop:primary'))
     await waitFor(() =>
-      expect(request).toHaveBeenCalledWith('brain_start', { goal: '验证另一篇论文' }, 'desktop:primary')
+      expect(request).toHaveBeenCalledWith('voice_capture_start', { source: 'renderer' }, 'desktop:primary')
     )
-    expect(execute).not.toHaveBeenCalled()
+    expect(screen.queryByText('请先告诉同事这个新任务要完成什么。')).not.toBeInTheDocument()
   })
 
   it('shows a concise execution error without Electron IPC internals', async () => {

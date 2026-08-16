@@ -2,7 +2,7 @@ import { Alert, Button } from '@cherrystudio/ui'
 import { useTheme } from '@renderer/context/ThemeProvider'
 import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
 import type { TFunction } from 'i18next'
-import { MessageCircle, Plus, RotateCcw, Settings2 } from 'lucide-react'
+import { MessageCircle, RotateCcw, Settings2 } from 'lucide-react'
 import { type FC, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -165,8 +165,9 @@ const CyberColleagueSettings: FC = () => {
     }
   }
 
-  const startNewTask = async () => {
-    if (newTaskPending || chatLoading) return
+  const prepareNewTaskIntake = async (): Promise<boolean> => {
+    if (chatLoading) return false
+    if (newTaskPending) return true
     setLoading(true)
     setChatLoading(true)
     setError('')
@@ -180,9 +181,11 @@ const CyberColleagueSettings: FC = () => {
       setExecutionProgress('')
       setExecutionId('')
       setVoiceQuestion(undefined)
+      return true
     } catch (caught) {
       setNewTaskPending(false)
       setError(toMessage(caught))
+      return false
     } finally {
       setLoading(false)
       setChatLoading(false)
@@ -415,28 +418,14 @@ const CyberColleagueSettings: FC = () => {
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void startNewTask()}
-              disabled={newTaskPending || chatLoading || Boolean(voiceQuestion)}
-              loading={loading}>
-              <Plus />
-              {t('settings.cyberColleague.newTask')}
-            </Button>
             <CyberColleagueMeetingRoom
               disabled={ready === false || chatLoading || Boolean(voiceQuestion)}
+              onStart={prepareNewTaskIntake}
               onComplete={completeIntakeRound}
               onError={setError}
             />
           </div>
         </div>
-
-        {newTaskPending && (
-          <p className="rounded-lg bg-background-subtle px-3 py-2 text-foreground-muted text-xs" role="status">
-            {t('settings.cyberColleague.goalHint')}
-          </p>
-        )}
 
         <ConversationThread
           turns={overview.conversation}

@@ -62,6 +62,7 @@ type IntakeProgress = {
 
 type CyberColleagueMeetingRoomProps = {
   disabled?: boolean
+  onStart: () => Promise<boolean>
   onComplete: (response: IntakeFinalizeResponse) => Promise<void> | void
   onError: (message: string) => void
 }
@@ -76,7 +77,7 @@ const EMPTY_INTAKE_PROGRESS: IntakeProgress = {
   understood: 0
 }
 
-export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: CyberColleagueMeetingRoomProps) {
+export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onError }: CyberColleagueMeetingRoomProps) {
   const { t } = useTranslation()
   const videoRef = useRef<HTMLVideoElement>(null)
   const displayStreamRef = useRef<MediaStream | null>(null)
@@ -337,6 +338,11 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
     latestCaptureIdRef.current = ''
     setState('starting')
 
+    if (!(await onStart())) {
+      setState('idle')
+      return
+    }
+
     let displayStream: MediaStream
     try {
       displayStream = await navigator.mediaDevices.getDisplayMedia({
@@ -426,7 +432,7 @@ export function CyberColleagueMeetingRoom({ disabled, onComplete, onError }: Cyb
       onError(t('settings.cyberColleague.voiceCaptureFailed'))
       setState('idle')
     }
-  }, [applyVoiceActivity, onError, queueAudioChunk, state, stopMicrophoneStream, stopVoiceActivityDetector, t])
+  }, [applyVoiceActivity, onError, onStart, queueAudioChunk, state, stopMicrophoneStream, stopVoiceActivityDetector, t])
 
   useEffect(() => {
     if (state !== 'active') return
