@@ -349,6 +349,24 @@ def test_spoken_addressee_does_not_become_word_content():
     assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
 
 
+def test_assignment_framing_and_end_marker_do_not_become_word_content():
+    """Match the exact three valid segments from the latest real-device round."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = (
+        "你能听见我说话吧？我现在派给你一个任务。派给你一个任务就是输出一个Word文档。结束。"
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert assessment.confidence == 0.0
+    assert assessment.inferred_goal == "输出一个Word文档"
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+
+
 def test_opening_chatter_and_cross_language_asr_noise_do_not_fill_word_content():
     """Match the four segments captured in the second real-device regression."""
     engine = ChecklistEngine(chat_model=FakeChat(""))

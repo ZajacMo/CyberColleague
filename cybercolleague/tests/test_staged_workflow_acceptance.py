@@ -237,6 +237,63 @@ def test_first_round_questions_follow_the_actual_spoken_gap(monkeypatch) -> None
     assert goal_slot.value == live.checklist.goal
 
 
+def test_real_assignment_preamble_cannot_start_an_empty_word_document(monkeypatch) -> None:
+    """A format-only voice request must ask for content before execution."""
+    transcripts = {
+        "/tmp/hearing.wav": "你能听见我说话吧?",
+        "/tmp/assignment.wav": "我现在派给你一个任务。",
+        "/tmp/word.wav": "派给你一个任务就是输出一个Word文档。结束。",
+    }
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, audio_path: str) -> str:
+            return transcripts[audio_path]
+
+    chat = OfflineChat()
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+        scheduler=None,
+        attach_screen=False,
+    )
+    bridge = BridgeSession(live=live)
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input",
+        lambda _live: FakeVoiceInput(),
+    )
+
+    handle_request(
+        bridge,
+        {"id": 1, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    for request_id, path in enumerate(transcripts, start=2):
+        handle_request(
+            bridge,
+            {
+                "id": request_id,
+                "method": "voice_capture_chunk",
+                "params": {"path": path, "source": "renderer"},
+            },
+        )
+    finalized = handle_request(
+        bridge,
+        {"id": 5, "method": "intake_finalize", "params": {}},
+    )["result"]
+
+    assert finalized["checklist_ready"] is False
+    assert finalized["remaining_questions"] == 1
+    assert finalized["readiness_confidence"] == 0.0
+    assert "Word 文档需要整理或记录哪些内容" in finalized["reply"]
+    assert live.session.work.goal == "输出一个Word文档"
+
+
 def test_twenty_consecutive_voice_tasks_do_not_leak_old_gaps(monkeypatch) -> None:
     """Repeated new tasks alternate ready/blocked without inheriting prior state."""
 

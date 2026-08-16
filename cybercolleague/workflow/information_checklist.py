@@ -840,6 +840,10 @@ def _actionable_task_text(text: str) -> str:
         r"(?:你|您)(?:在|还在)听(?:吗|吧)?",
         r"(?:先)?别回答(?:我)?",
         r"我接下来(?:说|讲)(?:一下)?",
+        # Assignment framing describes the conversation, not the requested
+        # artifact.  Real speech often arrives as separate chunks such as
+        # “我现在派给你一个任务” and “派给你一个任务就是输出 Word”.
+        r"(?:我)?(?:现在)?(?:要)?(?:给你)?(?:派|布置|安排|交代)(?:给你)?(?:一个|一项|这项)?任务(?:就是|是)?",
     )
     actionable: list[str] = []
     for clause in clauses:
@@ -862,6 +866,13 @@ def _actionable_task_text(text: str) -> str:
                     normalized = next_value
                     changed = True
                     break
+        # Spoken end-of-turn markers cannot become document subject matter.
+        normalized = re.sub(
+            r"[\s,，:：-]*(?:我说完了|说完了|结束了?|以上)$",
+            "",
+            normalized,
+            flags=re.IGNORECASE,
+        ).strip()
         if not normalized or any(
             re.fullmatch(pattern, normalized, flags=re.IGNORECASE) for pattern in meta_patterns
         ):
