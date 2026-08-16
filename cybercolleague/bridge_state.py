@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from cybercolleague.workflow import (
 STATE_VERSION = 2
 MAX_SAVED_SESSIONS = 128
 MAX_HISTORY_MESSAGES = 100
+MAX_INTAKE_TRACES = 256
 LEGACY_LISTENING_PLACEHOLDER = "我在听，你继续。"
 
 
@@ -97,6 +99,8 @@ class BridgeStateStore:
             live._intake_segment_count = int(
                 data.get("intake_segment_count", len(live._active_intake_segments))
             )
+            live._intake_trace_id = str(data.get("intake_trace_id", "")).strip()
+            live._intake_trace_started_at = str(data.get("intake_trace_started_at", "")).strip()
             reset_assessment = getattr(live, "_reset_intake_assessment", None)
             if callable(reset_assessment):
                 reset_assessment()
@@ -125,6 +129,8 @@ class BridgeStateStore:
             "last_attached_capture_id": live._last_attached_capture_id,
             "active_intake_segments": list(getattr(live, "_active_intake_segments", [])),
             "intake_segment_count": int(getattr(live, "_intake_segment_count", 0)),
+            "intake_trace_id": str(getattr(live, "_intake_trace_id", "")),
+            "intake_trace_started_at": str(getattr(live, "_intake_trace_started_at", "")),
         }
         temporary.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True),
@@ -133,6 +139,33 @@ class BridgeStateStore:
         temporary.chmod(0o600)
         temporary.replace(path)
         self._prune()
+        return path
+
+    def append_intake_trace(self, trace_id: str, event: dict[str, Any]) -> Path:
+        """Append one immutable, human-readable event for a live intake round."""
+        safe_id = "".join(char for char in trace_id if char.isalnum() or char in "-_")[:100]
+        if not safe_id:
+            raise ValueError("missing intake trace id")
+        trace_root = self.root / "intake-runs"
+        trace_root.mkdir(parents=True, exist_ok=True)
+        with suppress(OSError):
+            trace_root.chmod(0o700)
+        path = trace_root / f"{safe_id}.jsonl"
+        payload = {
+            "recorded_at": datetime.now(UTC).isoformat(),
+            **event,
+        }
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n")
+        path.chmod(0o600)
+        traces = sorted(
+            trace_root.glob("*.jsonl"),
+            key=lambda item: item.stat().st_mtime,
+            reverse=True,
+        )
+        for stale in traces[MAX_INTAKE_TRACES:]:
+            with suppress(OSError):
+                stale.unlink()
         return path
 
     def _path(self, session_key: str) -> Path:

@@ -6,12 +6,101 @@ import json
 import sys
 from collections import OrderedDict
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from cybercolleague.memory import MemoryConfig, MemoryConsolidator
 
 ChunkWriter = Callable[[dict[str, Any]], None]
+
+_INTAKE_TRACE_METHODS = {
+    "voice_capture_start",
+    "voice_capture_chunk",
+    "voice_capture_stop",
+    "intake_answer_chunk",
+    "intake_snapshot",
+    "intake_finalize",
+    "brain_handoff",
+    "execution_reply_record",
+}
+
+
+def _intake_trace_event(
+    session_key: str,
+    live: Any,
+    method: str,
+    result: dict[str, Any],
+) -> dict[str, Any]:
+    """Build a compact audit event explaining one intake round's decisions."""
+    segments = [
+        str(segment).strip()
+        for segment in getattr(live, "_active_intake_segments", [])
+        if str(segment).strip()
+    ]
+    checklist = getattr(live, "checklist", None)
+    slots: list[dict[str, str]] = []
+    if checklist is not None:
+        for slot in getattr(checklist, "slots", []):
+            value = str(getattr(slot, "value", "") or "")
+            if str(getattr(slot, "key", "")) == "reference" and value:
+                value = "[screen/reference captured]"
+            slots.append(
+                {
+                    "key": str(getattr(slot, "key", "")),
+                    "status": str(getattr(getattr(slot, "status", ""), "value", "")),
+                    "description": str(getattr(slot, "description", ""))[:300],
+                    "value": value[:500],
+                }
+            )
+    event_names = {
+        "voice_capture_start": "intake_started",
+        "voice_capture_chunk": "speech_ingested",
+        "voice_capture_stop": "listening_stopped",
+        "intake_answer_chunk": "clarification_answer_ingested",
+        "intake_snapshot": "readiness_snapshot",
+        "intake_finalize": "first_round_decision",
+        "brain_handoff": "execution_started",
+        "execution_reply_record": "execution_finished",
+    }
+    event: dict[str, Any] = {
+        "event": event_names.get(method, method),
+        "method": method,
+        "session_key": session_key.strip()[:200] or "default",
+        "started_at": str(getattr(live, "_intake_trace_started_at", "")),
+        "spoken_segments": segments,
+        "inferred_goal": str(getattr(getattr(live, "session", None), "work", None).goal)
+        if getattr(getattr(live, "session", None), "work", None) is not None
+        else "",
+        "checklist_slots": slots,
+    }
+    heard = result.get("segments")
+    if isinstance(heard, list):
+        event["new_segments"] = [str(segment) for segment in heard if str(segment).strip()]
+    for key in (
+        "reply",
+        "checklist_ready",
+        "remaining_questions",
+        "readiness_confidence",
+        "persisted",
+    ):
+        if key in result:
+            event[key] = result[key]
+    questions = [
+        str(question).strip()
+        for question in getattr(live, "_intake_questions", [])
+        if str(question).strip()
+    ]
+    if questions:
+        event["blocking_questions"] = questions[:2]
+    if method == "intake_finalize":
+        event["decision"] = (
+            "ask_first_round_question"
+            if int(result.get("remaining_questions", 0) or 0) > 0
+            else "ready_to_execute"
+        )
+    return event
 
 
 class _ProvidedScreenTextExtractor:
@@ -77,6 +166,30 @@ class BridgeSession:
             return f"CyberColleague state could not be saved: {exc}"
         return ""
 
+    def record_intake_event(
+        self,
+        session_key: str,
+        state_dir: str,
+        live: Any,
+        method: str,
+        result: dict[str, Any],
+    ) -> str:
+        """Persist an immutable decision trail without affecting the live request."""
+        trace_id = str(getattr(live, "_intake_trace_id", "")).strip()
+        if not trace_id or method not in _INTAKE_TRACE_METHODS:
+            return ""
+        store = self._state_store(state_dir)
+        if store is None:
+            return ""
+        try:
+            store.append_intake_trace(
+                trace_id,
+                _intake_trace_event(session_key, live, method, result),
+            )
+        except Exception as exc:  # noqa: BLE001 - diagnostics are best effort.
+            return f"CyberColleague intake trace could not be saved: {exc}"
+        return ""
+
     def _state_store(self, state_dir: str):
         if not state_dir.strip():
             return None
@@ -134,6 +247,15 @@ def handle_request(
         warning = session.persist_live(session_key, state_dir, live)
         if warning and isinstance(result, dict):
             result["persistence_warning"] = warning
+        trace_warning = session.record_intake_event(
+            session_key,
+            state_dir,
+            live,
+            method,
+            result,
+        )
+        if trace_warning and isinstance(result, dict):
+            result["trace_warning"] = trace_warning
     return {"id": request_id, "ok": True, "result": result}
 
 
@@ -184,6 +306,9 @@ def _dispatch(
             # a new assignment to the previous task's checklist and goal.
             live.reset_task()
         voice_input = _desktop_voice_input(live)
+        started_at = datetime.now(UTC)
+        live._intake_trace_id = f"{started_at.strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:12]}"
+        live._intake_trace_started_at = started_at.isoformat()
         live.begin_intake_round()
         live._intake_segment_count = 0
         live._active_intake_segments = []

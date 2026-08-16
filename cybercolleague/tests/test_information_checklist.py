@@ -349,6 +349,23 @@ def test_spoken_addressee_does_not_become_word_content():
     assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
 
 
+def test_opening_chatter_and_cross_language_asr_noise_do_not_fill_word_content():
+    """Match the four segments captured in the second real-device regression."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = (
+        "您要请理解我现在说的话。\n。\n你现在在我桌面输出一个Word文档。\n네, 유정우 졸대야."
+    )
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert assessment.inferred_goal == "你现在在我桌面输出一个Word文档"
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+
+
 def test_possessive_pronoun_still_counts_as_real_word_content():
     """Removing an imperative addressee must not erase a genuine subject."""
     engine = ChecklistEngine(chat_model=FakeChat(""))

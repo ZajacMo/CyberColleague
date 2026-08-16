@@ -44,6 +44,8 @@ def test_bridge_state_round_trips_workflow_checklist_and_history(tmp_path):
     ]
     original._active_intake_segments = ["First segment", "第二段"]
     original._intake_segment_count = 2
+    original._intake_trace_id = "20260816T080000Z-testtrace"
+    original._intake_trace_started_at = "2026-08-16T08:00:00+00:00"
     store = BridgeStateStore(tmp_path)
 
     path = store.save("agent:session-1", original)
@@ -56,6 +58,32 @@ def test_bridge_state_round_trips_workflow_checklist_and_history(tmp_path):
     assert restored.history[-1].content == "I will verify the baseline first."
     assert restored._active_intake_segments == ["First segment", "第二段"]
     assert restored._intake_segment_count == 2
+    assert restored._intake_trace_id == "20260816T080000Z-testtrace"
+    assert restored._intake_trace_started_at == "2026-08-16T08:00:00+00:00"
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_bridge_state_appends_immutable_intake_trace_events(tmp_path):
+    """Each test round retains its own chronological decision history."""
+    store = BridgeStateStore(tmp_path)
+
+    path = store.append_intake_trace(
+        "20260816T080000Z-testtrace",
+        {"event": "speech_ingested", "spoken_segments": ["输出一个 Word 文档"]},
+    )
+    store.append_intake_trace(
+        "20260816T080000Z-testtrace",
+        {"event": "first_round_decision", "decision": "ask_first_round_question"},
+    )
+
+    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert [event["event"] for event in events] == [
+        "speech_ingested",
+        "first_round_decision",
+    ]
+    assert events[0]["spoken_segments"] == ["输出一个 Word 文档"]
+    assert events[1]["decision"] == "ask_first_round_question"
+    assert all(event["recorded_at"] for event in events)
     assert path.stat().st_mode & 0o777 == 0o600
 
 

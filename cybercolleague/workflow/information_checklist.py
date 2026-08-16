@@ -835,6 +835,7 @@ def _actionable_task_text(text: str) -> str:
         r"(?:(?:hi|hello|hallo|hey)\b|你好|您好|喂)",
         r"(?:你|您)?(?:能|可以)?听(?:到|见|懂)?我(?:说话)?(?:吗|吧)?",
         r"请听我说话(?:吧)?",
+        r"(?:你|您)?(?:要)?请(?:先)?理解我(?:现在)?说的?(?:这些)?话(?:吧)?",
         r"(?:我)?(?:现在)?开始(?:说|讲)(?:了|吧)?",
         r"(?:你|您)(?:在|还在)听(?:吗|吧)?",
         r"(?:先)?别回答(?:我)?",
@@ -863,6 +864,14 @@ def _actionable_task_text(text: str) -> str:
                     break
         if not normalized or any(
             re.fullmatch(pattern, normalized, flags=re.IGNORECASE) for pattern in meta_patterns
+        ):
+            continue
+        # The supported intake languages are Chinese and English. Whisper can
+        # occasionally hallucinate a short Korean/Japanese phrase from silence
+        # after the user has finished speaking. An isolated unsupported-script
+        # clause must never fill a task gap and trigger execution.
+        if re.search(r"[\u3040-\u30ff\uac00-\ud7af]", normalized) and not re.search(
+            r"[\u3400-\u9fff]", normalized
         ):
             continue
         if _is_intake_interaction_feedback(normalized):
@@ -1069,6 +1078,10 @@ def _has_artifact_subject(text: str) -> bool:
     """Return whether a format request also says what belongs in the artifact."""
     residue = text.lower()
     cleanup_patterns = (
+        # Remove a leading spoken addressee/location frame before the command,
+        # e.g. “你现在在我桌面输出一个 Word”. It describes where/how to act,
+        # not what the document should contain.
+        r"^(?:你|您)?(?:现在)?(?:在)?(?:我(?:的)?)?(?:桌面(?:上)?)?",
         r"\b(?:word|docx?|pdf|pptx?|powerpoint|xlsx?|excel|markdown)\b",
         r"(?:word|pdf|markdown)\s*(?:文档|文件)?",
         r"(?:文档|文件|演示文稿|幻灯片|工作簿|电子表格|表格)",

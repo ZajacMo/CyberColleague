@@ -82,6 +82,8 @@ class LiveSession:
     _active_intake_segments: list[str] = field(default_factory=list, init=False)
     _intake_segment_count: int = field(default=0, init=False)
     _voice_capture_source: str = field(default="", init=False)
+    _intake_trace_id: str = field(default="", init=False)
+    _intake_trace_started_at: str = field(default="", init=False)
 
     def start(self) -> None:
         """Start background screen observation when configured."""
@@ -111,6 +113,8 @@ class LiveSession:
         self._active_intake_segments.clear()
         self._intake_segment_count = 0
         self._voice_capture_source = ""
+        self._intake_trace_id = ""
+        self._intake_trace_started_at = ""
         if self.scheduler is not None:
             self.scheduler.ingestor.session = self.session
 

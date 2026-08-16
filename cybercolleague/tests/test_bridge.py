@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from cybercolleague.agent import ChatMessage, ChatModel
 from cybercolleague.bridge import BridgeSession, handle_line, handle_request
 from cybercolleague.workflow import ChecklistEngine, LiveSession, WorkflowSession
@@ -191,6 +193,52 @@ def test_renderer_microphone_chunks_bypass_python_device_capture(monkeypatch):
     assert chunk["result"]["pending_intake"] >= 0
     assert stopped["result"]["transcript"] == "这里是中文 and this is English"
     assert stopped["result"]["transcribed"] is True
+
+
+def test_real_intake_round_writes_spoken_segments_and_decision_trace(monkeypatch, tmp_path):
+    """A failed first-round judgment remains inspectable after current state changes."""
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+    bridge = _offline_bridge()
+    request_context = {"session_key": "desktop:primary", "state_dir": str(tmp_path)}
+
+    handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "voice_capture_start",
+            "params": {"source": "renderer"},
+            **request_context,
+        },
+    )
+    bridge.get_live("desktop:primary", state_dir=str(tmp_path))._active_intake_segments = [
+        "您要请理解我现在说的话。",
+        "你现在在我桌面输出一个Word文档。",
+        "네, 유정우 졸대야.",
+    ]
+    finalized = handle_request(
+        bridge,
+        {"id": 2, "method": "intake_finalize", "params": {}, **request_context},
+    )
+
+    assert finalized["result"]["checklist_ready"] is False
+    assert finalized["result"]["remaining_questions"] == 1
+    trace_files = list((tmp_path / "intake-runs").glob("*.jsonl"))
+    assert len(trace_files) == 1
+    events = [json.loads(line) for line in trace_files[0].read_text(encoding="utf-8").splitlines()]
+    assert events[-1]["event"] == "first_round_decision"
+    assert events[-1]["decision"] == "ask_first_round_question"
+    assert events[-1]["spoken_segments"][-1] == "네, 유정우 졸대야."
+    assert events[-1]["blocking_questions"] == ["这个 Word 文档需要整理或记录哪些内容？"]
 
 
 def test_spoken_intake_answer_stays_in_the_current_task(monkeypatch):
