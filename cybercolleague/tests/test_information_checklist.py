@@ -422,6 +422,36 @@ def test_current_open_material_is_not_mistaken_for_an_unresolved_prior_reference
     assert assessment.blocking_questions == []
 
 
+def test_later_clarification_fills_an_unresolved_prior_reference():
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    checklist = engine.build_checklist_local("")
+
+    assessment = engine.assess_execution_readiness(
+        checklist,
+        transcript=(
+            "把我刚刚说的那个方案整理成一份文档放到桌面。\n"
+            "我说的那个方案就是把我所说的所有内容整理到 Word 文档里面。"
+        ),
+    )
+
+    assert assessment.ready is True
+    assert assessment.blocking_questions == []
+
+
+def test_vague_follow_up_does_not_fill_an_unresolved_prior_reference():
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    checklist = engine.build_checklist_local("")
+
+    assessment = engine.assess_execution_readiness(
+        checklist,
+        transcript="把我刚刚说的那个方案整理成文档。\n那个方案就是之前的。",
+    )
+
+    assert assessment.ready is False
+    assert len(assessment.blocking_questions) == 1
+    assert "那个方案" in assessment.blocking_questions[0]
+
+
 @pytest.mark.parametrize(
     ("transcript", "question_fragment"),
     [

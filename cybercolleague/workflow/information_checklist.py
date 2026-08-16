@@ -1026,7 +1026,26 @@ def _unresolved_prior_reference(text: str) -> str:
         flags=re.IGNORECASE,
     )
     if chinese_match:
-        return re.sub(r"\s+", "", chinese_match.group(1))
+        reference = re.sub(r"\s+", "", chinese_match.group(1))
+        # A clarification answer is appended to the original intake transcript.
+        # Do not keep treating the first mention as unresolved when a later turn
+        # explicitly defines it (for example: “那个方案就是把所有话整理到 Word”).
+        # This is intentionally reference-agnostic so the same fill-the-gap flow
+        # works for plans, materials, documents, projects, and other task objects.
+        later_text = text[chinese_match.end() :]
+        reference_noun_match = re.search(r"(?:方案|计划|内容|材料|文档|文件|项目|东西)$", reference)
+        reference_noun = reference_noun_match.group(0) if reference_noun_match else reference
+        definition = re.search(
+            rf"(?:我(?:刚才|刚刚|之前)?说的)?"
+            rf"(?:那个|这个|那份|这份)?\s*{re.escape(reference_noun)}\s*"
+            r"(?:指的是|具体(?:是|指)|就是|是)\s*"
+            r"([^\n。！？!?]{2,})",
+            later_text,
+            flags=re.IGNORECASE,
+        )
+        if definition and _has_meaningful_reference_definition(definition.group(1)):
+            return ""
+        return reference
 
     english_match = re.search(
         r"\b((?:that|the|this)\s+(?:plan|proposal|idea|document|file|project|material))"
@@ -1038,6 +1057,18 @@ def _unresolved_prior_reference(text: str) -> str:
     if english_match:
         return " ".join(english_match.group(1).split())
     return ""
+
+
+def _has_meaningful_reference_definition(value: str) -> bool:
+    """Return whether a clarification supplies usable content, not a deferral."""
+    normalized = re.sub(r"\s+", "", value).strip("，,；;：:")
+    if len(normalized) < 2:
+        return False
+    vague_only = (
+        r"(?:那个|这个|它|之前的|刚才的|刚刚的)",
+        r"(?:不知道|不清楚|没想好|还没定|之后再说|以后再说)",
+    )
+    return not any(re.fullmatch(pattern, normalized) for pattern in vague_only)
 
 
 def _contextual_unknown_blocker(transcript: str) -> str:

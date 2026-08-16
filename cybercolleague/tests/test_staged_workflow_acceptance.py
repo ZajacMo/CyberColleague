@@ -412,6 +412,75 @@ def test_new_voice_task_asks_about_an_unresolved_prior_reference_even_with_scree
     assert "打开对应材料" in finalized["reply"]
 
 
+def test_spoken_clarification_fills_the_prior_reference_without_repeating_question(
+    monkeypatch,
+) -> None:
+    """The first-round voice answer must close the gap it was asked about."""
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+
+        def transcribe_file(self, audio_path: str) -> str:
+            if audio_path == "/tmp/task.wav":
+                return "把我刚刚说的那个方案整理成一份文档放到桌面"
+            return "我说的那个方案就是把我所说的所有内容整理到 Word 文档里面"
+
+    chat = OfflineChat()
+    live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=chat,
+        checklist_engine=ChecklistEngine(chat_model=chat),
+        scheduler=None,
+        attach_screen=False,
+    )
+    bridge = BridgeSession(live=live)
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input",
+        lambda _live: FakeVoiceInput(),
+    )
+
+    handle_request(
+        bridge,
+        {"id": 1, "method": "voice_capture_start", "params": {"source": "renderer"}},
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/task.wav", "source": "renderer"},
+        },
+    )
+    first = handle_request(
+        bridge,
+        {"id": 3, "method": "intake_finalize", "params": {}},
+    )["result"]
+    assert first["remaining_questions"] == 1
+    assert "那个方案" in first["reply"]
+
+    answer = handle_request(
+        bridge,
+        {
+            "id": 4,
+            "method": "intake_answer_chunk",
+            "params": {"path": "/tmp/answer.wav"},
+        },
+    )["result"]
+    assert "所有内容整理到 Word 文档" in answer["transcript"]
+
+    second = handle_request(
+        bridge,
+        {"id": 5, "method": "intake_finalize", "params": {}},
+    )["result"]
+    assert second["remaining_questions"] == 0
+    assert second["checklist_ready"] is True
+    assert "那个方案" not in second["reply"]
+
+
 def test_twenty_consecutive_voice_tasks_do_not_leak_old_gaps(monkeypatch) -> None:
     """Repeated new tasks alternate ready/blocked without inheriting prior state."""
 
