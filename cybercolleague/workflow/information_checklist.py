@@ -1073,6 +1073,12 @@ def _has_artifact_subject(text: str) -> bool:
         r"(?:word|pdf|markdown)\s*(?:文档|文件)?",
         r"(?:文档|文件|演示文稿|幻灯片|工作簿|电子表格|表格)",
         r"(?:帮我|请|麻烦|我要|我想要|希望你|需要你|给我)",
+        # Spoken instructions are often transcribed as “你输出一个 Word” or
+        # “你帮我做一个 PDF”.  Here “你” is the addressee, not the artifact's
+        # subject.  Restrict removal to a pronoun immediately followed by an
+        # action so content such as “把你的课程要求整理成 Word” stays intact.
+        r"(?:你|您)(?=(?:来|帮我|给我)?(?:写|生成|创建|制作|输出|导出|保存|交付|做成|整理成|记录到|放到))",
+        r"(?:来|帮我|给我)(?=(?:写|生成|创建|制作|输出|导出|保存|交付|做成|整理成|记录到|放到))",
         r"(?:写|生成|创建|制作|输出|导出|保存|交付|做成|整理成|记录到|放到)",
         r"(?:一个|一份|这个|这份|最终|最后|到我的桌面|到桌面|在桌面|桌面上)",
         r"(?:格式|排版|样式|细节)?(?:你自己|由你|都由你)(?:决定|看着办)",

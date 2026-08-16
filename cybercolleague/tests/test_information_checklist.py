@@ -334,6 +334,35 @@ def test_bilingual_greeting_does_not_fill_word_content_gap():
     assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
 
 
+def test_spoken_addressee_does_not_become_word_content():
+    """Match the exact imperative phrasing emitted by the real ASR pipeline."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "你好,请听我说话。你输出一个Word文档保存到桌面,格式你自己决定。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert assessment.inferred_goal == "你输出一个Word文档保存到桌面,格式你自己决定"
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+
+
+def test_possessive_pronoun_still_counts_as_real_word_content():
+    """Removing an imperative addressee must not erase a genuine subject."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "把你的课程要求整理成 Word 文档，保存到桌面。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal=transcript, slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is True
+    assert assessment.blocking_questions == []
+
+
 def test_unpunctuated_opening_chatter_does_not_fill_word_content_gap():
     """STT may join greetings and the assignment into one sentence."""
     engine = ChecklistEngine(chat_model=FakeChat(""))
