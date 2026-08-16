@@ -18,10 +18,6 @@ from cybercolleague.config import get_settings
 logger = logging.getLogger(__name__)
 
 _TRADITIONAL_TO_SIMPLIFIED = OpenCC("t2s")
-_SIMPLIFIED_CHINESE_PROMPT = (
-    "只转写普通话、中文和英文。中文必须使用简体中文，保留原本出现的英文术语、"
-    "代码名称和缩写。不要猜测静音、噪声或其他语言；无法确定时返回空文本。"
-)
 _MEANINGFUL_BILINGUAL_TEXT = re.compile(r"[A-Za-z0-9\u3400-\u4DBF\u4E00-\u9FFF]")
 _UNSUPPORTED_SCRIPT = re.compile(
     "["
@@ -128,8 +124,16 @@ class OpenAIWhisperSTT(SpeechToText):
             ).encode(),
             (
                 f"--{boundary}\r\n"
-                'Content-Disposition: form-data; name="prompt"\r\n\r\n'
-                f"{_SIMPLIFIED_CHINESE_PROMPT}\r\n"
+                'Content-Disposition: form-data; name="response_format"\r\n\r\n'
+                "verbose_json\r\n"
+            ).encode(),
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="temperature"\r\n\r\n0\r\n'
+            ).encode(),
+            (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="timestamp_granularities[]"\r\n\r\n'
+                "segment\r\n"
             ).encode(),
             (
                 f"--{boundary}\r\n"
@@ -169,8 +173,33 @@ def _extract_transcript_text(body: str) -> str:
         data = json.loads(body)
     except Exception:  # noqa: BLE001
         return ""
-    text = data.get("text") if isinstance(data, dict) else ""
+    if not isinstance(data, dict) or not _transcription_is_reliable(data):
+        return ""
+    text = data.get("text")
     return text.strip() if isinstance(text, str) else ""
+
+
+def _transcription_is_reliable(data: dict[str, object]) -> bool:
+    """Reject only clearly silent or unusable verbose transcription results."""
+    raw_segments = data.get("segments")
+    if not isinstance(raw_segments, list) or not raw_segments:
+        return True
+    segments = [segment for segment in raw_segments if isinstance(segment, dict)]
+    if not segments:
+        return True
+    no_speech = [
+        float(value)
+        for segment in segments
+        if isinstance((value := segment.get("no_speech_prob")), (int, float))
+    ]
+    if no_speech and all(probability >= 0.8 for probability in no_speech):
+        return False
+    log_probabilities = [
+        float(value)
+        for segment in segments
+        if isinstance((value := segment.get("avg_logprob")), (int, float))
+    ]
+    return not (log_probabilities and all(probability <= -1.5 for probability in log_probabilities))
 
 
 def _to_simplified_chinese(text: str) -> str:

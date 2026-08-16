@@ -367,6 +367,66 @@ def test_assignment_framing_and_end_marker_do_not_become_word_content():
     assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
 
 
+def test_current_real_device_task_frame_and_destination_do_not_become_content():
+    """Match the latest trace while protecting the general semantic rule."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+    transcript = "你好！我现在给你派一个任务。这个任务就是你在桌面输出一个Word文档。结束。"
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert assessment.confidence == 0.0
+    assert assessment.inferred_goal == "你在桌面输出一个Word文档"
+    assert assessment.blocking_questions == ["这个 Word 文档需要整理或记录哪些内容？"]
+
+
+@pytest.mark.parametrize(
+    ("transcript", "question_fragment"),
+    [
+        ("这个任务就是在桌面生成一个 PDF 文件。", "PDF 文件需要包含哪些内容"),
+        ("这项任务是给我制作一份 PowerPoint。", "演示文稿要讲什么主题"),
+        ("本次任务要求在桌面创建一个 Excel 表格。", "表格需要记录哪些数据"),
+        ("Your task is to create a Markdown document on the desktop.", "content"),
+    ],
+)
+def test_task_frames_actions_formats_and_destinations_never_count_as_subjects(
+    transcript: str,
+    question_fragment: str,
+):
+    """The gap detector generalizes across formats and both intake languages."""
+    assessment = ChecklistEngine(chat_model=FakeChat("")).assess_execution_readiness(
+        InformationChecklist(goal="", slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is False
+    assert assessment.confidence == 0.0
+    assert question_fragment.lower() in assessment.blocking_questions[0].lower()
+
+
+@pytest.mark.parametrize(
+    "transcript",
+    [
+        "这个任务就是把老师的课程要求整理成 Word 文档并保存到桌面。",
+        "这项任务是制作一份面向新生介绍实验室的 PowerPoint。",
+        "本次任务要求创建一个记录姓名、学号和成绩的 Excel 表格。",
+        "Your task is to create a Markdown summary of today's design review.",
+    ],
+)
+def test_task_frames_preserve_real_artifact_subjects(transcript: str):
+    """Removing instruction scaffolding must not erase actual content."""
+    assessment = ChecklistEngine(chat_model=FakeChat("")).assess_execution_readiness(
+        InformationChecklist(goal=transcript, slots=[]),
+        transcript=transcript,
+    )
+
+    assert assessment.ready is True
+    assert assessment.blocking_questions == []
+
+
 def test_opening_chatter_and_cross_language_asr_noise_do_not_fill_word_content():
     """Match the four segments captured in the second real-device regression."""
     engine = ChecklistEngine(chat_model=FakeChat(""))

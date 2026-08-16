@@ -844,6 +844,12 @@ def _actionable_task_text(text: str) -> str:
         # artifact.  Real speech often arrives as separate chunks such as
         # “我现在派给你一个任务” and “派给你一个任务就是输出 Word”.
         r"(?:我)?(?:现在)?(?:要)?(?:给你)?(?:派|布置|安排|交代)(?:给你)?(?:一个|一项|这项)?任务(?:就是|是)?",
+        # Separate the task-introduction frame from the actual assignment.
+        # This applies across artifact types: “这个任务就是在桌面生成 PDF”
+        # carries an action, format and destination, but still no subject.
+        r"(?:(?:这个|这项|本次|当前)?任务)(?:就是|是|要求(?:是)?|内容(?:是|为)?|目标(?:是|为)?)?",
+        r"(?:(?:your|the|this)\s+)?(?:task|assignment)(?:\s+(?:is(?:\s+to)?|requires?|will\s+be))?",
+        r"\b(?:on|to|in)\s+(?:(?:my|the)\s+)?desktop\b",
     )
     actionable: list[str] = []
     for clause in clauses:
@@ -1087,15 +1093,23 @@ def _question_addresses_contextual_gap(
 
 def _has_artifact_subject(text: str) -> bool:
     """Return whether a format request also says what belongs in the artifact."""
-    residue = text.lower()
+    # Work from the assignment rather than the surrounding conversation. This
+    # prevents greetings, “the task is…”, destination phrases and turn-ending
+    # words from impersonating document content when the model is unavailable.
+    residue = _actionable_task_text(text).lower()
     cleanup_patterns = (
         # Remove a leading spoken addressee/location frame before the command,
         # e.g. “你现在在我桌面输出一个 Word”. It describes where/how to act,
         # not what the document should contain.
-        r"^(?:你|您)?(?:现在)?(?:在)?(?:我(?:的)?)?(?:桌面(?:上)?)?",
+        r"^(?:请|麻烦)?(?:你|您)(?:现在)?(?:在(?:我(?:的)?)?桌面(?:上)?)?",
+        r"^(?:请|麻烦)?(?:现在)?在(?:我(?:的)?)?桌面(?:上)?",
+        r"(?:(?:这个|这项|本次|当前)?任务)(?:就是|是|要求(?:是)?|内容(?:是|为)?|目标(?:是|为)?)?",
+        r"(?:(?:your|the|this)\s+)?(?:task|assignment)(?:\s+(?:is(?:\s+to)?|requires?|will\s+be))?",
+        r"\b(?:on|to|in)\s+(?:(?:my|the)\s+)?desktop\b",
         r"\b(?:word|docx?|pdf|pptx?|powerpoint|xlsx?|excel|markdown)\b",
         r"(?:word|pdf|markdown)\s*(?:文档|文件)?",
         r"(?:文档|文件|演示文稿|幻灯片|工作簿|电子表格|表格)",
+        r"\b(?:document|file|presentation|slide\s+deck|workbook|spreadsheet|table)\b",
         r"(?:帮我|请|麻烦|我要|我想要|希望你|需要你|给我)",
         # Spoken instructions are often transcribed as “你输出一个 Word” or
         # “你帮我做一个 PDF”.  Here “你” is the addressee, not the artifact's
@@ -1104,7 +1118,9 @@ def _has_artifact_subject(text: str) -> bool:
         r"(?:你|您)(?=(?:来|帮我|给我)?(?:写|生成|创建|制作|输出|导出|保存|交付|做成|整理成|记录到|放到))",
         r"(?:来|帮我|给我)(?=(?:写|生成|创建|制作|输出|导出|保存|交付|做成|整理成|记录到|放到))",
         r"(?:写|生成|创建|制作|输出|导出|保存|交付|做成|整理成|记录到|放到)",
+        r"\b(?:write|generate|create|make|export|save|deliver|produce|put)\b",
         r"(?:一个|一份|这个|这份|最终|最后|到我的桌面|到桌面|在桌面|桌面上)",
+        r"\b(?:a|an|one|final)\b",
         r"(?:格式|排版|样式|细节)?(?:你自己|由你|都由你)(?:决定|看着办)",
         r"(?:其他|其余)(?:细节)?(?:你决定|都可以)",
         r"(?:随便|默认即可|按默认|简洁一点|正式一点|美观一点|不要太长)",
@@ -1114,6 +1130,8 @@ def _has_artifact_subject(text: str) -> bool:
     for pattern in cleanup_patterns:
         residue = re.sub(pattern, " ", residue, flags=re.IGNORECASE)
     residue = re.sub(r"[\s，。！？!?；;、:：/\\._-]+", "", residue)
+    if residue in {"你", "您", "我", "给我", "就是", "内容", "结果", "任务"}:
+        return False
     return len(residue) >= 2
 
 
@@ -1226,6 +1244,8 @@ def _looks_like_concrete_deliverable(text: str) -> bool:
         "pdf",
         "ppt",
         "pptx",
+        "powerpoint",
+        "演示文稿",
         "excel",
         "xlsx",
         "markdown",
@@ -1249,7 +1269,8 @@ def _looks_like_concrete_deliverable(text: str) -> bool:
         re.search(
             r"\b(build|create|write|fix|make|analy[sz]e|implement|give|produce|draft)\b"
             r".{0,80}\b(demo|example|draft|local prototype|minimal prototype|proof of concept|"
-            r"poc|code|script|page|summary|list|table|chart|test case|document|report|result)\b",
+            r"poc|code|script|page|summary|list|table|chart|test case|document|report|result|"
+            r"pdf|word|docx?|pptx?|powerpoint|excel|xlsx?|markdown)\b",
             normalized,
             flags=re.DOTALL,
         )

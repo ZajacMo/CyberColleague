@@ -61,9 +61,40 @@ def test_openai_stt_identifies_desktop_client(monkeypatch, tmp_path):
     assert captured["request"].get_header("User-agent") == "CyberColleague/0.2"
     assert captured["timeout"] == 60
     payload = captured["request"].data.decode("utf-8")
-    assert 'name="prompt"' in payload
-    assert "只转写普通话、中文和英文" in payload
-    assert "无法确定时返回空文本" in payload
+    assert 'name="prompt"' not in payload
+    assert 'name="response_format"' in payload
+    assert "verbose_json" in payload
+    assert 'name="temperature"' in payload
+    assert 'name="timestamp_granularities[]"' in payload
+
+
+def test_openai_stt_rejects_clearly_silent_verbose_result(monkeypatch, tmp_path):
+    """A plausible-looking hallucination from silence must not enter task memory."""
+    audio = tmp_path / "silence.wav"
+    audio.write_bytes(b"RIFF-silence")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return json.dumps(
+                {
+                    "text": "输出一个 Word 文档。",
+                    "segments": [{"text": "输出一个 Word 文档。", "no_speech_prob": 0.96}],
+                }
+            ).encode()
+
+    monkeypatch.setattr(
+        "cybercolleague.voice.stt.request.urlopen",
+        lambda _req, timeout: FakeResponse(),
+    )
+
+    stt = OpenAIWhisperSTT(api_key="sk-test-key", base_url="https://example.test/v1")
+    assert stt.transcribe(str(audio)) == ""
 
 
 def test_transcript_filter_accepts_only_meaningful_chinese_and_english():
