@@ -89,7 +89,7 @@ describe('CyberColleagueManagedExecutor', () => {
       expect.objectContaining({
         name: 'CyberColleague',
         model: 'kimi:kimi-k2',
-        accessiblePaths: [path.join(root, 'cybercolleague')],
+        accessiblePaths: [expect.stringMatching(new RegExp(`^${path.join(root, 'cybercolleague', 'tasks')}/`))],
         allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'],
         configuration: expect.objectContaining({
           cybercolleague_managed: true,
@@ -181,6 +181,8 @@ describe('CyberColleagueManagedExecutor', () => {
       id: 'managed-1',
       type: 'claude-code',
       name: 'CyberColleague',
+      accessiblePaths: [path.join(root, 'cybercolleague', 'tasks', 'previous-task')],
+      allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'],
       configuration: { cybercolleague_managed: true }
     }
     const oldSession = { id: 'old-session', agentId: managedAgent.id, agentType: 'claude-code' }
@@ -200,10 +202,15 @@ describe('CyberColleagueManagedExecutor', () => {
         completion: Promise.resolve({})
       })
     }
+    const updateAgent = vi.fn(async (_id: string, update: Record<string, unknown>) => ({
+      ...managedAgent,
+      ...update
+    }))
     const executor = new CyberColleagueManagedExecutor({
       agents: {
         listAgents: vi.fn().mockResolvedValue({ agents: [managedAgent], total: 1 }),
-        createAgent: vi.fn()
+        createAgent: vi.fn(),
+        updateAgent
       } as never,
       sessions: sessions as never,
       models: { getModels: vi.fn() },
@@ -216,6 +223,12 @@ describe('CyberColleagueManagedExecutor', () => {
 
     expect(sessions.listSessions).not.toHaveBeenCalled()
     expect(sessions.createSession).toHaveBeenCalledWith('managed-1', { name: '主要任务' })
+    expect(updateAgent).toHaveBeenCalledWith(
+      'managed-1',
+      expect.objectContaining({
+        accessiblePaths: [expect.not.stringContaining(path.join('cybercolleague', 'tasks', 'previous-task'))]
+      })
+    )
     expect(messages.createSessionMessage).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'new-session' }),
       expect.objectContaining({ content: '执行刚摄取的任务。' }),

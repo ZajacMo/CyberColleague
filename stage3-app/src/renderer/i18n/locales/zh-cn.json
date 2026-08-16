@@ -4411,6 +4411,12 @@
         "transcribing": "正在理解你的回答"
       },
       "voiceSegmentsCollected": "已收集 {{count}} 段",
+      "voiceSupplement": "用语音补充当前任务",
+      "voiceSupplementFailed": "语音补充没有完成，请重试或使用输入框。",
+      "voiceSupplementListening": "正在听你补充，停顿后自动发送",
+      "voiceSupplementNotRecognized": "没有识别到这次补充，请再说一次。",
+      "voiceSupplementStarting": "正在打开麦克风",
+      "voiceSupplementTranscribing": "正在识别语音补充",
       "voiceTranscriptEmpty": "这次没有识别到语音内容，请确认麦克风后重新开始。",
       "you": "你",
       "yourCamera": "你的摄像头"

@@ -135,6 +135,12 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.stopIntake': '结束信息摄取',
     'settings.cyberColleague.title': 'CyberColleague 工作台',
     'settings.cyberColleague.voiceLatestTranscript': '刚刚听到：{{text}}',
+    'settings.cyberColleague.voiceSupplement': '用语音补充当前任务',
+    'settings.cyberColleague.voiceSupplementFailed': '语音补充没有完成，请重试或使用输入框。',
+    'settings.cyberColleague.voiceSupplementListening': '正在听你补充，停顿后自动发送',
+    'settings.cyberColleague.voiceSupplementNotRecognized': '没有识别到这次补充，请再说一次。',
+    'settings.cyberColleague.voiceSupplementStarting': '正在打开麦克风',
+    'settings.cyberColleague.voiceSupplementTranscribing': '正在识别语音补充',
     'settings.cyberColleague.voiceSegmentsCollected': '已收集 {{count}} 段',
     'settings.cyberColleague.voiceTranscriptEmpty': '这次没有识别到语音内容，请确认麦克风后重新开始。'
   }
@@ -347,6 +353,41 @@ describe('CyberColleagueSettings', () => {
       expect(request).toHaveBeenCalledWith('brain_start', { goal: '完成数据结构课程大作业。' }, 'desktop:primary')
     )
     expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('adds a pause-delimited voice supplement to the current task from the composer', async () => {
+    activeOverview = populatedOverview()
+    const stopTrack = vi.fn()
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] })
+      }
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'conversation_voice_chunk') {
+        return Promise.resolve({ transcript: '补充一下，文档给老师看' })
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '用语音补充当前任务' }))
+    await waitFor(() => expect(voiceActivityDetectorOptions).toBeDefined())
+    act(() => voiceActivityDetectorOptions?.onSpeechEnd(new Blob(['audio'], { type: 'audio/wav' })))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'conversation_voice_chunk',
+        expect.objectContaining({ data_url: expect.stringContaining('data:audio/'), mime_type: 'audio/wav' }),
+        'desktop:primary'
+      )
+    )
+    await waitFor(() =>
+      expect(streamChat).toHaveBeenCalledWith('补充一下，文档给老师看', expect.any(Function), 'desktop:primary')
+    )
+    expect(screen.getByText('补充一下，文档给老师看')).toBeInTheDocument()
   })
 
   it('keeps internal intake, material, and research structures out of the user interface', async () => {

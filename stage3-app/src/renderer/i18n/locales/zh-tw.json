@@ -4411,6 +4411,12 @@
         "transcribing": "正在理解你的回答"
       },
       "voiceSegmentsCollected": "已收集 {{count}} 段",
+      "voiceSupplement": "用語音補充目前任務",
+      "voiceSupplementFailed": "語音補充沒有完成，請重試或使用輸入框。",
+      "voiceSupplementListening": "正在聽你補充，停頓後自動傳送",
+      "voiceSupplementNotRecognized": "沒有辨識到這次補充，請再說一次。",
+      "voiceSupplementStarting": "正在開啟麥克風",
+      "voiceSupplementTranscribing": "正在辨識語音補充",
       "voiceTranscriptEmpty": "這次沒有辨識到語音內容，請確認麥克風後重新開始。",
       "you": "你",
       "yourCamera": "你的攝影機"

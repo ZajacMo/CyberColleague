@@ -369,6 +369,35 @@ def test_spoken_execution_answer_is_transcribed_without_reopening_phase_one(monk
     assert bridge.live.pending_intake() == 0
 
 
+def test_spoken_conversation_supplement_does_not_reopen_or_mutate_intake(monkeypatch):
+    """Composer dictation returns text only; normal chat owns the task update."""
+
+    class FakeVoiceInput:
+        def transcribe_file(self, audio_path: str) -> str:
+            assert audio_path == "/tmp/conversation-update.wav"
+            return "补充一下，文档要给老师看"
+
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+    bridge = _bridge()
+    bridge.live._active_intake_segments = ["原始任务"]
+
+    answered = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "conversation_voice_chunk",
+            "params": {"path": "/tmp/conversation-update.wav"},
+        },
+    )
+
+    assert answered["result"]["transcript"] == "补充一下，文档要给老师看"
+    assert bridge.live._active_intake_segments == ["原始任务"]
+    assert bridge.live.history == []
+    assert bridge.live.pending_intake() == 0
+
+
 def test_intake_status_reports_silent_background_understanding(monkeypatch):
     """The desktop can show real per-segment progress without visible replies."""
 

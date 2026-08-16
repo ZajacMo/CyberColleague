@@ -328,6 +328,32 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
+  it('routes composer voice as a current-task supplement', async () => {
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const microphoneAudioSave = vi.fn().mockResolvedValue({
+      path: '/mock/voice/supplement.wav',
+      mime_type: 'audio/wav',
+      bytes: 64
+    })
+    const service = new CyberColleagueService(50, undefined, undefined, undefined, microphoneAudioSave)
+    const audio = { data_url: 'data:audio/wav;base64,YXVkaW8=', mime_type: 'audio/wav' }
+
+    const response = service.request('conversation_voice_chunk', audio, 'desktop:primary')
+    await Promise.resolve()
+    await Promise.resolve()
+    const payload = JSON.parse(bridge.stdin.write.mock.calls[0][0])
+    bridge.stdout.emit('data', Buffer.from('{"id":1,"ok":true,"result":{"transcript":"补充当前任务"}}\n'))
+
+    await expect(response).resolves.toEqual({ transcript: '补充当前任务' })
+    expect(payload).toMatchObject({
+      method: 'conversation_voice_chunk',
+      params: { path: '/mock/voice/supplement.wav', source: 'renderer' },
+      session_key: 'desktop:primary'
+    })
+    service.stop()
+  })
+
   it('routes a spoken clarification through the dedicated intake answer method', async () => {
     const bridge = fakeBridgeProcess()
     mockSpawn.mockReturnValue(bridge)

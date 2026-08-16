@@ -274,6 +274,8 @@ export class CyberColleagueService extends BaseService {
     if (method === 'intake_answer_chunk') return this.ingestMicrophoneAudio(params, sessionKey, 'intake_answer_chunk')
     if (method === 'execution_answer_chunk')
       return this.ingestMicrophoneAudio(params, sessionKey, 'execution_answer_chunk')
+    if (method === 'conversation_voice_chunk')
+      return this.ingestMicrophoneAudio(params, sessionKey, 'conversation_voice_chunk')
     if (method === 'intake_finalize') return this.finalizeIntake(params, sessionKey)
     if (method === 'intake_execute') return this.startIntakeExecution(sessionKey)
     if (method === 'intake_execution_answer') return this.answerIntakeExecution(params, sessionKey)
@@ -603,7 +605,7 @@ export class CyberColleagueService extends BaseService {
   private async ingestMicrophoneAudio(
     params: unknown,
     sessionKey: string | undefined,
-    bridgeMethod: 'voice_capture_chunk' | 'intake_answer_chunk' | 'execution_answer_chunk'
+    bridgeMethod: 'voice_capture_chunk' | 'intake_answer_chunk' | 'execution_answer_chunk' | 'conversation_voice_chunk'
   ): Promise<unknown> {
     if (!isSharedMicrophoneAudio(params)) throw new Error('Shared microphone audio payload is invalid')
     const audio = await this.microphoneAudioSave(resolveBridgeStateDir(), params)

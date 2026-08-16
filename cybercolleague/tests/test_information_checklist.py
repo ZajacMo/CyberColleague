@@ -408,6 +408,22 @@ def test_fresh_task_cannot_resolve_a_reference_to_an_earlier_conversation():
     ]
 
 
+def test_fresh_task_rejects_a_possessive_reference_without_demonstrative():
+    """“我刚刚的方案” is just as unresolved as “刚刚说的那个方案”."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    assessment = engine.assess_execution_readiness(
+        InformationChecklist(goal="", slots=[]),
+        transcript="把我刚刚的方案输出一个文档放在桌面。",
+    )
+
+    assert assessment.ready is False
+    assert assessment.confidence == 0.0
+    assert assessment.blocking_questions == [
+        "你说的“方案”在这轮新任务里还没有具体内容。请直接说明内容，或者打开对应材料。"
+    ]
+
+
 def test_current_open_material_is_not_mistaken_for_an_unresolved_prior_reference():
     """A user can intentionally ground the task in material visible right now."""
     engine = ChecklistEngine(chat_model=FakeChat(""))

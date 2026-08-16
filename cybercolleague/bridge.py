@@ -376,7 +376,11 @@ def _dispatch(
             **({"rejected_segments": rejected} if rejected else {}),
             **live.intake_status(),
         }
-    if method in {"intake_answer_chunk", "execution_answer_chunk"}:
+    if method in {
+        "intake_answer_chunk",
+        "execution_answer_chunk",
+        "conversation_voice_chunk",
+    }:
         audio_path = _required_param_text(params, "path")
         voice_input = _desktop_voice_input(live)
         transcribe_file = getattr(voice_input, "transcribe_file", None)
@@ -513,6 +517,7 @@ def _dispatch(
         live.record_intake_reply(reply)
         return {"reply": reply}
     if method == "brain_reset":
+        _consolidators.pop(_resolve_task_id(live), None)
         live.reset_task()
         return _project_overview(live)
     if method == "start_task":
@@ -1144,11 +1149,10 @@ _consolidators: dict[str, MemoryConsolidator] = {}
 def _memory_consolidator(live: Any) -> MemoryConsolidator:
     """Return (or create) the background memory consolidator for the current task.
 
-    Uses the task goal as a stable key so consolidation survives
-    multiple bridge calls within the same session.
+    Uses the work item's unique ID so two separate tasks with the same wording
+    never inherit one another's consolidated memory.
     """
-    goal = getattr(getattr(getattr(live, "session", None), "work", None), "goal", "")
-    task_key = goal.strip()[:80] or "default"
+    task_key = _resolve_task_id(live)
     if task_key not in _consolidators:
         _consolidators[task_key] = MemoryConsolidator(
             task_id=task_key,

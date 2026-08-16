@@ -492,6 +492,8 @@ class ClaudeCodeService implements AgentServiceInterface {
       | string
       | undefined
     const isAssistant = builtinRole === 'assistant'
+    const isCyberColleagueManaged =
+      (session.configuration as Record<string, unknown> | undefined)?.cybercolleague_managed === true
 
     // For non-Soul, non-Assistant agents we still want the model to know how
     // to use the skills + memory MCP servers we inject for everyone, plus the
@@ -506,7 +508,9 @@ class ClaudeCodeService implements AgentServiceInterface {
     // back into the system prompt so the agent remembers what it learned.
     // Soul agents already get this via `soulSystemPrompt`'s memories section.
     const nonSoulFactsRecall =
-      !soulEnabled && !isAssistant && cwd ? await promptBuilder.buildFactsSection(cwd) : undefined
+      !soulEnabled && !isAssistant && !isCyberColleagueManaged && cwd
+        ? await promptBuilder.buildFactsSection(cwd)
+        : undefined
 
     // Provision built-in agent workspace (copy skills/plugins to working directory)
     if (builtinRole && cwd && !isProvisioned(cwd)) {
@@ -699,16 +703,21 @@ class ClaudeCodeService implements AgentServiceInterface {
     // JOURNAL.jsonl in the agent's workspace. Distinct from the user-opt-in
     // built-in `memory-server` (knowledge graph). Any agent with a stable
     // workspace benefits from this.
-    const workspaceMemoryServer = new WorkspaceMemoryServer(session.agentId)
-    options.mcpServers['agent-memory'] = {
-      type: 'sdk',
-      name: 'agent-memory',
-      instance: workspaceMemoryServer.mcpServer
-    }
-    autoAllowTools.add('mcp__agent-memory__memory')
-    if (Array.isArray(options.allowedTools) && options.allowedTools.length > 0) {
-      if (!options.allowedTools.includes('mcp__agent-memory__*')) {
-        options.allowedTools = [...options.allowedTools, 'mcp__agent-memory__*']
+    // CyberColleague owns a task-scoped memory pipeline in its bridge. The
+    // generic agent workspace is stable across sessions, so exposing it here
+    // would let a brand-new task recall facts from the previous project.
+    if (!isCyberColleagueManaged) {
+      const workspaceMemoryServer = new WorkspaceMemoryServer(session.agentId)
+      options.mcpServers['agent-memory'] = {
+        type: 'sdk',
+        name: 'agent-memory',
+        instance: workspaceMemoryServer.mcpServer
+      }
+      autoAllowTools.add('mcp__agent-memory__memory')
+      if (Array.isArray(options.allowedTools) && options.allowedTools.length > 0) {
+        if (!options.allowedTools.includes('mcp__agent-memory__*')) {
+          options.allowedTools = [...options.allowedTools, 'mcp__agent-memory__*']
+        }
       }
     }
 

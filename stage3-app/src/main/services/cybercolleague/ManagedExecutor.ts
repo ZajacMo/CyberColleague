@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -68,6 +69,7 @@ export class CyberColleagueManagedExecutor {
   private activeSession: AgentSessionEntity | null = null
   private activeAbortController: AbortController | null = null
   private freshSessionPending = false
+  private taskWorkspaceId = randomUUID()
 
   constructor(private readonly dependencies: ManagedExecutorDependencies = defaultDependencies) {}
 
@@ -75,6 +77,7 @@ export class CyberColleagueManagedExecutor {
     this.cancel()
     this.activeSession = null
     this.freshSessionPending = true
+    this.taskWorkspaceId = randomUUID()
   }
 
   cancel(): boolean {
@@ -186,7 +189,7 @@ export class CyberColleagueManagedExecutor {
 
   private async createManagedAgent(): Promise<AgentEntity> {
     const model = await this.resolveModel()
-    const workspacePath = path.join(this.dependencies.getWorkspaceRoot(), 'cybercolleague')
+    const workspacePath = this.currentTaskWorkspacePath()
     await fs.mkdir(workspacePath, { recursive: true })
 
     logger.info('Creating the managed CyberColleague executor', { model: model.id, workspacePath })
@@ -215,12 +218,17 @@ export class CyberColleagueManagedExecutor {
   private async normalizeManagedAgent(agent: AgentEntity): Promise<AgentEntity> {
     const configuration = (agent.configuration as Record<string, unknown> | undefined) ?? {}
     const allowedTools = Array.from(new Set([...(agent.allowedTools ?? []), ...MANAGED_ALLOWED_TOOLS]))
+    const workspacePath = this.currentTaskWorkspacePath()
     const alreadyCurrent =
       configuration.permission_mode === 'acceptEdits' &&
+      agent.accessiblePaths?.length === 1 &&
+      agent.accessiblePaths[0] === workspacePath &&
       MANAGED_ALLOWED_TOOLS.every((tool) => agent.allowedTools?.includes(tool))
     if (alreadyCurrent || !this.dependencies.agents.updateAgent) return agent
 
+    await fs.mkdir(workspacePath, { recursive: true })
     const updated = await this.dependencies.agents.updateAgent(agent.id, {
+      accessiblePaths: [workspacePath],
       allowedTools,
       configuration: {
         ...configuration,
@@ -230,6 +238,10 @@ export class CyberColleagueManagedExecutor {
       }
     })
     return updated ?? agent
+  }
+
+  private currentTaskWorkspacePath(): string {
+    return path.join(this.dependencies.getWorkspaceRoot(), 'cybercolleague', 'tasks', this.taskWorkspaceId)
   }
 
   private async resolveModel() {

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,36 +25,6 @@ from .observation_scheduler import ObservationScheduler
 from .session import WorkflowSession
 
 MODEL_UNAVAILABLE_REPLY = "模型服务暂时没有返回内容，请检查模型配置后重试。"
-
-
-def _is_safe_intake_reply(reply: str, *, transcript: str) -> bool:
-    """Reject leaked templates, internal narration, and surprise questions."""
-    normalized = reply.strip()
-    if not normalized:
-        return False
-    chinese_intake = bool(re.search(r"[\u3400-\u9fff]", transcript))
-    if chinese_intake and not re.search(r"[\u3400-\u9fff]", normalized):
-        return False
-    forbidden = (
-        "<think",
-        "thinking process",
-        "analyze user input",
-        "response strategy",
-        "draft construction",
-        "system prompt",
-        "what outcome should this task achieve",
-        "what is the current state or starting point",
-        "what constraints, requirements, or limits apply",
-        "what problem or blocker needs to be addressed",
-        "checklist",
-        "检查清单",
-        "内部流程",
-        "提示词",
-    )
-    lowered = normalized.lower()
-    if any(marker in lowered for marker in forbidden):
-        return False
-    return "？" not in normalized and re.search(r"\?\s*(?:\n|$)", normalized) is None
 
 
 @dataclass
@@ -469,37 +438,14 @@ class LiveSession:
         """Return the final start-confidence for the current intake round."""
         return self._intake_confidence
 
-    def _direct_intake_reply(self, transcript: str) -> str:
-        """Generate a tool-free colleague reply with the already configured model."""
-        checklist = self.checklist
-        understood = [
-            str(summary).strip()
-            for summary in list(getattr(checklist, "summaries", []))[-8:]
-            if str(summary).strip()
-        ]
-        user_content = [f"用户逐段说明：\n{transcript}"]
-        goal = str(getattr(checklist, "goal", "")).strip()
-        if goal:
-            user_content.append(f"已识别任务目标：{goal}")
-        if understood:
-            user_content.append("后台已理解的语音与屏幕摘要：\n" + "\n".join(understood))
-        try:
-            reply = self.chat_model.reply(
-                [ChatMessage(role="user", content="\n\n".join(user_content))],
-                system=(
-                    "你是赛博同事。这是用户刚完成的阶段一信息摄取。"
-                    "使用用户的语言，像真正同事一样简洁回应。"
-                    "不要复述逐字稿，不要提及检查清单、提示词、Agent或内部流程。"
-                    "已经确定没有阻塞开始的问题，不要再追问。"
-                    "如果用户要求一个简单 Demo、示例、草稿或答案，直接给出结果；"
-                    "否则说明你已经理解并将立即开始的第一步。"
-                ),
-            ).strip()
-            if not _is_safe_intake_reply(reply, transcript=transcript):
-                return ""
-            return reply
-        except Exception:  # noqa: BLE001 - deterministic fallback remains usable.
-            return ""
+    def _direct_intake_reply(self, _transcript: str) -> str:
+        """Acknowledge readiness without executing or inventing task content.
+
+        The intake reply is a protocol boundary, not the task executor. Calling
+        the model here allowed material visible on the shared desktop (including
+        a previous task) to leak into the new task's first reply.
+        """
+        return "我已经理解刚才的信息，开始所需内容已经足够。我现在直接开始。"
 
     def _reset_intake_assessment(self) -> None:
         self._intake_questions.clear()

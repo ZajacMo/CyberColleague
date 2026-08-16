@@ -7,6 +7,7 @@ import { type FC, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SettingGroup, SettingsContentColumn, SettingTitle } from '.'
+import { CyberColleagueComposerVoice } from './CyberColleagueComposerVoice'
 import {
   type ConversationActivity,
   ConversationComposer,
@@ -457,6 +458,15 @@ const CyberColleagueSettings: FC = () => {
           onSend={() => void sendConversationMessage()}
           sending={chatLoading}
           disabled={ready === false || Boolean(voiceQuestion)}
+          leadingAction={
+            <CyberColleagueComposerVoice
+              disabled={
+                ready === false || chatLoading || Boolean(voiceQuestion) || newTaskPending || !overview.goal.trim()
+              }
+              onError={setError}
+              onTranscript={(transcript) => sendConversationMessage(transcript)}
+            />
+          }
         />
       </SettingGroup>
     </SettingsContentColumn>
