@@ -458,7 +458,7 @@ const CyberColleagueSettings: FC = () => {
           onSend={() => void sendConversationMessage()}
           sending={chatLoading}
           disabled={ready === false || Boolean(voiceQuestion)}
-          leadingAction={
+          trailingAction={
             <CyberColleagueComposerVoice
               disabled={
                 ready === false || chatLoading || Boolean(voiceQuestion) || newTaskPending || !overview.goal.trim()

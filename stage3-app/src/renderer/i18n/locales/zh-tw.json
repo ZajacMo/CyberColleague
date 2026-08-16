@@ -4327,7 +4327,6 @@
       "screenPermissionDenied": "未取得螢幕錄製權限，請在系統設定中允許後重試。",
       "screenShareStopped": "螢幕共享已停止",
       "screenWrongSurface": "目前沒有讀到完整桌面，請檢查螢幕錄製權限後重新開始。",
-      "sendHint": "Enter 傳送，Shift+Enter 換行",
       "sendMessage": "傳送訊息",
       "settingsTitle": "賽博同事設定",
       "shareAgain": "重新共享",

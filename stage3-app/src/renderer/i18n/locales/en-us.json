@@ -4327,7 +4327,6 @@
       "screenPermissionDenied": "Screen Recording access was denied. Allow it in system settings, then retry.",
       "screenShareStopped": "Screen sharing stopped",
       "screenWrongSurface": "The complete desktop could not be read. Check Screen Recording access, then start again.",
-      "sendHint": "Enter to send, Shift+Enter for a new line",
       "sendMessage": "Send message",
       "settingsTitle": "CyberColleague settings",
       "shareAgain": "Share again",

@@ -123,6 +123,7 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.saveAnswer': '保存补充',
     'settings.cyberColleague.saveCorrection': '保存修正',
     'settings.cyberColleague.screenWrongSurface': '你共享的是单个窗口，因此看不到其他应用。',
+    'settings.cyberColleague.sendMessage': '发送消息',
     'settings.cyberColleague.showEvidence': '查看原文依据',
     'settings.cyberColleague.slotAnswerLabel': '补充项目信息',
     'settings.cyberColleague.slotQuestions.constraint': '这项工作有哪些要求、限制或预算边界？',
@@ -373,7 +374,13 @@ describe('CyberColleagueSettings', () => {
     })
 
     render(<CyberColleagueSettings />)
-    fireEvent.click(await screen.findByRole('button', { name: '用语音补充当前任务' }))
+    const voiceButton = await screen.findByRole('button', { name: '用语音补充当前任务' })
+    const sendButton = screen.getByRole('button', { name: '发送消息' })
+    expect(voiceButton.parentElement).toBe(sendButton.parentElement)
+    expect(voiceButton.compareDocumentPosition(sendButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText('settings.cyberColleague.sendHint')).not.toBeInTheDocument()
+
+    fireEvent.click(voiceButton)
     await waitFor(() => expect(voiceActivityDetectorOptions).toBeDefined())
     act(() => voiceActivityDetectorOptions?.onSpeechEnd(new Blob(['audio'], { type: 'audio/wav' })))
 

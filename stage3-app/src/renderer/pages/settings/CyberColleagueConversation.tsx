@@ -144,7 +144,7 @@ type ConversationComposerProps = {
   onSend: () => void
   sending?: boolean
   disabled?: boolean
-  leadingAction?: ReactNode
+  trailingAction?: ReactNode
   compact?: boolean
 }
 
@@ -154,7 +154,7 @@ export function ConversationComposer({
   onSend,
   sending = false,
   disabled = false,
-  leadingAction,
+  trailingAction,
   compact = false
 }: ConversationComposerProps) {
   const { t } = useTranslation()
@@ -176,21 +176,16 @@ export function ConversationComposer({
         className={`${compact ? 'min-h-16' : 'min-h-20'} resize-none border-0 bg-transparent p-1 text-sm shadow-none focus-visible:ring-0`}
         maxLength={8000}
       />
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">{leadingAction}</div>
-        <div className="flex items-center gap-2">
-          <span className="hidden text-[11px] text-foreground-muted sm:inline">
-            {t('settings.cyberColleague.sendHint')}
-          </span>
-          <Button
-            size="icon-sm"
-            onClick={onSend}
-            disabled={!value.trim() || disabled}
-            loading={sending}
-            aria-label={t('settings.cyberColleague.sendMessage')}>
-            <ArrowUp />
-          </Button>
-        </div>
+      <div className="mt-2 flex items-center justify-end gap-1">
+        {trailingAction}
+        <Button
+          size="icon-sm"
+          onClick={onSend}
+          disabled={!value.trim() || disabled}
+          loading={sending}
+          aria-label={t('settings.cyberColleague.sendMessage')}>
+          <ArrowUp />
+        </Button>
       </div>
     </div>
   )
