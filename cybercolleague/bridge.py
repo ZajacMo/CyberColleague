@@ -78,6 +78,9 @@ def _intake_trace_event(
     heard = result.get("segments")
     if isinstance(heard, list):
         event["new_segments"] = [str(segment) for segment in heard if str(segment).strip()]
+    rejected = result.get("rejected_segments")
+    if isinstance(rejected, list) and rejected:
+        event["rejected_segments"] = rejected
     for key in (
         "reply",
         "checklist_ready",
@@ -359,14 +362,18 @@ def _dispatch(
         transcribe_file = getattr(voice_input, "transcribe_file", None)
         if not callable(transcribe_file):
             raise ValueError("voice transcriber cannot accept desktop audio")
-        transcript = str(transcribe_file(audio_path)).strip()
-        segments = [transcript] if transcript else []
-        _queue_voice_segments(live, segments, capture_id=_param_text(params, "capture_id"))
+        raw_transcript = str(transcribe_file(audio_path)).strip()
+        segments, rejected = _queue_voice_segments(
+            live,
+            [raw_transcript] if raw_transcript else [],
+            capture_id=_param_text(params, "capture_id"),
+        )
         return {
             "segments": segments,
             "segments_ingested": len(segments),
             "recording": True,
-            "has_detected_speech": bool(transcript),
+            "has_detected_speech": bool(segments),
+            **({"rejected_segments": rejected} if rejected else {}),
             **live.intake_status(),
         }
     if method in {"intake_answer_chunk", "execution_answer_chunk"}:
@@ -375,10 +382,13 @@ def _dispatch(
         transcribe_file = getattr(voice_input, "transcribe_file", None)
         if not callable(transcribe_file):
             raise ValueError("voice transcriber cannot accept desktop audio")
-        transcript = str(transcribe_file(audio_path)).strip()
-        segments = [transcript] if transcript else []
+        raw_transcript = str(transcribe_file(audio_path)).strip()
+        raw_segments = [raw_transcript] if raw_transcript else []
         if method == "intake_answer_chunk":
-            _queue_voice_segments(live, segments)
+            segments, rejected = _queue_voice_segments(live, raw_segments)
+        else:
+            segments, rejected = _filter_voice_segments(raw_segments)
+        transcript = " ".join(segments).strip()
         if transcript and method == "intake_answer_chunk":
             live.record_intake_answer(transcript)
         return {
@@ -386,17 +396,19 @@ def _dispatch(
             "segments": segments,
             "segments_ingested": len(segments),
             "transcribed": bool(transcript),
+            **({"rejected_segments": rejected} if rejected else {}),
             **live.intake_status(),
         }
     if method == "voice_capture_poll":
         voice_input = _desktop_voice_input(live)
         transcribe_ready = getattr(voice_input, "transcribe_ready_segments", None)
-        segments = list(transcribe_ready()) if callable(transcribe_ready) else []
-        _queue_voice_segments(live, segments)
+        raw_segments = list(transcribe_ready()) if callable(transcribe_ready) else []
+        segments, rejected = _queue_voice_segments(live, raw_segments)
         return {
             "segments": segments,
             "segments_ingested": len(segments),
             "pending_intake": live.pending_intake(),
+            **({"rejected_segments": rejected} if rejected else {}),
             **_voice_input_status(voice_input),
         }
     if method == "voice_capture_stop":
@@ -419,11 +431,11 @@ def _dispatch(
         voice_input = _desktop_voice_input(live)
         stop_segmented = getattr(voice_input, "stop_and_transcribe_segments", None)
         if callable(stop_segmented):
-            segments = list(stop_segmented())
+            raw_segments = list(stop_segmented())
         else:
             transcript = voice_input.stop_and_transcribe().strip()
-            segments = [transcript] if transcript else []
-        _queue_voice_segments(live, segments)
+            raw_segments = [transcript] if transcript else []
+        segments, rejected = _queue_voice_segments(live, raw_segments)
         transcript = " ".join(segments).strip()
         return {
             "transcript": transcript,
@@ -431,6 +443,7 @@ def _dispatch(
             "segments_ingested": len(segments),
             "transcribed": bool(transcript),
             "pending_intake": live.pending_intake(),
+            **({"rejected_segments": rejected} if rejected else {}),
         }
     if method == "intake_snapshot":
         active_segments = getattr(live, "_active_intake_segments", [])
@@ -1000,15 +1013,36 @@ def _voice_input_status(voice_input: Any) -> dict[str, Any]:
     return status if isinstance(status, dict) else {}
 
 
-def _queue_voice_segments(live: Any, segments: list[str], *, capture_id: str = "") -> None:
+def _filter_voice_segments(segments: list[str]) -> tuple[list[str], list[dict[str, str]]]:
+    """Separate supported speech from ASR noise without losing diagnostics."""
+    # Keep this import lazy: the bridge ping/health-check intentionally runs
+    # without site-packages before the packaged runtime is fully initialized.
+    from cybercolleague.voice import normalize_supported_transcript, transcript_rejection_reason
+
+    accepted: list[str] = []
+    rejected: list[dict[str, str]] = []
+    for segment in segments:
+        raw = str(segment).strip()
+        if not raw:
+            continue
+        normalized = normalize_supported_transcript(raw)
+        if normalized:
+            accepted.append(normalized)
+            continue
+        rejected.append({"text": raw, "reason": transcript_rejection_reason(raw)})
+    return accepted, rejected
+
+
+def _queue_voice_segments(
+    live: Any,
+    segments: list[str],
+    *,
+    capture_id: str = "",
+) -> tuple[list[str], list[dict[str, str]]]:
     """Persist speech and queue model-backed understanding without a visible reply."""
-    cleaned = [
-        str(segment).strip()
-        for segment in segments
-        if str(segment).strip() and _is_valid_speech(str(segment).strip())
-    ]
+    cleaned, rejected = _filter_voice_segments(segments)
     if not cleaned:
-        return
+        return cleaned, rejected
     if live.checklist is None:
         live.start_task_local(live.session.work.goal)
     segment_count = int(getattr(live, "_intake_segment_count", 0))
@@ -1023,11 +1057,7 @@ def _queue_voice_segments(live: Any, segments: list[str], *, capture_id: str = "
             capture_id=capture_id,
         )
     live._intake_segment_count = segment_count
-
-
-def _is_valid_speech(text: str) -> bool:
-    """Return False for empty or near-empty STT output."""
-    return bool(text.strip())
+    return cleaned, rejected
 
 
 def _brain_session(live: Any) -> Any:

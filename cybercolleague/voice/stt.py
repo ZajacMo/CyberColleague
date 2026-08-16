@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import mimetypes
+import re
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -17,7 +18,22 @@ from cybercolleague.config import get_settings
 logger = logging.getLogger(__name__)
 
 _TRADITIONAL_TO_SIMPLIFIED = OpenCC("t2s")
-_SIMPLIFIED_CHINESE_PROMPT = "请用简体中文记录中文语音，保留原本出现的英文术语、代码名称和缩写。"
+_SIMPLIFIED_CHINESE_PROMPT = (
+    "只转写普通话、中文和英文。中文必须使用简体中文，保留原本出现的英文术语、"
+    "代码名称和缩写。不要猜测静音、噪声或其他语言；无法确定时返回空文本。"
+)
+_MEANINGFUL_BILINGUAL_TEXT = re.compile(r"[A-Za-z0-9\u3400-\u4DBF\u4E00-\u9FFF]")
+_UNSUPPORTED_SCRIPT = re.compile(
+    "["
+    "\u0400-\u052f"  # Cyrillic
+    "\u0590-\u05ff"  # Hebrew
+    "\u0600-\u06ff"  # Arabic
+    "\u0900-\u097f"  # Devanagari
+    "\u0e00-\u0e7f"  # Thai
+    "\u1100-\u11ff\u3130-\u318f\uac00-\ud7af"  # Hangul
+    "\u3040-\u30ff\u31f0-\u31ff"  # Japanese kana
+    "]"
+)
 
 
 class SpeechToText(ABC):
@@ -90,7 +106,14 @@ class OpenAIWhisperSTT(SpeechToText):
             self._warn_once(f"ASR transcription failed: {exc}")
             return ""
 
-        return _to_simplified_chinese(_extract_transcript_text(body))
+        transcript = _extract_transcript_text(body)
+        normalized = normalize_supported_transcript(transcript)
+        if transcript and not normalized:
+            logger.info(
+                "Discarded unsupported ASR transcript (%s)",
+                transcript_rejection_reason(transcript),
+            )
+        return normalized
 
     def _multipart_body(self, audio_path: str) -> tuple[bytes, str]:
         path = Path(audio_path)
@@ -154,3 +177,30 @@ def _to_simplified_chinese(text: str) -> str:
     """Normalize Chinese ASR output while leaving English and code untouched."""
     normalized = text.strip()
     return _TRADITIONAL_TO_SIMPLIFIED.convert(normalized).strip() if normalized else ""
+
+
+def normalize_supported_transcript(text: str) -> str:
+    """Return meaningful Simplified Chinese/English speech or an empty string.
+
+    CyberColleague's current voice product contract is bilingual Chinese and
+    English.  Cloud ASR can hallucinate punctuation or another language during
+    silence/noise; those results must never become task context.
+    """
+    normalized = _to_simplified_chinese(str(text))
+    if not normalized or not _MEANINGFUL_BILINGUAL_TEXT.search(normalized):
+        return ""
+    if _UNSUPPORTED_SCRIPT.search(normalized):
+        return ""
+    return normalized
+
+
+def transcript_rejection_reason(text: str) -> str:
+    """Explain why an ASR result was excluded from user speech context."""
+    normalized = _to_simplified_chinese(str(text))
+    if not normalized:
+        return "empty"
+    if _UNSUPPORTED_SCRIPT.search(normalized):
+        return "unsupported_script"
+    if not _MEANINGFUL_BILINGUAL_TEXT.search(normalized):
+        return "punctuation_or_noise_only"
+    return "accepted"

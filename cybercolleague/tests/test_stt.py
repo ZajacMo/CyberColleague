@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import json
 
-from cybercolleague.voice.stt import NullSTT, OpenAIWhisperSTT, default_stt
+from cybercolleague.voice.stt import (
+    NullSTT,
+    OpenAIWhisperSTT,
+    default_stt,
+    normalize_supported_transcript,
+    transcript_rejection_reason,
+)
 
 
 def test_null_stt_returns_empty():
@@ -56,7 +62,19 @@ def test_openai_stt_identifies_desktop_client(monkeypatch, tmp_path):
     assert captured["timeout"] == 60
     payload = captured["request"].data.decode("utf-8")
     assert 'name="prompt"' in payload
-    assert "请用简体中文记录中文语音" in payload
+    assert "只转写普通话、中文和英文" in payload
+    assert "无法确定时返回空文本" in payload
+
+
+def test_transcript_filter_accepts_only_meaningful_chinese_and_english():
+    assert normalize_supported_transcript("  剛剛打開 Word and Python API  ") == (
+        "刚刚打开 Word and Python API"
+    )
+    assert normalize_supported_transcript("。") == ""
+    assert normalize_supported_transcript("……！？") == ""
+    assert normalize_supported_transcript("네, 유정우 졸대야.") == ""
+    assert transcript_rejection_reason("。") == "punctuation_or_noise_only"
+    assert transcript_rejection_reason("네, 유정우 졸대야.") == "unsupported_script"
 
 
 def test_default_stt_is_openai():

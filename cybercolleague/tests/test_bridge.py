@@ -121,10 +121,10 @@ def test_desktop_voice_capture_starts_and_returns_the_transcript(monkeypatch):
         "recorder": "FakeRecorder",
         "transcriber": "FakeTranscriber",
     }
-    assert polled["result"]["segments"] == ["  第一段项目背景  "]
+    assert polled["result"]["segments"] == ["第一段项目背景"]
     assert polled["result"]["segments_ingested"] == 1
     assert stopped["result"]["transcript"] == "我想完成数据结构课程项目"
-    assert stopped["result"]["segments"] == ["  我想完成数据结构课程项目  "]
+    assert stopped["result"]["segments"] == ["我想完成数据结构课程项目"]
     assert stopped["result"]["segments_ingested"] == 1
     assert stopped["result"]["transcribed"] is True
 
@@ -193,6 +193,76 @@ def test_renderer_microphone_chunks_bypass_python_device_capture(monkeypatch):
     assert chunk["result"]["pending_intake"] >= 0
     assert stopped["result"]["transcript"] == "这里是中文 and this is English"
     assert stopped["result"]["transcribed"] is True
+
+
+def test_renderer_rejects_punctuation_and_unsupported_language_segments(monkeypatch, tmp_path):
+    """ASR hallucinations are diagnosed but never counted or fed to the agent."""
+
+    class FakeTranscriber:
+        def warm_up(self) -> None:
+            return None
+
+    class FakeVoiceInput:
+        stt = FakeTranscriber()
+        transcripts = iter(["。", "네, 유정우 졸대야."])
+
+        def transcribe_file(self, _audio_path: str) -> str:
+            return next(self.transcripts)
+
+    monkeypatch.setattr(
+        "cybercolleague.bridge._desktop_voice_input", lambda _live: FakeVoiceInput()
+    )
+    bridge = _bridge()
+    request_context = {"session_key": "desktop:primary", "state_dir": str(tmp_path)}
+    handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "voice_capture_start",
+            "params": {"source": "renderer"},
+            **request_context,
+        },
+    )
+
+    punctuation = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/punctuation.webm", "source": "renderer"},
+            **request_context,
+        },
+    )["result"]
+    korean = handle_request(
+        bridge,
+        {
+            "id": 3,
+            "method": "voice_capture_chunk",
+            "params": {"path": "/tmp/korean.webm", "source": "renderer"},
+            **request_context,
+        },
+    )["result"]
+
+    assert punctuation["segments"] == []
+    assert punctuation["segments_ingested"] == 0
+    assert punctuation["has_detected_speech"] is False
+    assert punctuation["rejected_segments"] == [
+        {"text": "。", "reason": "punctuation_or_noise_only"}
+    ]
+    assert korean["segments"] == []
+    assert korean["segments_ingested"] == 0
+    assert korean["has_detected_speech"] is False
+    assert korean["rejected_segments"] == [
+        {"text": "네, 유정우 졸대야.", "reason": "unsupported_script"}
+    ]
+    live = bridge.get_live("desktop:primary", state_dir=str(tmp_path))
+    assert live.intake_status()["segments_total"] == 0
+    assert getattr(live, "_active_intake_segments", []) == []
+    trace_file = next((tmp_path / "intake-runs").glob("*.jsonl"))
+    events = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines()]
+    rejected_events = [event for event in events if event.get("rejected_segments")]
+    assert rejected_events[-2]["rejected_segments"][0]["reason"] == ("punctuation_or_noise_only")
+    assert rejected_events[-1]["rejected_segments"][0]["reason"] == "unsupported_script"
 
 
 def test_real_intake_round_writes_spoken_segments_and_decision_trace(monkeypatch, tmp_path):
