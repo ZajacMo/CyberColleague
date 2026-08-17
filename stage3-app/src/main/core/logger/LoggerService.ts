@@ -106,8 +106,8 @@ export class LoggerService {
       new DailyRotateFile({
         filename: path.join(this.logsDir, 'app.%DATE%.log'),
         datePattern: 'YYYY-MM-DD',
-        maxSize: '10m',
-        maxFiles: '30d'
+        maxSize: '5m',
+        maxFiles: 5
       })
     )
 
@@ -117,8 +117,8 @@ export class LoggerService {
         level: 'warn',
         filename: path.join(this.logsDir, 'app-error.%DATE%.log'),
         datePattern: 'YYYY-MM-DD',
-        maxSize: '10m',
-        maxFiles: '60d'
+        maxSize: '5m',
+        maxFiles: 5
       })
     )
 
