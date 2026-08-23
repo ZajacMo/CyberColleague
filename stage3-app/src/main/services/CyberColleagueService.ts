@@ -95,7 +95,7 @@ type ManagedExecutor = {
     message: string,
     options?: { timeoutMs?: number; effort?: 'low'; thinking?: { type: 'disabled' }; newSession?: boolean }
   ): Promise<string>
-  beginTask?: () => void
+  beginTask?: (taskId?: string) => void
   cancel?: () => boolean
 }
 
@@ -319,6 +319,11 @@ export class CyberColleagueService extends BaseService {
       updated_at: now,
       session_key: sessionKey
     }
+    // Bind the managed runtime to the persisted execution id. This gives a
+    // long-running task the same isolated workspace after an app restart and
+    // forces a clean model session instead of accidentally attaching to the
+    // most recently used task.
+    this.managedExecutor.beginTask?.(executionId)
     this.persistIntakeExecution()
 
     void this.runIntakeExecution(executionId, sessionKey, { newSession: true }).catch((error) => {
@@ -502,6 +507,7 @@ export class CyberColleagueService extends BaseService {
       }
       this.intakeExecution = restored
       if (['starting', 'running'].includes(restored.status)) {
+        this.managedExecutor.beginTask?.(restored.execution_id)
         this.updateIntakeExecution(restored.execution_id, { status: 'running' })
         void this.runIntakeExecution(restored.execution_id, restored.session_key || sessionKey, {
           newSession: false

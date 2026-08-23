@@ -237,6 +237,62 @@ describe('CyberColleagueManagedExecutor', () => {
     )
   })
 
+  it('reuses the persisted task workspace id while starting a clean recovery session', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cybercolleague-recovered-task-'))
+    temporaryRoots.push(root)
+    const managedAgent = {
+      id: 'managed-1',
+      type: 'claude-code',
+      name: 'CyberColleague',
+      accessiblePaths: [path.join(root, 'cybercolleague', 'tasks', 'another-task')],
+      allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'],
+      configuration: { cybercolleague_managed: true }
+    }
+    const recoveredSession = { id: 'recovered-session', agentId: managedAgent.id, agentType: 'claude-code' }
+    const updateAgent = vi.fn(async (_id: string, update: Record<string, unknown>) => ({
+      ...managedAgent,
+      ...update
+    }))
+    const sessions = {
+      listSessions: vi.fn(),
+      createSession: vi.fn().mockResolvedValue(recoveredSession)
+    }
+    const executor = new CyberColleagueManagedExecutor({
+      agents: {
+        listAgents: vi.fn().mockResolvedValue({ agents: [managedAgent], total: 1 }),
+        createAgent: vi.fn(),
+        updateAgent
+      } as never,
+      sessions: sessions as never,
+      models: { getModels: vi.fn() },
+      messages: {
+        createSessionMessage: vi.fn().mockResolvedValue({
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: 'text-delta', text: '已核验并继续。' })
+              controller.close()
+            }
+          }),
+          completion: Promise.resolve({})
+        })
+      } as never,
+      getPreferredModelId: () => null,
+      getWorkspaceRoot: () => root
+    })
+
+    executor.beginTask('execution-running-42')
+    await expect(executor.execute('恢复长任务。')).resolves.toBe('已核验并继续。')
+
+    const expectedWorkspace = path.join(root, 'cybercolleague', 'tasks', 'execution-running-42')
+    expect(updateAgent).toHaveBeenCalledWith(
+      'managed-1',
+      expect.objectContaining({ accessiblePaths: [expectedWorkspace] })
+    )
+    expect(sessions.listSessions).not.toHaveBeenCalled()
+    expect(sessions.createSession).toHaveBeenCalledWith('managed-1', { name: '主要任务' })
+    await expect(fs.stat(expectedWorkspace)).resolves.toMatchObject({})
+  })
+
   it('aborts a managed turn when its deadline expires', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cybercolleague-executor-timeout-'))
     temporaryRoots.push(root)

@@ -69,15 +69,15 @@ export class CyberColleagueManagedExecutor {
   private activeSession: AgentSessionEntity | null = null
   private activeAbortController: AbortController | null = null
   private freshSessionPending = false
-  private taskWorkspaceId = randomUUID()
+  private taskWorkspaceId: string = randomUUID()
 
   constructor(private readonly dependencies: ManagedExecutorDependencies = defaultDependencies) {}
 
-  beginTask(): void {
+  beginTask(taskId?: string): void {
     this.cancel()
     this.activeSession = null
     this.freshSessionPending = true
-    this.taskWorkspaceId = randomUUID()
+    this.taskWorkspaceId = safeTaskWorkspaceId(taskId)
   }
 
   cancel(): boolean {
@@ -265,6 +265,11 @@ export class CyberColleagueManagedExecutor {
 
     return response.data[0]
   }
+}
+
+function safeTaskWorkspaceId(taskId?: string): string {
+  const normalized = taskId?.trim()
+  return normalized && /^[a-zA-Z0-9_-]{1,128}$/.test(normalized) ? normalized : randomUUID()
 }
 
 function isManagedAgent(agent: AgentEntity): boolean {

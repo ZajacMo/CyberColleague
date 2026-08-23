@@ -818,7 +818,8 @@ describe('CyberColleagueService', () => {
     const managedExecutor = {
       execute: vi.fn<(message: string, options?: { newSession?: boolean }) => Promise<string>>(
         () => new Promise<string>(() => undefined)
-      )
+      ),
+      beginTask: vi.fn()
     }
     const service = new CyberColleagueService(5_000, managedExecutor)
 
@@ -832,6 +833,7 @@ describe('CyberColleagueService', () => {
       Buffer.from('{"id":1,"ok":true,"result":{"goal":"完成课程项目","agent_context":"已有文件"}}\n')
     )
     await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledOnce())
+    expect(managedExecutor.beginTask).toHaveBeenCalledWith('execution-running')
     expect(managedExecutor.execute.mock.calls[0][0]).toContain('先核验已经生成的文件、外部任务和付费操作')
     expect(managedExecutor.execute.mock.calls[0][1]).toMatchObject({ newSession: false })
 
