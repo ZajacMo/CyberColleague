@@ -770,6 +770,40 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
+  it('stops a long task after three identical directives instead of running empty cycles indefinitely', async () => {
+    vi.useRealTimers()
+    const bridge = fakeBridgeProcess()
+    mockSpawn.mockReturnValue(bridge)
+    const managedExecutor = {
+      execute: vi.fn().mockResolvedValue('我会继续处理。'),
+      beginTask: vi.fn()
+    }
+    const service = new CyberColleagueService(5_000, managedExecutor)
+    const handoff = '{"goal":"整理长期研究报告","agent_context":"尚未记录新的工具结果"}'
+    const unchangedDirective = '{"action":"execute_plan","target":"收集论文证据","reason":"仍缺少论文证据"}'
+
+    await service.request('intake_execute', undefined, 'desktop:primary')
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(cycle * 2 + 1))
+      bridge.stdout.emit('data', Buffer.from(`{"id":${cycle * 2 + 1},"ok":true,"result":${handoff}}\n`))
+      await vi.waitFor(() => expect(managedExecutor.execute).toHaveBeenCalledTimes(cycle + 1))
+      await vi.waitFor(() => expect(bridge.stdin.write).toHaveBeenCalledTimes(cycle * 2 + 2))
+      bridge.stdout.emit('data', Buffer.from(`{"id":${cycle * 2 + 2},"ok":true,"result":${unchangedDirective}}\n`))
+    }
+
+    await vi.waitFor(async () => {
+      await expect(service.request('intake_execution_status')).resolves.toMatchObject({
+        status: 'failed',
+        cycle: 3,
+        current_action: 'execute_plan',
+        stalled_cycles: 3,
+        error: expect.stringContaining('连续 3 轮没有产生新的步骤或验证证据')
+      })
+    })
+    expect(managedExecutor.execute).toHaveBeenCalledTimes(3)
+    service.stop()
+  })
+
   it('restores a persisted stage-two question without inventing a bridge turn', async () => {
     vi.useRealTimers()
     const stateDir = mkdtempSync(path.join(tmpdir(), 'cybercolleague-execution-'))

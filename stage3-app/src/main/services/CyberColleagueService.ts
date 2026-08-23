@@ -88,6 +88,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const LONG_REQUEST_TIMEOUT_MS = 300_000
 const MANAGED_EXECUTION_TIMEOUT_MS = 30 * 60_000
 const MANAGED_EXECUTION_MAX_CYCLES = 100
+const MANAGED_EXECUTION_MAX_STALLED_CYCLES = 3
 const LIVE_VOICE_REQUEST_TIMEOUT_MS = 120_000
 
 type ManagedExecutor = {
@@ -111,6 +112,8 @@ type IntakeExecutionState = {
   session_key?: string
   cycle?: number
   current_action?: string
+  last_directive_fingerprint?: string
+  stalled_cycles?: number
 }
 
 type SharedMicrophoneAudio = {
@@ -347,6 +350,8 @@ export class CyberColleagueService extends BaseService {
     let answer = options.answer
     let continuation = ''
     let cycle = Math.max(0, this.intakeExecution?.cycle ?? 0)
+    let lastDirectiveFingerprint = this.intakeExecution?.last_directive_fingerprint ?? ''
+    let stalledCycles = Math.max(0, this.intakeExecution?.stalled_cycles ?? 0)
     let firstCycle = true
 
     while (cycle < MANAGED_EXECUTION_MAX_CYCLES) {
@@ -421,11 +426,21 @@ export class CyberColleagueService extends BaseService {
       if (!action) throw new Error('共享大脑没有返回有效的下一步，任务已安全停止。')
 
       continuation = directiveSummary(directive)
+      const directiveFingerprint = normalizeDirectiveFingerprint(continuation)
+      stalledCycles = directiveFingerprint && directiveFingerprint === lastDirectiveFingerprint ? stalledCycles + 1 : 1
+      lastDirectiveFingerprint = directiveFingerprint
       this.updateIntakeExecution(executionId, {
         status: 'running',
         cycle,
-        current_action: action
+        current_action: action,
+        last_directive_fingerprint: lastDirectiveFingerprint,
+        stalled_cycles: stalledCycles
       })
+      if (stalledCycles >= MANAGED_EXECUTION_MAX_STALLED_CYCLES) {
+        throw new Error(
+          `任务连续 ${MANAGED_EXECUTION_MAX_STALLED_CYCLES} 轮没有产生新的步骤或验证证据，已停止空转。请检查上方错误后重试。`
+        )
+      }
     }
 
     throw new Error(`任务连续执行已达到 ${MANAGED_EXECUTION_MAX_CYCLES} 轮，已停止以避免无效循环。`)
@@ -456,7 +471,8 @@ export class CyberColleagueService extends BaseService {
   private updateIntakeExecution(
     executionId: string,
     update: Pick<IntakeExecutionState, 'status'> &
-      Partial<Pick<IntakeExecutionState, 'reply' | 'error' | 'question' | 'question_id' | 'cycle' | 'current_action'>>
+      Partial<Pick<IntakeExecutionState, 'reply' | 'error' | 'question' | 'question_id' | 'cycle' | 'current_action'>> &
+      Partial<Pick<IntakeExecutionState, 'last_directive_fingerprint' | 'stalled_cycles'>>
   ): void {
     if (!this.intakeExecution || this.intakeExecution.execution_id !== executionId) return
     if (this.intakeExecution.status === 'cancelled' && update.status !== 'cancelled') return
@@ -989,6 +1005,13 @@ function isIntakeExecutionState(value: unknown): value is IntakeExecutionState {
   )
     return false
   if (typeof value.current_action !== 'undefined' && typeof value.current_action !== 'string') return false
+  if (
+    typeof value.stalled_cycles !== 'undefined' &&
+    (typeof value.stalled_cycles !== 'number' || !Number.isInteger(value.stalled_cycles) || value.stalled_cycles < 0)
+  )
+    return false
+  if (typeof value.last_directive_fingerprint !== 'undefined' && typeof value.last_directive_fingerprint !== 'string')
+    return false
   return true
 }
 
@@ -1002,6 +1025,10 @@ function directiveSummary(value: unknown): string {
   const target = typeof value.target === 'string' ? value.target.trim() : ''
   const reason = typeof value.reason === 'string' ? value.reason.trim() : ''
   return [action, target, reason].filter(Boolean).join('；').slice(0, 1_000)
+}
+
+function normalizeDirectiveFingerprint(summary: string): string {
+  return summary.trim().replace(/\s+/g, ' ').toLocaleLowerCase().slice(0, 1_000)
 }
 
 function questionFromDirective(value: unknown): { id: string; question: string } | null {
