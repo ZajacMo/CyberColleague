@@ -146,10 +146,8 @@ export function CyberColleagueVoiceQuestion({
         </span>
         <div className="min-w-0">
           <p className="truncate font-medium text-foreground text-sm">{stateLabel}</p>
-          <p className="mt-0.5 truncate text-foreground-muted text-xs">
-            {state === 'listening'
-              ? t('settings.cyberColleague.voiceAnswerPauseHint')
-              : t('settings.cyberColleague.voiceQuestionHint')}
+          <p className="mt-0.5 line-clamp-2 text-foreground-muted text-xs" title={question}>
+            {question}
           </p>
         </div>
         {state === 'listening' && (

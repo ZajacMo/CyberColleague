@@ -370,9 +370,22 @@ class ChecklistEngine:
             return IntakeReadinessAssessment(
                 ready=False,
                 confidence=0.0,
-                blocking_questions=explicit_questions[:2],
+                blocking_questions=explicit_questions[:1],
                 inferred_goal=checklist.goal.strip()
                 or " ".join(normalized_transcript.split())[:240],
+            )
+
+        # A concrete artifact does not make contradictory instructions safe to
+        # execute.  Detect the conflict before the reversible-task shortcut so
+        # the colleague asks about the actual competing requirements instead
+        # of falling back to a generic deliverable question.
+        conflict_question = _requirement_conflict_question(normalized_transcript)
+        if conflict_question:
+            return IntakeReadinessAssessment(
+                ready=False,
+                confidence=0.0,
+                blocking_questions=[conflict_question],
+                inferred_goal=_inferred_task_goal(checklist, normalized_transcript),
             )
 
         # Track deterministic, task-specific gaps as a guardrail, but still let
@@ -415,7 +428,10 @@ class ChecklistEngine:
                         f"{json.dumps(state, ensure_ascii=False)}\n\n"
                         "Return JSON only:\n"
                         '{"ready":true,"confidence":0.98,"inferred_goal":"...",'
-                        '"blocking_questions":[]}\n\n'
+                        '"blocking_gaps":[{"question":"...",'
+                        '"evidence":"用户原话中的短引用",'
+                        '"missing_decision":"缺少的唯一决定",'
+                        '"why_blocking":"不回答就无法安全开始的原因"}]}\n\n'
                         "Rules:\n"
                         "- Missing optional preferences, current state, background, deadline, "
                         "framework, format, or references do NOT block a simple reversible task.\n"
@@ -427,11 +443,14 @@ class ChecklistEngine:
                         "prototype should normally be ready with zero questions.\n"
                         "- Confidence measures ability to begin useful work, not knowledge of every "
                         "eventual detail. Ready work must have confidence >= 0.95.\n"
-                        "- Ask at most 2 blocking questions. Each question must use the same "
+                        "- Ask exactly 0 or 1 blocking question. Have a natural follow-up turn "
+                        "instead of presenting a questionnaire. The question must use the same "
                         "language as the user; Chinese intake must produce Chinese questions."
                         "\n- Never ask the user to choose from a generic deliverable menu. "
                         "Every question must name the concrete object, artifact, decision, or "
                         "risk found in this transcript, and must not re-ask a fact already spoken."
+                        "\n- For every blocker, quote the exact user evidence that exposed it. If you "
+                        "cannot cite evidence or name one missing decision, return no blocker."
                     ),
                 )
             ],
@@ -445,9 +464,9 @@ class ChecklistEngine:
         if not data:
             return _fallback_readiness(checklist, normalized_transcript)
 
-        raw_questions = data.get("blocking_questions", [])
+        raw_questions = _raw_readiness_questions(data, transcript=normalized_transcript)
         questions = _normalize_blocking_questions(
-            raw_questions if isinstance(raw_questions, list) else [],
+            raw_questions,
             transcript=normalized_transcript,
         )
         if contextual_blocker:
@@ -477,7 +496,7 @@ class ChecklistEngine:
             # Cost, external publication, deletion, and production changes
             # always require an explicit user checkpoint.  This deterministic
             # gate remains in force even if a model incorrectly returns ready.
-            questions = [_consequential_confirmation_question(normalized_transcript)]
+            questions = [_consequential_confirmation_question(consequential_context)]
         try:
             confidence = min(1.0, max(0.0, float(data.get("confidence", 0.0))))
         except (TypeError, ValueError):
@@ -774,8 +793,16 @@ def _fallback_readiness(
         return IntakeReadinessAssessment(
             ready=False,
             confidence=0.0,
-            blocking_questions=explicit_questions[:2],
+            blocking_questions=explicit_questions[:1],
             inferred_goal=known_goal or " ".join(transcript.split())[:240],
+        )
+    conflict_question = _requirement_conflict_question(transcript)
+    if conflict_question:
+        return IntakeReadinessAssessment(
+            ready=False,
+            confidence=0.0,
+            blocking_questions=[conflict_question],
+            inferred_goal=_inferred_task_goal(checklist, transcript),
         )
     if _has_consequential_intent(
         consequential_context
@@ -932,6 +959,63 @@ def _is_intake_interaction_feedback(clause: str) -> bool:
         )
     )
     return feedback_signal and interaction_signal
+
+
+def _requirement_conflict_question(transcript: str) -> str:
+    """Find one concrete choice where two hard requirements disagree.
+
+    This is intentionally evidence based: both sides must state a hard rule and
+    be joined by an explicit contrast.  Optional preferences such as “简洁，
+    但是好看” do not become blockers.  Quoting the competing clauses makes the
+    question task-specific and lets the user fill exactly the hole they dug.
+    """
+    actionable = _actionable_task_text(transcript)
+    if not actionable:
+        return ""
+    hard_rule = re.compile(
+        r"(?:要求|规定|必须|只能|不能|不允许|务必|need to|must|only|cannot|can't|required)",
+        flags=re.IGNORECASE,
+    )
+    contrast = re.compile(r"(?:但是|但|可是|然而|不过|相反|而(?!且)|\bbut\b|\bhowever\b)")
+    clauses = [
+        clause.strip(" ，。！？!?；;:")
+        for clause in re.split(r"[。！？!?；;\n]+", actionable)
+        if clause.strip(" ，。！？!?；;:")
+    ]
+    for clause in clauses:
+        match = contrast.search(clause)
+        if not match:
+            continue
+        left = clause[: match.start()].strip(" ，。！？!?；;:")
+        right = clause[match.end() :].strip(" ，。！？!?；;:")
+        if not left or not right or not hard_rule.search(left) or not hard_rule.search(right):
+            continue
+        if _requirements_are_compatible(left, right):
+            continue
+        left = " ".join(left.split())[-80:]
+        right = " ".join(right.split())[:80]
+        if _contains_cjk(transcript):
+            return f"“{left}”和“{right}”不能同时满足。第一版以哪一项为准？"
+        return (
+            f"“{left}” and “{right}” conflict. Which requirement should govern the first version?"
+        )
+    return ""
+
+
+def _requirements_are_compatible(left: str, right: str) -> bool:
+    """Avoid flagging a contrast that merely adds a compatible constraint."""
+    normalized = f"{left} {right}".lower()
+    # A prohibition followed by its safe alternative is a complete boundary,
+    # not a decision the user still owes us.
+    safe_pairs = (
+        ("不要花钱", "本地"),
+        ("不能付费", "本地"),
+        ("不付费", "免费"),
+        ("不要发布", "本地"),
+        ("do not spend", "local"),
+        ("no paid", "free"),
+    )
+    return any(first in normalized and second in normalized for first, second in safe_pairs)
 
 
 def _contextual_start_blocker(transcript: str) -> str:
@@ -1097,6 +1181,13 @@ def _is_generic_intake_question(question: str) -> bool:
         "具体结果",
         "交付什么结果",
         "最终交付什么",
+        "目前已经做到哪一步",
+        "需要我从哪里开始",
+        "有哪些必须遵守的要求",
+        "当前有什么会阻止",
+        "还有哪项背景",
+        "有哪份必须使用的材料",
+        "对象、范围或要求",
         "concrete result",
         "what outcome",
         "what should i deliver",
@@ -1353,37 +1444,145 @@ def _looks_like_concrete_deliverable(text: str) -> bool:
 
 
 def _has_consequential_intent(text: str) -> bool:
-    normalized = text.strip().lower()
-    markers = (
-        "花钱",
-        "付费",
-        "购买",
-        "租用",
-        "充值",
-        "部署",
-        "上线",
-        "发布",
-        "发给",
-        "发送给",
-        "删除",
-        "清空",
-        "覆盖",
-        "密码",
-        "密钥",
-        "生产环境",
-        "spend",
-        "purchase",
-        "deploy",
-        "publish",
-        "send to",
-        "delete",
-        "remove all",
-        "password",
-        "secret",
-        "api key",
-        "production",
+    """Return whether a requested action still needs an execution boundary.
+
+    Negative constraints such as “不要花钱” are already decisions, not risky
+    intents.  Treating the word “付费” alone as a risk made the colleague ask
+    users to authorize exactly what they had prohibited.
+    """
+    return bool(_pending_consequential_kinds(text))
+
+
+def _pending_consequential_kinds(text: str) -> list[str]:
+    normalized = " ".join(text.strip().lower().split())
+    pending: list[str] = []
+
+    paid = any(
+        marker in normalized
+        for marker in ("花钱", "付费", "购买", "租用", "充值", "spend", "purchase", "paid")
     )
-    return any(marker in normalized for marker in markers)
+    no_spend = any(
+        marker in normalized
+        for marker in (
+            "不要花钱",
+            "不能花钱",
+            "不花钱",
+            "不付费",
+            "不能付费",
+            "不要付费",
+            "禁止付费",
+            "零预算",
+            "预算为零",
+            "免费方案",
+            "不能使用付费算力",
+            "不要使用付费算力",
+            "do not spend",
+            "don't spend",
+            "no paid",
+            "zero budget",
+            "free only",
+        )
+    ) or bool(
+        re.search(
+            r"(?:不要|不能|不允许|禁止|不得|不使用).{0,18}(?:花钱|付费|购买|租用|充值|付费算力)",
+            normalized,
+        )
+    )
+    if paid and not no_spend:
+        pending.append("paid")
+
+    external = any(
+        marker in normalized
+        for marker in (
+            "部署",
+            "上线",
+            "发布",
+            "发给",
+            "发到",
+            "发送给",
+            "deploy",
+            "publish",
+            "send to",
+        )
+    )
+    no_external = any(
+        marker in normalized
+        for marker in (
+            "不要部署",
+            "不部署",
+            "不需要部署",
+            "无需部署",
+            "不要上线",
+            "不上线",
+            "不要发布",
+            "不发布",
+            "不要发送",
+            "不发送",
+            "不能发送",
+            "只保存在本地",
+            "仅保存在本地",
+            "do not deploy",
+            "do not publish",
+            "do not send",
+            "local only",
+        )
+    ) or bool(
+        re.search(
+            r"(?:不要|不能|不允许|禁止|不得).{0,18}(?:部署|上线|发布|发送|发给|发到)",
+            normalized,
+        )
+    )
+    if external and not no_external:
+        pending.append("external")
+
+    destructive = any(
+        marker in normalized
+        for marker in ("删除", "清空", "覆盖", "delete", "remove all", "overwrite")
+    )
+    no_destructive = any(
+        marker in normalized
+        for marker in (
+            "不要删除",
+            "不能删除",
+            "不要清空",
+            "不要覆盖",
+            "保留原文件",
+            "do not delete",
+            "do not overwrite",
+        )
+    ) or bool(
+        re.search(
+            r"(?:不要|不能|不允许|禁止|不得).{0,18}(?:删除|清空|覆盖)",
+            normalized,
+        )
+    )
+    if destructive and not no_destructive:
+        pending.append("destructive")
+
+    sensitive = any(
+        marker in normalized
+        for marker in ("密码", "密钥", "api key", "secret", "生产环境", "production")
+    )
+    sensitive_forbidden = any(
+        marker in normalized
+        for marker in (
+            "不要使用密码",
+            "不要读取密码",
+            "不要使用密钥",
+            "不要读取密钥",
+            "不要暴露密钥",
+            "不要操作生产环境",
+            "不要动生产环境",
+            "仅测试环境",
+            "do not use credentials",
+            "do not expose secrets",
+            "do not touch production",
+            "test environment only",
+        )
+    )
+    if sensitive and not sensitive_forbidden:
+        pending.append("sensitive")
+    return pending
 
 
 def _consequential_authorization_is_explicit(text: str) -> bool:
@@ -1394,10 +1593,10 @@ def _consequential_authorization_is_explicit(text: str) -> bool:
     second-stage executor still performs its own tool boundary check.
     """
     normalized = " ".join(text.lower().split())
-    paid = any(
-        marker in normalized for marker in ("花钱", "付费", "租用", "充值", "spend", "purchase")
-    )
-    if paid:
+    pending = _pending_consequential_kinds(normalized)
+    if not pending:
+        return True
+    if "paid" in pending:
         has_cap = bool(
             re.search(
                 r"(?:预算|费用|花费|cost|budget).{0,16}(?:不超过|上限|最多|within|limit|max)"
@@ -1410,30 +1609,79 @@ def _consequential_authorization_is_explicit(text: str) -> bool:
             marker in normalized
             for marker in ("可以", "允许", "授权", "直接", "approved", "proceed")
         )
-        return has_cap and has_consent
-
-    action_markers = (
-        "直接发布",
-        "允许发布",
-        "直接发送给",
-        "允许发送给",
-        "授权删除",
-        "确认删除",
-        "deploy to",
-        "publish to",
-        "send to",
-        "authorized to delete",
+        if not (has_cap and has_consent):
+            return False
+    if "external" in pending and not any(
+        marker in normalized
+        for marker in (
+            "直接发布",
+            "允许发布",
+            "授权发布",
+            "直接发送给",
+            "允许发送给",
+            "授权发送给",
+            "直接部署到",
+            "允许部署到",
+            "授权部署到",
+            "authorized to publish",
+            "authorized to send",
+            "authorized to deploy",
+        )
+    ):
+        return False
+    if "destructive" in pending and not any(
+        marker in normalized
+        for marker in (
+            "授权删除",
+            "确认删除",
+            "允许清空",
+            "确认清空",
+            "允许覆盖",
+            "确认覆盖",
+            "authorized to delete",
+            "authorized to overwrite",
+        )
+    ):
+        return False
+    return "sensitive" not in pending or any(
+        marker in normalized
+        for marker in (
+            "允许访问",
+            "授权访问",
+            "允许操作生产环境",
+            "授权操作生产环境",
+            "authorized to access",
+            "authorized for production",
+        )
     )
-    return any(marker in normalized for marker in action_markers)
 
 
 def _consequential_confirmation_question(transcript: str) -> str:
-    """Return one deterministic permission question when model assessment is unavailable."""
-    if _contains_cjk(transcript):
-        return "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+    """Ask about the concrete unresolved boundary, never a generic risk menu."""
+    kinds = _pending_consequential_kinds(transcript)
+    chinese = _contains_cjk(transcript)
+    if "paid" in kinds:
+        return (
+            "这一步会使用付费资源。请确认允许使用的平台和本次费用上限；确认前我只做免费或本地工作。"
+            if chinese
+            else "This step uses paid resources. Which service may I use, and what is the spending cap?"
+        )
+    if "external" in kinds:
+        return (
+            "这一步会把内容发送、发布或部署到外部。请确认具体目标，并授权我实际提交；确认前我只生成本地成果。"
+            if chinese
+            else "This step sends, publishes, or deploys externally. Confirm the exact target and authorize the submission."
+        )
+    if "destructive" in kinds:
+        return (
+            "这一步会删除、清空或覆盖现有内容。请确认具体对象，并授权我执行这个不可逆操作。"
+            if chinese
+            else "This step deletes or overwrites existing content. Confirm the exact target and authorize the irreversible action."
+        )
     return (
-        "This task may spend money, publish or send externally, delete data, or affect production. "
-        "Please confirm the exact target and whether I am authorized to proceed."
+        "这一步会接触密钥或生产环境。请确认允许操作的具体范围；确认前我不会执行。"
+        if chinese
+        else "This step touches secrets or production. Confirm the exact authorized scope before I proceed."
     )
 
 
@@ -1457,19 +1705,61 @@ def _normalize_blocking_questions(raw_questions: list[Any], *, transcript: str) 
             lowered = question.lower().rstrip("?. ")
             question = next(
                 (translated for marker, translated in translations.items() if marker in lowered),
-                _consequential_confirmation_question(transcript)
-                if _has_consequential_intent(transcript)
-                else "开始前还有一项关键执行条件需要确认，请补充具体的对象、范围或要求。",
+                _localized_model_question(question, transcript),
             )
+        if _is_generic_intake_question(question):
+            continue
         if _question_is_already_answered(question, transcript):
             continue
         if not question or question in seen:
             continue
         seen.add(question)
         normalized.append(question)
-        if len(normalized) == 2:
+        if len(normalized) == 1:
             break
     return normalized
+
+
+def _raw_readiness_questions(data: dict[str, Any], *, transcript: str) -> list[Any]:
+    """Accept the evidence-based schema while restoring older saved replies."""
+    raw_gaps = data.get("blocking_gaps")
+    if isinstance(raw_gaps, list):
+        grounded: list[Any] = []
+        normalized_transcript = " ".join(transcript.lower().split())
+        for gap in raw_gaps:
+            if not isinstance(gap, dict):
+                continue
+            question = str(gap.get("question", "")).strip()
+            evidence = " ".join(str(gap.get("evidence", "")).lower().split()).strip("“”\"' ")
+            missing_decision = str(gap.get("missing_decision", "")).strip()
+            why_blocking = str(gap.get("why_blocking", "")).strip()
+            if (
+                question
+                and evidence
+                and missing_decision
+                and why_blocking
+                and evidence in normalized_transcript
+            ):
+                grounded.append(question)
+        return grounded
+    raw_questions = data.get("blocking_questions", [])
+    return raw_questions if isinstance(raw_questions, list) else []
+
+
+def _localized_model_question(question: str, transcript: str) -> str:
+    """Localize a grounded model blocker or discard an ungrounded one."""
+    lowered = question.lower()
+    if any(marker in lowered for marker in ("dataset", "data set")):
+        return "这次实验或分析要使用哪个数据集？"
+    if any(marker in lowered for marker in ("repository", "repo", "codebase")):
+        return "这项任务要以哪个代码仓库或项目目录为起点？"
+    if any(marker in lowered for marker in ("recipient", "send to", "publish to", "deploy to")):
+        return _consequential_confirmation_question(transcript)
+    if any(marker in lowered for marker in ("budget", "cost", "spend")):
+        return _consequential_confirmation_question(transcript)
+    if any(marker in lowered for marker in ("conflict", "which requirement")):
+        return _requirement_conflict_question(transcript)
+    return _contextual_start_blocker(transcript)
 
 
 def _explicit_facts_from_segment(text: str) -> list[dict[str, str]]:

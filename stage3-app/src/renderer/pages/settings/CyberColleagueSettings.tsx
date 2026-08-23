@@ -251,8 +251,12 @@ const CyberColleagueSettings: FC = () => {
     setReady(true)
 
     const remainingQuestions = Math.max(0, Number(result.remaining_questions || 0))
-    if (reply && remainingQuestions > 0) {
-      setVoiceQuestion({ id: Date.now(), text: reply, round: 'intake' })
+    const spokenQuestion = result.questions?.find((question) => question.trim())?.trim()
+    if (remainingQuestions > 0 && (spokenQuestion || reply)) {
+      // The conversation keeps the short acknowledgement for continuity, but
+      // speech should sound like a colleague asking one direct question—not
+      // like a screen reader reciting the entire status message.
+      setVoiceQuestion({ id: Date.now(), text: spokenQuestion || reply, round: 'intake' })
       return
     }
 

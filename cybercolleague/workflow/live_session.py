@@ -27,6 +27,26 @@ from .session import WorkflowSession
 MODEL_UNAVAILABLE_REPLY = "模型服务暂时没有返回内容，请检查模型配置后重试。"
 
 
+def _bounded_intake_transcript(segments: list[str], *, max_chars: int = 32_000) -> str:
+    """Keep a long intake's goal, middle evidence, and latest corrections.
+
+    The previous implementation silently kept only the last twenty speech
+    chunks.  Long explanations therefore lost the original goal precisely when
+    the user expected the colleague to have been understanding in parallel.
+    Normal sessions now retain every segment.  Exceptionally large sessions
+    keep both ends, with an explicit marker rather than pretending nothing was
+    omitted.
+    """
+    normalized = [" ".join(str(segment).split()) for segment in segments if str(segment).strip()]
+    combined = "\n".join(normalized)
+    if len(combined) <= max_chars:
+        return combined
+    marker = "\n[中间部分已压缩；保留开场目标与最新修正]\n"
+    head_budget = max_chars // 3
+    tail_budget = max_chars - head_budget - len(marker)
+    return f"{combined[:head_budget]}{marker}{combined[-tail_budget:]}"
+
+
 @dataclass
 class LiveSession:
     """Stage-1 live loop: user talks while the assistant watches the screen."""
@@ -357,7 +377,7 @@ class LiveSession:
         )
         if not spoken_segments:
             return False
-        combined = "\n".join(spoken_segments[-20:])
+        combined = _bounded_intake_transcript(spoken_segments)
         if combined == self._intake_assessment_fingerprint:
             return self._intake_ready
 
@@ -369,7 +389,7 @@ class LiveSession:
             checklist,
             transcript=combined,
         )
-        self._intake_questions = list(assessment.blocking_questions[:2])
+        self._intake_questions = list(assessment.blocking_questions[:1])
         self._intake_ready = assessment.ready and not self._intake_questions
         self._intake_confidence = assessment.confidence
         self._intake_assessment_fingerprint = combined
@@ -417,13 +437,9 @@ class LiveSession:
 
         self._finalize_checklist_from_intake()
         if self._intake_questions:
-            numbered = "\n".join(
-                f"{index}. {question}"
-                for index, question in enumerate(self._intake_questions[:2], start=1)
-            )
-            reply = f"我已经理解刚才的信息。开始前只需确认：\n{numbered}"
+            reply = f"我已经抓住任务主线。还有一个会影响开始的地方：{self._intake_questions[0]}"
         else:
-            transcript = "\n".join(spoken_segments[-20:])
+            transcript = _bounded_intake_transcript(spoken_segments)
             reply = self._direct_intake_reply(transcript) or (
                 "我已经理解刚才的信息，开始所需内容已经足够。我现在直接开始。"
             )

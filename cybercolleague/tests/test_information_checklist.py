@@ -173,7 +173,7 @@ def test_model_cannot_reask_an_output_already_named_in_the_transcript():
 
     assert assessment.ready is False
     assert assessment.blocking_questions == [
-        "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+        "这一步会把内容发送、发布或部署到外部。请确认具体目标，并授权我实际提交；确认前我只生成本地成果。"
     ]
 
 
@@ -706,7 +706,7 @@ def test_consequential_task_is_not_ready_when_model_is_unavailable():
     assert assessment.confidence == 0.0
     assert assessment.inferred_goal == "删除生产环境旧数据"
     assert assessment.blocking_questions == [
-        "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+        "这一步会接触密钥或生产环境。请确认允许操作的具体范围；确认前我不会执行。"
     ]
 
 
@@ -725,7 +725,7 @@ def test_consequential_task_cannot_be_auto_approved_by_model():
 
     assert assessment.ready is False
     assert assessment.blocking_questions == [
-        "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+        "这一步会把内容发送、发布或部署到外部。请确认具体目标，并授权我实际提交；确认前我只生成本地成果。"
     ]
 
 
@@ -745,7 +745,7 @@ def test_unknown_english_blocker_for_chinese_intake_is_not_silently_dropped():
 
     assert assessment.ready is False
     assert assessment.blocking_questions == [
-        "这项任务包含付费、发布、发送、删除或生产环境操作。请确认具体操作对象，并明确是否授权我执行。"
+        "这一步会删除、清空或覆盖现有内容。请确认具体对象，并授权我执行这个不可逆操作。"
     ]
     assert all("Which" not in question for question in assessment.blocking_questions)
 
@@ -765,9 +765,7 @@ def test_unknown_english_blocker_degrades_to_chinese_for_benign_intake():
     )
 
     assert assessment.ready is False
-    assert assessment.blocking_questions == [
-        "开始前还有一项关键执行条件需要确认，请补充具体的对象、范围或要求。"
-    ]
+    assert assessment.blocking_questions == ["这次实验或分析要使用哪个数据集？"]
 
 
 def test_live_intake_rejects_leaked_internal_questionnaire_reply():
@@ -807,7 +805,7 @@ def test_chinese_intake_never_surfaces_english_template_questions():
     )
 
     assert assessment.ready is False
-    assert len(assessment.blocking_questions) == 2
+    assert len(assessment.blocking_questions) == 1
     assert all(
         any("\u3400" <= char <= "\u9fff" for char in question)
         for question in assessment.blocking_questions

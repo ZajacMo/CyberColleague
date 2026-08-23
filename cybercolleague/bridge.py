@@ -461,7 +461,7 @@ def _dispatch(
             "goal": str(getattr(live.session.work, "goal", "")).strip(),
             "transcript": "\n".join(segments),
             "segments_ingested": len(segments),
-            "missing_questions": live.intake_blocking_questions()[:2],
+            "missing_questions": live.intake_blocking_questions()[:1],
             "checklist_ready": checklist_ready,
             "readiness_confidence": live.intake_readiness_confidence(),
         }
@@ -495,6 +495,7 @@ def _dispatch(
 
         _asyncio.run(consolidator.flush())
         remaining = len(live.intake_blocking_questions())
+        blocking_questions = live.intake_blocking_questions()[:1]
         active_segments = getattr(live, "_active_intake_segments", [])
         segment_count = len(active_segments) if isinstance(active_segments, list) else 0
         return {
@@ -505,6 +506,7 @@ def _dispatch(
             "persisted": segment_count > 0 and bool(reply),
             "checklist_ready": checklist_ready,
             "remaining_questions": remaining,
+            "questions": blocking_questions,
             "readiness_confidence": live.intake_readiness_confidence(),
         }
     if method == "managed_chat_record":

@@ -703,6 +703,48 @@ describe('CyberColleagueSettings', () => {
     expect(await screen.findByText('这次没有收到可用的语音内容，请再试一次。')).toBeInTheDocument()
   })
 
+  it('shows and speaks only the grounded first-round question instead of the whole acknowledgement', async () => {
+    activeOverview = populatedOverview()
+    const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getDisplayMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [displayTrack],
+          getAudioTracks: () => [],
+          getVideoTracks: () => [displayTrack]
+        }),
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: vi.fn() }],
+          getAudioTracks: () => [{ stop: vi.fn() }]
+        })
+      }
+    })
+    const normalRequest = request.getMockImplementation()!
+    request.mockImplementation((method: string, params?: Record<string, string>, sessionKey?: string) => {
+      if (method === 'intake_finalize') {
+        return Promise.resolve({
+          reply: '我已经抓住任务主线。还有一个会影响开始的地方：老师与模板的格式要求冲突。',
+          questions: ['老师要求 PDF、模板要求 Word，第一版以哪一项为准？'],
+          persisted: true,
+          checklist_ready: false,
+          remaining_questions: 1
+        })
+      }
+      return normalRequest(method, params, sessionKey)
+    })
+
+    render(<CyberColleagueSettings />)
+    fireEvent.click(await screen.findByRole('button', { name: '开始新任务' }))
+    fireEvent.click(await screen.findByRole('button', { name: '结束信息摄取' }))
+
+    expect(
+      await screen.findByText('我已经抓住任务主线。还有一个会影响开始的地方：老师与模板的格式要求冲突。')
+    ).toBeInTheDocument()
+    expect(screen.getByText('老师要求 PDF、模板要求 Word，第一版以哪一项为准？')).toBeInTheDocument()
+    expect(request).not.toHaveBeenCalledWith('intake_execute', undefined, 'desktop:primary')
+  })
+
   it('shows the completed reply even when the bridge overview has not persisted it yet', async () => {
     activeOverview = populatedOverview()
     const displayTrack = { addEventListener: vi.fn(), stop: vi.fn() }
@@ -957,7 +999,7 @@ describe('CyberColleagueSettings', () => {
 
     render(<CyberColleagueSettings />)
 
-    expect(await screen.findByText('继续使用 AutoDL 需要付费，请确认预算上限。')).toBeInTheDocument()
+    expect((await screen.findAllByText('继续使用 AutoDL 需要付费，请确认预算上限。')).length).toBeGreaterThanOrEqual(2)
     await waitFor(() => expect(voiceActivityDetectorOptions).toBeDefined())
     await act(async () =>
       voiceActivityDetectorOptions?.onSpeechEnd(new Blob(['RIFF-budget-answer'], { type: 'audio/wav' }))

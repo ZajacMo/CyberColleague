@@ -18,6 +18,7 @@ from cybercolleague.context import (
     read_material,
 )
 
+from .information_checklist import _requirement_conflict_question
 from .session import WorkflowSession
 
 
@@ -241,13 +242,15 @@ def _fallback_summary(item: ContextItem, text: str, note: str = "") -> str:
 
 def _deterministic_execution_blockers(goal: str, material_text: str) -> list[str]:
     """Detect safety boundaries that must survive model failure."""
-    combined = f"{goal}\n{material_text}".lower()
+    raw_combined = f"{goal}\n{material_text}"
+    combined = raw_combined.lower()
     needs_compute = any(
         marker in combined
         for marker in (
             "跑实验",
             "训练模型",
             "复现实验",
+            "复现",
             "预实验",
             "run experiment",
             "train model",
@@ -293,7 +296,23 @@ def _deterministic_execution_blockers(goal: str, material_text: str) -> list[str
             "authorized to publish",
         )
     )
-    if external_action and not externally_authorized:
+    external_forbidden = any(
+        marker in combined
+        for marker in (
+            "不要发送",
+            "不能发送",
+            "不要上传",
+            "不要发布",
+            "不要部署",
+            "只准备本地",
+            "只生成本地",
+            "do not send",
+            "do not submit",
+            "do not publish",
+            "local deliverable only",
+        )
+    )
+    if external_action and not externally_authorized and not external_forbidden:
         blockers.append(
             "材料要求执行外部提交、发送或发布。请确认具体目标，并明确是否授权我实际执行；未授权前我只准备本地交付物。"
         )
@@ -335,7 +354,10 @@ def _deterministic_execution_blockers(goal: str, material_text: str) -> list[str
             "继续需要登录凭证或 API 密钥。请在应用的安全设置中完成配置，不要把密钥粘贴到对话里。"
         )
 
-    if any(marker in combined for marker in ("要求冲突", "相互矛盾", "requirements conflict")):
+    conflict_question = _requirement_conflict_question(raw_combined)
+    if conflict_question:
+        blockers.append(conflict_question)
+    elif any(marker in combined for marker in ("要求冲突", "相互矛盾", "requirements conflict")):
         blockers.append("材料中存在相互冲突的硬性要求。请确认应以哪一项为准。")
     return _dedupe_questions(blockers)[:2]
 

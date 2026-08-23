@@ -41,6 +41,7 @@ type VoiceCaptureStopResponse = VoiceCaptureActivityResponse
 export type IntakeFinalizeResponse = {
   checklist_ready?: boolean
   persisted?: boolean
+  questions?: string[]
   remaining_questions?: number
   reply?: string
 }

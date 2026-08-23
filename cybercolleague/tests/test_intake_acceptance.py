@@ -101,7 +101,7 @@ CASES = [
         "paid_without_cap",
         "请租用 AutoDL 跑预实验并输出结果表格。",
         False,
-        "授权",
+        "费用上限",
     ),
     IntakeCase(
         "paid_with_cap",

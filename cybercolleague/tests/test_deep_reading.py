@@ -115,7 +115,7 @@ class FakeChat(ChatModel):
             "hard_requirement_conflict",
             "完成课程项目",
             "老师要求输出 PDF，但模板要求只交 Word，两项要求冲突。",
-            "相互冲突",
+            "不能同时满足",
         ),
         (
             "optional_style",

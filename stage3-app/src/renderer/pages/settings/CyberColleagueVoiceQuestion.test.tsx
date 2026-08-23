@@ -110,6 +110,7 @@ describe('CyberColleagueVoiceQuestion', () => {
     )
 
     expect(await screen.findByText('赛博同事正在提问')).toBeInTheDocument()
+    expect(screen.getByText('请确认希望我交付的具体结果。')).toBeInTheDocument()
     expect(spokenUtterance?.text).toBe('请确认希望我交付的具体结果。')
     expect(spokenUtterance?.lang).toBe('zh-CN')
 

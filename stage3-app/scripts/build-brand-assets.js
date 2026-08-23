@@ -9,6 +9,19 @@ const source = path.join(root, 'src', 'renderer', 'assets', 'brand', 'cybercolle
 const buildDir = path.join(root, 'build')
 const rendererLogo = path.join(root, 'src', 'renderer', 'assets', 'images', 'logo.png')
 const iconsetDir = path.join(buildDir, '.cybercolleague.iconset')
+const macEntitlements = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>
+`
 
 async function png(size) {
   return await sharp(source).resize(size, size).png().toBuffer()
@@ -16,6 +29,18 @@ async function png(size) {
 
 async function writePng(target, size) {
   await fs.writeFile(target, await png(size))
+}
+
+async function writeTrayPng(target, color) {
+  const traySvg = Buffer.from(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+      <path d="M22 7.2A11 11 0 1 0 22 24.8" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+      <path d="M15.8 16h9" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="15.8" cy="16" r="2.4" fill="${color}"/>
+      <circle cx="25" cy="16" r="2.8" fill="${color}"/>
+    </svg>
+  `)
+  await fs.writeFile(target, await sharp(traySvg).resize(32, 32).png().toBuffer())
 }
 
 async function buildIco(target) {
@@ -51,9 +76,13 @@ async function main() {
   await fs.mkdir(iconsetDir, { recursive: true })
 
   await Promise.all([
+    fs.writeFile(path.join(buildDir, 'entitlements.mac.plist'), macEntitlements),
     writePng(path.join(buildDir, 'icon.png'), 1024),
     writePng(path.join(buildDir, 'logo.png'), 1024),
     writePng(rendererLogo, 1024),
+    writeTrayPng(path.join(buildDir, 'tray_icon.png'), '#1f4b45'),
+    writeTrayPng(path.join(buildDir, 'tray_icon_dark.png'), '#000000'),
+    writeTrayPng(path.join(buildDir, 'tray_icon_light.png'), '#ffffff'),
     ...[16, 24, 32, 48, 64, 128, 256, 512, 1024].map((size) =>
       writePng(path.join(buildDir, 'icons', `${size}x${size}.png`), size)
     ),
