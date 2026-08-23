@@ -1406,6 +1406,80 @@ def test_bridge_enforces_execute_verify_deliver_lifecycle():
     assert [item["title"] for item in execution_memory][-1] == "Execution: delivered"
 
 
+def test_bridge_rejects_delivery_while_any_long_task_deliverable_is_still_pending():
+    """A verified partial artifact cannot silently close a multi-deliverable task."""
+    bridge = _offline_bridge()
+    handle_request(
+        bridge,
+        {"id": 1, "method": "brain_start", "params": {"goal": "交付代码、测试报告和演示文档"}},
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "plan_update",
+            "params": {"steps": ["完成代码", "完成测试报告", "完成演示文档"]},
+        },
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 3,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_started",
+                "summary": "完成代码",
+                "tool_name": "code_writer",
+                "correlation_id": "code-1",
+            },
+        },
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 4,
+            "method": "execution_update",
+            "params": {
+                "kind": "tool_succeeded",
+                "summary": "代码已生成",
+                "tool_name": "code_writer",
+                "correlation_id": "code-1",
+            },
+        },
+    )
+    handle_request(
+        bridge,
+        {
+            "id": 5,
+            "method": "execution_update",
+            "params": {
+                "kind": "verification_passed",
+                "summary": "代码测试通过",
+                "evidence": "pytest: 42 passed",
+            },
+        },
+    )
+
+    premature = handle_request(
+        bridge,
+        {
+            "id": 6,
+            "method": "execution_update",
+            "params": {
+                "kind": "delivered",
+                "summary": "代码已完成，宣布整个任务完成",
+                "details": "src/",
+            },
+        },
+    )
+    handoff = handle_request(bridge, {"id": 7, "method": "brain_handoff", "params": {}})
+
+    assert premature["ok"] is False
+    assert "requires every planned step to finish" in premature["error"]
+    assert handoff["result"]["task_status"] != "DELIVERED"
+    assert handoff["result"]["pending_steps"] == ["完成测试报告", "完成演示文档"]
+
+
 def test_bridge_tracks_concrete_plan_step_and_user_review():
     """Test execution completes its correlated plan step and feedback reopens work."""
     bridge = _offline_bridge()

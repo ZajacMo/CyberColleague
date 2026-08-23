@@ -397,6 +397,13 @@ class WorkflowSession:
         result_preview: str = "",
     ):
         """Record final or user-facing delivery of work."""
+        if self.work.pending_steps:
+            remaining = "、".join(self.work.pending_steps[:3])
+            if len(self.work.pending_steps) > 3:
+                remaining += f"，以及另外 {len(self.work.pending_steps) - 3} 项"
+            raise ValueError(
+                f"delivery requires every planned step to finish; remaining: {remaining}"
+            )
         self.work.transition(TaskStatus.DELIVERED)
         return self.events.record(
             ContextEventType.DELIVERY_RECORDED,
