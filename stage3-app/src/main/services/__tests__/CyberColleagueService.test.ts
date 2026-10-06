@@ -189,6 +189,15 @@ describe('CyberColleagueService', () => {
     service.stop()
   })
 
+  it('cancels the managed executor even when no intake execution is active', async () => {
+    const managedExecutor = { execute: vi.fn(), cancel: vi.fn().mockReturnValue(true) }
+    const service = new CyberColleagueService(50, managedExecutor)
+    await expect(service.request('intake_execution_cancel')).resolves.toEqual({ status: 'idle' })
+    expect(managedExecutor.cancel).toHaveBeenCalledOnce()
+    expect(mockSpawn).not.toHaveBeenCalled()
+    service.stop()
+  })
+
   it('uses the registered CyberColleague state directory', () => {
     expect(resolveBridgeStateDir()).toBe('/mock/feature.cybercolleague.state')
   })

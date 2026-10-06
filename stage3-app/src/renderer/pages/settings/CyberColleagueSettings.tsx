@@ -6,7 +6,7 @@ import { MessageCircle, RotateCcw, Settings2 } from 'lucide-react'
 import { type FC, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { SettingGroup, SettingsContentColumn, SettingTitle } from '.'
+import { SettingsContentColumn, SettingTitle } from '.'
 import { CyberColleagueComposerVoice } from './CyberColleagueComposerVoice'
 import {
   type ConversationActivity,
@@ -17,11 +17,9 @@ import {
 import { CyberColleagueMeetingRoom, type IntakeFinalizeResponse } from './CyberColleagueMeetingRoom'
 import { CyberColleaguePermissionPrompt } from './CyberColleaguePermissionPrompt'
 import { CyberColleagueVoiceQuestion } from './CyberColleagueVoiceQuestion'
+import { CyberColleagueWorkbench, type ProjectSnapshot, toProjectSnapshot } from './CyberColleagueWorkbench'
 
-type ProjectOverview = {
-  goal: string
-  conversation: ConversationTurn[]
-}
+type ProjectOverview = ProjectSnapshot
 
 type IntakeExecutionStatus = {
   executionId: string
@@ -40,10 +38,7 @@ type VoiceQuestion = {
   round: 'intake' | 'execution'
 }
 
-const EMPTY_OVERVIEW: ProjectOverview = {
-  goal: '',
-  conversation: []
-}
+const EMPTY_OVERVIEW = toProjectSnapshot(null)
 
 const CyberColleagueSettings: FC = () => {
   const { t } = useTranslation()
@@ -62,6 +57,7 @@ const CyberColleagueSettings: FC = () => {
   const [executionId, setExecutionId] = useState('')
   const [executionProgress, setExecutionProgress] = useState('')
   const [voiceQuestion, setVoiceQuestion] = useState<VoiceQuestion>()
+  const chatTurnRef = useRef(0)
 
   const loadOverview = useCallback(async () => {
     const restored = await window.api.cyberColleague.request(
@@ -130,6 +126,7 @@ const CyberColleagueSettings: FC = () => {
   const sendConversationMessage = async (messageOverride?: string) => {
     const message = (messageOverride ?? chatInput).trim()
     if (!message || chatLoading) return
+    const turnId = ++chatTurnRef.current
 
     const startingTurns = newTaskPending ? [] : overview.conversation
     const optimisticTurns: ConversationTurn[] = [...startingTurns, { role: 'user', content: message }]
@@ -150,12 +147,14 @@ const CyberColleagueSettings: FC = () => {
         await window.api.cyberColleague.streamChat(
           message,
           (chunk) => {
+            if (turnId !== chatTurnRef.current) return
             streamed += chunk
             setStreamingReply(streamed)
           },
           CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
         )
       )
+      if (turnId !== chatTurnRef.current) return
       const reply = result.reply || streamed
       const fallbackTurns: ConversationTurn[] = reply
         ? [...optimisticTurns, { role: 'assistant', content: reply }]
@@ -167,12 +166,15 @@ const CyberColleagueSettings: FC = () => {
       setNewTaskPending(false)
       setReady(true)
     } catch (caught) {
+      if (turnId !== chatTurnRef.current) return
       setOverview((current) => ({ ...current, conversation: startingTurns }))
       setChatInput(message)
       setError(toMessage(caught))
     } finally {
-      setStreamingReply('')
-      setChatLoading(false)
+      if (turnId === chatTurnRef.current) {
+        setStreamingReply('')
+        setChatLoading(false)
+      }
     }
   }
 
@@ -229,14 +231,47 @@ const CyberColleagueSettings: FC = () => {
   const cancelExecution = async () => {
     try {
       await window.api.cyberColleague.request('intake_execution_cancel', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
-    } finally {
-      setExecutionId('')
-      setExecutionActivity(undefined)
-      setExecutionProgress('')
-      setChatLoading(false)
-      setError('')
+      chatTurnRef.current++
+      setStreamingReply('')
+    } catch (caught) {
+      setError(toMessage(caught))
+      return
     }
+    setExecutionId('')
+    setExecutionActivity(undefined)
+    setExecutionProgress('')
+    setChatLoading(false)
+    setError('')
   }
+
+  useEffect(() => {
+    if (!chatLoading || executionId) return
+    let disposed = false
+    let polling = false
+    const timer = window.setInterval(async () => {
+      if (disposed || polling) return
+      polling = true
+      try {
+        const value = await window.api.cyberColleague.request(
+          'project_overview',
+          undefined,
+          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+        )
+        if (!disposed) {
+          const snapshot = toOverview(value)
+          setOverview((current) => ({ ...snapshot, conversation: current.conversation }))
+        }
+      } catch {
+        // The active turn reports its own error; a progress refresh must not interrupt it.
+      } finally {
+        polling = false
+      }
+    }, 2000)
+    return () => {
+      disposed = true
+      window.clearInterval(timer)
+    }
+  }, [chatLoading, executionId])
 
   const completeIntakeRound = async (result: IntakeFinalizeResponse) => {
     const reply = textValue(result.reply).trim()
@@ -368,13 +403,17 @@ const CyberColleagueSettings: FC = () => {
   }, [executionId, loadOverview, t])
 
   return (
-    <SettingsContentColumn theme={theme} innerClassName="max-w-4xl space-y-4 pb-8">
+    <SettingsContentColumn theme={theme} innerClassName="max-w-6xl space-y-5 pb-8">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <SettingTitle>{t('settings.cyberColleague.title')}</SettingTitle>
-          <p className="max-w-2xl text-foreground-muted text-sm leading-6">
-            {t('settings.cyberColleague.description')}
-          </p>
+          <h1 className="font-semibold text-xl">CyberColleague</h1>
+          <div className="flex items-center gap-2 text-foreground-muted text-xs" role="status">
+            <span
+              className={`size-1.5 rounded-full ${ready === true ? 'bg-success' : ready === false ? 'bg-destructive' : 'bg-muted-foreground'}`}
+              aria-hidden="true"
+            />
+            {t(`settings.cyberColleague.${ready === null ? 'checking' : ready ? 'ready' : 'unavailable'}`)}
+          </div>
         </div>
         <Button
           variant="ghost"
@@ -408,81 +447,72 @@ const CyberColleagueSettings: FC = () => {
         />
       )}
 
-      <SettingGroup theme={theme} className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <span className="mt-0.5 text-foreground-muted" aria-hidden="true">
-              <MessageCircle className="size-4" />
-            </span>
-            <div>
-              <SettingTitle>{t('settings.cyberColleague.conversationTitle')}</SettingTitle>
-              <p className="mt-1 max-w-xl text-foreground-muted text-xs leading-5">
-                {t('settings.cyberColleague.conversationDescription')}
-              </p>
-              <div className="mt-2 flex items-center gap-2 text-foreground-muted text-xs" role="status">
-                <span
-                  className={`size-2 rounded-full ${ready === true ? 'bg-success' : ready === false ? 'bg-destructive' : 'bg-muted-foreground'}`}
-                  aria-hidden="true"
-                />
-                {ready === null
-                  ? t('settings.cyberColleague.checking')
-                  : ready
-                    ? t('settings.cyberColleague.ready')
-                    : t('settings.cyberColleague.unavailable')}
+      <CyberColleagueWorkbench
+        snapshot={overview}
+        busy={chatLoading || ready !== true}
+        onContinue={(message) => void sendConversationMessage(message)}>
+        <div className="space-y-3 border-border-muted border-t pt-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <span className="mt-0.5 text-foreground-muted" aria-hidden="true">
+                <MessageCircle className="size-4" />
+              </span>
+              <div>
+                <SettingTitle>{t('settings.cyberColleague.conversationTitle')}</SettingTitle>
               </div>
             </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <CyberColleagueMeetingRoom
+                disabled={ready === false || chatLoading || Boolean(voiceQuestion)}
+                onStart={prepareNewTaskIntake}
+                onComplete={completeIntakeRound}
+                onError={setError}
+              />
+            </div>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <CyberColleagueMeetingRoom
-              disabled={ready === false || chatLoading || Boolean(voiceQuestion)}
-              onStart={prepareNewTaskIntake}
-              onComplete={completeIntakeRound}
-              onError={setError}
-            />
-          </div>
-        </div>
 
-        <ConversationThread
-          turns={overview.conversation}
-          streamingReply={streamingReply}
-          activity={executionActivity}
-          activityDetail={executionProgress}
-          activityAction={
-            executionActivity === 'running' ? (
-              <Button variant="outline" size="sm" onClick={() => void cancelExecution()}>
-                {t('settings.cyberColleague.executionCancel')}
-              </Button>
-            ) : undefined
-          }
-          className="min-h-72"
-        />
-        {voiceQuestion && (
-          <CyberColleagueVoiceQuestion
-            key={voiceQuestion.id}
-            question={voiceQuestion.text}
-            requestMethod={voiceQuestion.round === 'execution' ? 'execution_answer_chunk' : 'intake_answer_chunk'}
-            onAnswered={finishVoiceAnswer}
-            onError={setError}
+          <ConversationThread
+            turns={overview.conversation}
+            streamingReply={streamingReply}
+            activity={executionActivity || (chatLoading ? 'running' : undefined)}
+            activityDetail={executionProgress}
+            activityAction={
+              chatLoading || executionActivity === 'running' ? (
+                <Button variant="outline" size="sm" onClick={() => void cancelExecution()}>
+                  {t('settings.cyberColleague.executionCancel')}
+                </Button>
+              ) : undefined
+            }
+            className="min-h-72"
           />
-        )}
-        <CyberColleaguePermissionPrompt visible={chatLoading || executionActivity === 'running'} />
-        <ConversationComposer
-          value={chatInput}
-          onValueChange={setChatInput}
-          onSend={() => void sendConversationMessage()}
-          sending={chatLoading}
-          disabled={ready === false || Boolean(voiceQuestion)}
-          trailingAction={
-            <CyberColleagueComposerVoice
-              disabled={
-                ready === false || chatLoading || Boolean(voiceQuestion) || newTaskPending || !overview.goal.trim()
-              }
+          {voiceQuestion && (
+            <CyberColleagueVoiceQuestion
+              key={voiceQuestion.id}
+              question={voiceQuestion.text}
+              requestMethod={voiceQuestion.round === 'execution' ? 'execution_answer_chunk' : 'intake_answer_chunk'}
+              onAnswered={finishVoiceAnswer}
               onError={setError}
-              onTranscript={applyVoiceTranscript}
             />
-          }
-        />
-      </SettingGroup>
+          )}
+          <CyberColleaguePermissionPrompt visible={chatLoading || executionActivity === 'running'} />
+          <ConversationComposer
+            value={chatInput}
+            onValueChange={setChatInput}
+            onSend={() => void sendConversationMessage()}
+            sending={chatLoading}
+            disabled={ready === false || Boolean(voiceQuestion)}
+            trailingAction={
+              <CyberColleagueComposerVoice
+                disabled={
+                  ready === false || chatLoading || Boolean(voiceQuestion) || newTaskPending || !overview.goal.trim()
+                }
+                onError={setError}
+                onTranscript={applyVoiceTranscript}
+              />
+            }
+          />
+        </div>
+      </CyberColleagueWorkbench>
     </SettingsContentColumn>
   )
 }
@@ -492,24 +522,7 @@ function isPong(value: unknown): boolean {
 }
 
 function toOverview(value: unknown): ProjectOverview {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return EMPTY_OVERVIEW
-  const record = value as Record<string, unknown>
-  return {
-    goal: textValue(record.goal),
-    conversation: Array.isArray(record.conversation)
-      ? record.conversation
-          .filter(isRecord)
-          .map(toConversationTurn)
-          .filter((turn) => turn.content)
-      : []
-  }
-}
-
-function toConversationTurn(record: Record<string, unknown>): ConversationTurn {
-  return {
-    role: record.role === 'user' ? 'user' : 'assistant',
-    content: textValue(record.content)
-  }
+  return toProjectSnapshot(value)
 }
 
 function toExecutionResult(value: unknown): { reply: string } {

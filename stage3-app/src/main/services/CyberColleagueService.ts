@@ -463,12 +463,12 @@ export class CyberColleagueService extends BaseService {
   }
 
   private cancelIntakeExecution(): IntakeExecutionState | { status: 'idle' } {
+    this.managedExecutor.cancel?.()
     const current = this.intakeExecution
     if (!current || !['starting', 'running', 'waiting_for_user'].includes(current.status)) {
       return this.intakeExecutionStatus()
     }
 
-    this.managedExecutor.cancel?.()
     this.updateIntakeExecution(current.execution_id, { status: 'cancelled' })
     return { ...this.intakeExecution! }
   }

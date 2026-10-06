@@ -399,14 +399,15 @@ describe('CyberColleagueSettings', () => {
     expect(screen.getByRole('button', { name: '用语音补充当前任务' })).toBeEnabled()
   })
 
-  it('keeps internal intake, material, and research structures out of the user interface', async () => {
+  it('shows project stages and sources without exposing internal agent configuration', async () => {
     activeOverview = populatedOverview()
     render(<CyberColleagueSettings />)
 
     await screen.findByLabelText('给赛博同事发送消息')
-    expect(screen.queryByText('快速了解')).not.toBeInTheDocument()
+    expect(screen.getByText('快速了解')).toBeInTheDocument()
     expect(screen.queryByText('项目材料')).not.toBeInTheDocument()
-    expect(screen.queryByText('深入研究')).not.toBeInTheDocument()
+    expect(screen.getByText('深入研究')).toBeInTheDocument()
+    expect(screen.getByText('paper.pdf')).toBeInTheDocument()
     expect(screen.queryByLabelText('补充项目信息')).not.toBeInTheDocument()
     expect(selectFiles).not.toHaveBeenCalled()
   })
@@ -454,6 +455,27 @@ describe('CyberColleagueSettings', () => {
     await waitFor(() => expect(streamChat).toHaveBeenCalled())
     await act(async () => finish({ reply: '请补充任务字段。' }))
     await waitFor(() => expect(screen.queryByText('Managed confirmation visible')).not.toBeInTheDocument())
+  })
+
+  it('stops a typed task and ignores its late reply', async () => {
+    let finish!: (result: { reply: string }) => void
+    streamChat.mockImplementation(
+      () =>
+        new Promise<{ reply: string }>((resolve) => {
+          finish = resolve
+        })
+    )
+    render(<CyberColleagueSettings />)
+    const input = await screen.findByLabelText('给赛博同事发送消息')
+    fireEvent.change(input, { target: { value: '实现任务看板。' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(streamChat).toHaveBeenCalled())
+    fireEvent.click(await screen.findByRole('button', { name: '停止任务' }))
+    await waitFor(() => expect(request).toHaveBeenCalledWith('intake_execution_cancel', undefined, 'desktop:primary'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '停止任务' })).not.toBeInTheDocument())
+    await act(async () => finish({ reply: '不应出现的旧回复' }))
+    expect(screen.queryByText('不应出现的旧回复')).not.toBeInTheDocument()
+    expect(input).toBeEnabled()
   })
 
   it('starts phase-one screen and voice intake from one button', async () => {

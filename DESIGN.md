@@ -19,10 +19,13 @@ CyberColleague is a focused desktop workbench used for long research and executi
 
 ## Layout
 
-- The main workbench is a readable single-column project flow.
+- The main workbench has an unframed three-stage navigation band and a current-work column. At desktop widths of 880px and above, shared project memory stays in a 260px right column; narrower windows stack memory beneath the collaboration surface.
+- Stage navigation changes the inspected view only. The actual phase is labeled independently and comes from persisted task state. Continuation actions reuse the existing colleague conversation and its permission gates.
+- Research findings disclose source excerpts and distinguish unread or unverified evidence. Execution shows real pending/completed steps and expandable records; never synthesize progress from a loading timer.
 - Persistent collaboration surfaces such as a live meeting use a compact bottom-right floating panel so the underlying task remains visible.
 - Use 8px, 12px, 16px, and 24px spacing intentionally; dense controls may use 8px while content groups need 16px or more.
 - Avoid nested card stacks. Borders separate functional regions; whitespace establishes hierarchy.
+- Keep large research and execution histories scrollable within their region so they cannot push collaboration controls far below the current work.
 
 ## Components
 

@@ -32,10 +32,11 @@ export function ConversationThread({
   emptyAction
 }: ConversationThreadProps) {
   const { t } = useTranslation()
-  const endRef = useRef<HTMLDivElement>(null)
+  const threadRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'nearest' })
+    const thread = threadRef.current
+    if (thread) thread.scrollTop = thread.scrollHeight
   }, [activity, streamingReply, turns.length])
 
   if (turns.length === 0 && !streamingReply && !activity) {
@@ -60,6 +61,9 @@ export function ConversationThread({
 
   return (
     <div
+      ref={threadRef}
+      role="log"
+      aria-label={t('settings.cyberColleague.conversationTitle')}
       className={`max-h-96 space-y-4 overflow-y-auto rounded-xl border border-border-muted bg-background px-4 py-4 ${className}`}
       aria-live="polite">
       {turns.map((turn, index) => (
@@ -67,7 +71,7 @@ export function ConversationThread({
       ))}
       {streamingReply && <ConversationMessage turn={{ role: 'assistant', content: streamingReply }} streaming />}
       {activity && <ConversationActivityMessage activity={activity} action={activityAction} detail={activityDetail} />}
-      <div ref={endRef} />
+      <div />
     </div>
   )
 }
