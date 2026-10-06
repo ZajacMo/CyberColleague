@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { desktopCapturer, screen, session } from 'electron'
+import { BrowserWindow, desktopCapturer, screen, session, webContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockSpawn = vi.fn()
@@ -436,6 +436,52 @@ describe('CyberColleagueService', () => {
       thumbnailSize: { width: 0, height: 0 }
     })
     expect(callback).toHaveBeenCalledWith({ video: expect.objectContaining({ display_id: '22' }) })
+    await service._doStop()
+  })
+
+  it('shares the display containing the requesting workbench instead of another monitor', async () => {
+    const setDisplayMediaRequestHandler = vi.fn()
+    Object.assign(session.defaultSession, { setDisplayMediaRequestHandler })
+    const bounds = { x: 1920, y: 0, width: 1000, height: 700 }
+    vi.mocked(screen.getPrimaryDisplay).mockReturnValue({ id: 22 } as Electron.Display)
+    vi.mocked(screen.getDisplayMatching).mockReturnValue({ id: 11 } as Electron.Display)
+    vi.mocked(webContents.fromFrame).mockReturnValue({} as Electron.WebContents)
+    vi.mocked(BrowserWindow.fromWebContents).mockReturnValue({ getBounds: () => bounds } as Electron.BrowserWindow)
+    vi.mocked(desktopCapturer.getSources).mockResolvedValue([
+      { id: 'screen:22:0', display_id: '22', name: 'Primary' },
+      { id: 'screen:11:0', display_id: '11', name: 'Workbench display' }
+    ] as Electron.DesktopCapturerSource[])
+    const service = new CyberColleagueService(50)
+    await service._doInit()
+    const callback = vi.fn()
+
+    setDisplayMediaRequestHandler.mock.calls[0][0]({ frame: {} }, callback)
+    await flushMicrotasksUntil(() => callback.mock.calls.length > 0)
+
+    expect(screen.getDisplayMatching).toHaveBeenCalledWith(bounds)
+    expect(callback).toHaveBeenCalledWith({ video: expect.objectContaining({ display_id: '11' }) })
+    await service._doStop()
+  })
+
+  it('does not silently share another display if the workbench display is unavailable', async () => {
+    const setDisplayMediaRequestHandler = vi.fn()
+    Object.assign(session.defaultSession, { setDisplayMediaRequestHandler })
+    vi.mocked(screen.getDisplayMatching).mockReturnValue({ id: 11 } as Electron.Display)
+    vi.mocked(webContents.fromFrame).mockReturnValue({} as Electron.WebContents)
+    vi.mocked(BrowserWindow.fromWebContents).mockReturnValue({
+      getBounds: () => ({ x: 1920, y: 0, width: 1000, height: 700 })
+    } as Electron.BrowserWindow)
+    vi.mocked(desktopCapturer.getSources).mockResolvedValue([
+      { id: 'screen:22:0', display_id: '22', name: 'Other display' }
+    ] as Electron.DesktopCapturerSource[])
+    const service = new CyberColleagueService(50)
+    await service._doInit()
+    const callback = vi.fn()
+
+    setDisplayMediaRequestHandler.mock.calls[0][0]({ frame: {} }, callback)
+    await flushMicrotasksUntil(() => callback.mock.calls.length > 0)
+
+    expect(callback).toHaveBeenCalledWith({})
     await service._doStop()
   })
 

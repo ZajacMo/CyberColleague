@@ -75,7 +75,7 @@ vi.mock('electron', () => {
       removeListener: vi.fn(),
       removeAllListeners: vi.fn()
     },
-    BrowserWindow: vi.fn(),
+    BrowserWindow: Object.assign(vi.fn(), { fromWebContents: vi.fn() }),
     dialog: {
       showErrorBox: vi.fn(),
       showMessageBox: vi.fn(),
@@ -96,6 +96,7 @@ vi.mock('electron', () => {
       }
     },
     webContents: {
+      fromFrame: vi.fn(),
       getAllWebContents: vi.fn(() => [])
     },
     systemPreferences: {
@@ -109,6 +110,7 @@ vi.mock('electron', () => {
       removeListener: vi.fn()
     },
     screen: {
+      getDisplayMatching: vi.fn(),
       getPrimaryDisplay: vi.fn(),
       getAllDisplays: vi.fn()
     },

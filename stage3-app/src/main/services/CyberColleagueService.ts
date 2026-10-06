@@ -11,7 +11,7 @@ import { systemOcrService } from '@main/services/ocr/builtin/SystemOcrService'
 import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
 import { IpcChannel } from '@shared/IpcChannel'
 import { FILE_TYPE, type ImageFileMetadata } from '@types'
-import { desktopCapturer, screen, session } from 'electron'
+import { BrowserWindow, desktopCapturer, screen, session, webContents } from 'electron'
 
 import {
   capturePrimaryDesktop,
@@ -158,12 +158,17 @@ export class CyberColleagueService extends BaseService {
   }
 
   protected onInit(): void {
-    session.defaultSession.setDisplayMediaRequestHandler?.((_request, callback) => {
+    session.defaultSession.setDisplayMediaRequestHandler?.((request, callback) => {
       void desktopCapturer
         .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
         .then((sources) => {
-          const primaryDisplayId = String(screen.getPrimaryDisplay().id)
-          const source = sources.find((item) => item.display_id === primaryDisplayId) || sources[0]
+          const contents = request.frame ? webContents.fromFrame(request.frame) : undefined
+          const window = contents ? BrowserWindow.fromWebContents(contents) : null
+          const display = window ? screen.getDisplayMatching(window.getBounds()) : screen.getPrimaryDisplay()
+          const displayId = String(display.id)
+          const source =
+            sources.find((item) => item.display_id === displayId) || sources.find((item) => !item.display_id)
+          logger.info('Selected the intake workbench display', { displayId, sourceFound: Boolean(source) })
           callback(source ? { video: source } : {})
         })
         .catch((error) => {
