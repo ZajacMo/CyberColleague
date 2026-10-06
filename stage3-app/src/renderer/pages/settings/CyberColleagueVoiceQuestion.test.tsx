@@ -134,6 +134,23 @@ describe('CyberColleagueVoiceQuestion', () => {
     await waitFor(() => expect(onAnswered).toHaveBeenCalledWith('交付一个本地 Demo'))
   })
 
+  it('does not replay a pending question when its answer callback changes', async () => {
+    const onError = vi.fn()
+    const oldAnswer = vi.fn()
+    const newAnswer = vi.fn()
+    const { rerender } = render(
+      <CyberColleagueVoiceQuestion question="确认样本范围。" onAnswered={oldAnswer} onError={onError} />
+    )
+    await act(async () => spokenUtterance?.onend?.())
+    await waitFor(() => expect(detectorOptions).toBeDefined())
+    rerender(<CyberColleagueVoiceQuestion question="确认样本范围。" onAnswered={newAnswer} onError={onError} />)
+    expect(window.speechSynthesis.speak).toHaveBeenCalledTimes(1)
+    expect(createVoiceActivityDetector).toHaveBeenCalledTimes(1)
+    await act(async () => detectorOptions?.onSpeechEnd(new Blob(['RIFF-answer'], { type: 'audio/wav' })))
+    await waitFor(() => expect(newAnswer).toHaveBeenCalledWith('交付一个本地 Demo'))
+    expect(oldAnswer).not.toHaveBeenCalled()
+  })
+
   it('routes a stage-two spoken answer through the execution transcription endpoint', async () => {
     const onAnswered = vi.fn()
     render(

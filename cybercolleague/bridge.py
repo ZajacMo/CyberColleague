@@ -549,6 +549,31 @@ def _dispatch(
         return _project_overview(live, checklist=checklist)
     if method == "get_checklist":
         return _checklist_result(getattr(live, "checklist", None))
+    if method == "intake_research":
+        from cybercolleague.workflow import BrainPhase, coordinate_collaboration
+
+        brain = _brain_session(live)
+        brain.set_phase(BrainPhase.DEEP_RESEARCH)
+        answer = _param_text(params, "answer")
+        # The controller, not the execution model, owns this question gate.
+        # A spoken answer resolves one pending question in the same brain.
+        if answer:
+            coordinate_collaboration(brain, user_message=answer)
+            live.record_intake_answer(answer)
+        live.study_materials()
+        directive = coordinate_collaboration(
+            brain,
+            checklist_questions=_execution_blocking_questions(live),
+            deep_questions=list(live.deep_questions()),
+        )
+        if directive.get("question"):
+            live.record_intake_reply(directive["question"])
+        return {
+            "ready": directive["action"] in {"plan_task", "execute_step"},
+            "question": directive.get("question", ""),
+            "question_id": directive.get("question_id", ""),
+            "action": directive["action"],
+        }
     if method == "ask_missing":
         return {"questions": list(live.ask_missing())}
     if method == "collaboration_tick":

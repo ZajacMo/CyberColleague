@@ -675,6 +675,45 @@ def test_collaboration_tick_routes_the_next_active_step():
     assert response["result"]["goal"] == "Complete parser feature"
 
 
+def test_voice_research_gate_waits_for_real_answer_and_keeps_the_same_brain(monkeypatch):
+    import cybercolleague.workflow as workflow
+
+    bridge = _offline_bridge()
+    handle_request(bridge, {"id": 1, "method": "brain_start", "params": {"goal": "视频任务"}})
+    task_id = bridge.live.session.work.id
+    study_calls = []
+    monkeypatch.setattr(LiveSession, "study_materials", lambda self: study_calls.append(self.session.work.id) or [])
+    messages = []
+
+    def coordinate(session, **kwargs):
+        messages.append(kwargs.get("user_message", ""))
+        if "使用本地小样本" in messages:
+            return {"action": "plan_task"}
+        return {"action": "wait_for_user", "question": "先用本地小样本吗？", "question_id": "sample"}
+
+    monkeypatch.setattr(workflow, "coordinate_collaboration", coordinate)
+    first = handle_request(bridge, {"id": 2, "method": "intake_research"})
+    assert first["result"]["ready"] is False
+    assert first["result"]["question"] == "先用本地小样本吗？"
+    assert bridge.live.session.work.known_facts["brain_phase"] == "deep_research"
+    waiting = handle_request(bridge, {"id": 3, "method": "intake_research"})
+    assert waiting["result"]["ready"] is False
+    answered = handle_request(bridge, {"id": 4, "method": "intake_research", "params": {"answer": "使用本地小样本"}})
+    assert answered["result"]["ready"] is True
+    assert bridge.live.session.work.id == task_id
+    assert study_calls == [task_id, task_id, task_id]
+
+
+def test_voice_research_gate_does_not_claim_failed_material_study_is_ready(monkeypatch):
+    import cybercolleague.workflow as workflow
+
+    bridge = _offline_bridge()
+    monkeypatch.setattr(LiveSession, "study_materials", lambda self: [])
+    monkeypatch.setattr(workflow, "coordinate_collaboration", lambda *args, **kwargs: {"action": "study_material"})
+    result = handle_request(bridge, {"id": 1, "method": "intake_research"})
+    assert result["result"]["ready"] is False
+
+
 def test_automatic_execution_updates_ignore_sessions_without_an_active_goal():
     response = handle_request(
         _offline_bridge(),

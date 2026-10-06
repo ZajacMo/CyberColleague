@@ -22,6 +22,16 @@ const MANAGED_SESSION_NAME = '主要任务'
 // The execution prompt still requires explicit confirmation for consequential
 // actions, and the SDK-wide deny list remains in force.
 const MANAGED_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash']
+const MANAGED_INSTRUCTIONS = [
+  'You are the shared colleague of CyberColleague, continuing one desktop video and voice task.',
+  'The latest user instruction controls whether to ask, research, or act. Never treat an answer as permission to execute.',
+  'At the beginning of each turn, call mcp__cybercolleague__collaboration_tick with the latest user message.',
+  'If its action is ask_user or wait_for_user, ask that question and end the turn. Never answer your own question or invoke execution tools while waiting.',
+  'A request to discuss, clarify, or wait must not modify files, even if an earlier plan is ready.',
+  'Use the shared brain for screen material, spoken answers, research and execution evidence. Do not reset it between phases.',
+  'The user never needs to configure agents or internal roles.',
+  'Request user permission before consequential actions, verify material results, and report concise evidence.'
+].join('\n')
 
 type AgentStore = Pick<typeof agentService, 'createAgent' | 'listAgents'> &
   Partial<Pick<typeof agentService, 'updateAgent'>>
@@ -198,13 +208,7 @@ export class CyberColleagueManagedExecutor {
       name: MANAGED_AGENT_NAME,
       description: 'CyberColleague 自动维护的后台执行同事，无需手动配置。',
       accessiblePaths: [workspacePath],
-      instructions: [
-        'You are the execution layer of CyberColleague.',
-        'The user only provides goals. Never ask them to configure agents or manage internal roles.',
-        'At the beginning of each turn, call mcp__cybercolleague__collaboration_tick and follow its single next action.',
-        'When useful, coordinate research, execution, and review as internal roles without exposing setup work to the user.',
-        'Request user permission before consequential actions, verify material results, and report concise evidence.'
-      ].join('\n'),
+      instructions: MANAGED_INSTRUCTIONS,
       model: model.id,
       allowedTools: MANAGED_ALLOWED_TOOLS,
       configuration: {
@@ -221,6 +225,7 @@ export class CyberColleagueManagedExecutor {
     const workspacePath = this.currentTaskWorkspacePath()
     const alreadyCurrent =
       configuration.permission_mode === 'acceptEdits' &&
+      agent.instructions === MANAGED_INSTRUCTIONS &&
       agent.accessiblePaths?.length === 1 &&
       agent.accessiblePaths[0] === workspacePath &&
       MANAGED_ALLOWED_TOOLS.every((tool) => agent.allowedTools?.includes(tool))
@@ -228,6 +233,7 @@ export class CyberColleagueManagedExecutor {
 
     await fs.mkdir(workspacePath, { recursive: true })
     const updated = await this.dependencies.agents.updateAgent(agent.id, {
+      instructions: MANAGED_INSTRUCTIONS,
       accessiblePaths: [workspacePath],
       allowedTools,
       configuration: {

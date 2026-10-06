@@ -385,7 +385,8 @@ export class CyberColleagueService extends BaseService {
         answer ? `用户刚刚回答了第二轮阻塞问题：${answer}` : '',
         '立即调用 mcp__cybercolleague__collaboration_tick，并按照它返回的唯一下一步开始执行。',
         '每完成一个工具动作都要把结果和验证证据写回共享大脑；失败时查明原因、修复并重试。',
-        '不要重新询问已经提供的信息；只有真正阻塞或涉及付费、发布、删除等高风险操作时才询问。',
+        '不要重新询问已经提供的信息；深入调研发现的关键问题和权限问题必须向用户提出。',
+        '如果共享大脑返回 ask_user 或 wait_for_user，只提出该问题并结束这一轮；绝不能代替用户回答或继续工具执行。',
         '完成后不要复述任务内容、执行过程或文档正文，最终只回复“任务已完成。”。'
       ]
         .filter(Boolean)
@@ -816,7 +817,7 @@ export class CyberColleagueService extends BaseService {
     // timeout on its first chunk. Do not restart the bridge halfway through
     // that warm-up, otherwise every following chunk loses the intake session.
     if (method.startsWith('voice_capture_')) return Math.max(this.requestTimeoutMs, LIVE_VOICE_REQUEST_TIMEOUT_MS)
-    return method === 'study_materials'
+    return method === 'study_materials' || method === 'intake_research'
       ? Math.max(this.requestTimeoutMs, LONG_REQUEST_TIMEOUT_MS)
       : this.requestTimeoutMs
   }

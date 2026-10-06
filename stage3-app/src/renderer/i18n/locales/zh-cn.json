@@ -4366,7 +4366,11 @@
       "speakerControl": "同事语音",
       "start": "交给同事",
       "startDictation": "开始听我说",
-      "startIntake": "开始新任务",
+      "startIntake": "开始桌面视频对话",
+      "videoConversation": "桌面视频对话",
+      "videoConnected": "桌面共享已连接",
+      "stopVideoConversation": "停止桌面共享",
+      "researchNotReady": "深入调研尚未满足执行条件，请重试当前对话。",
       "startVideoMeeting": "共享整个屏幕",
       "status": {
         "ACTING": "执行中",

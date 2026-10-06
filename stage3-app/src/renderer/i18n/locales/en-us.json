@@ -4366,7 +4366,11 @@
       "speakerControl": "Voice",
       "start": "Hand off task",
       "startDictation": "Listen to me",
-      "startIntake": "Start a new task",
+      "startIntake": "Start screen and voice conversation",
+      "videoConversation": "Screen and voice conversation",
+      "videoConnected": "Desktop sharing connected",
+      "stopVideoConversation": "Stop desktop sharing",
+      "researchNotReady": "Research is not ready for execution. Please retry the conversation.",
       "startVideoMeeting": "Share entire screen",
       "status": {
         "ACTING": "Acting",

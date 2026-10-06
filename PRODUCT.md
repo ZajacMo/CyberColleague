@@ -22,7 +22,7 @@ Do not expose Cherry Studio branding or its general-purpose configuration surfac
 
 ## Design Principles
 
-1. Start with a conversation, then progressively reveal project structure.
+1. Start with a shared desktop video and voice conversation. Quick intake, deeper spoken clarification, and execution use one continuous task brain. Typing is an accessibility fallback, not the primary workflow.
 2. Make perception observable: shared screen, microphone, files, and tool access must show an honest live state.
 3. Keep orchestration backstage while making decisions, evidence, progress, and intervention points visible.
 4. Prefer verified outcomes to confident output; show uncertainty and stop conditions plainly.

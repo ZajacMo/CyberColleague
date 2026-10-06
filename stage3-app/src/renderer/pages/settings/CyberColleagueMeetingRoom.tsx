@@ -1,13 +1,13 @@
 import { Button } from '@cherrystudio/ui'
 import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
-import { LoaderCircle, Mic, MicOff } from 'lucide-react'
+import { LoaderCircle, Mic, MicOff, Monitor } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { createVoiceActivityDetector, type VoiceActivityDetector } from './VoiceActivityCapture'
 
-type IntakeState = 'idle' | 'starting' | 'active' | 'finishing'
+type IntakeState = 'idle' | 'starting' | 'active' | 'finishing' | 'reviewing'
 type FinishingStep = 'audio' | 'understanding' | 'questions' | 'complete'
 
 type DesktopCaptureResponse = {
@@ -258,7 +258,6 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
     finishingRef.current = true
     setState('finishing')
     setFinishingStep('audio')
-    stopDisplayStream()
 
     let finishingStep: 'voice' | 'model' = 'voice'
     try {
@@ -286,8 +285,10 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as IntakeFinalizeResponse
       setFinishingStep('complete')
+      setState(displayStreamRef.current ? 'reviewing' : 'idle')
       await onComplete(finalized || {})
     } catch (error) {
+      stopDisplayStream()
       voiceStartedRef.current = false
       const message = normalizeMeetingError(error)
       onError(
@@ -300,11 +301,9 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
             )
       )
     } finally {
-      stopDisplayStream()
       stopMicrophoneStream()
       finishingRef.current = false
-      setElapsedSeconds(0)
-      setState('idle')
+      setState(displayStreamRef.current ? 'reviewing' : 'idle')
     }
   }, [
     applyVoiceActivity,
@@ -317,7 +316,13 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
     waitForBackgroundUnderstanding
   ])
 
-  finishIntakeRef.current = () => void finishIntake()
+  finishIntakeRef.current = () => {
+    if (voiceStartedRef.current) void finishIntake()
+    else {
+      stopDisplayStream()
+      setState('idle')
+    }
+  }
 
   const startIntake = useCallback(async () => {
     if (state !== 'idle' || !navigator.mediaDevices?.getDisplayMedia || !navigator.mediaDevices?.getUserMedia) {
@@ -436,7 +441,7 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
   }, [applyVoiceActivity, onError, onStart, queueAudioChunk, state, stopMicrophoneStream, stopVoiceActivityDetector, t])
 
   useEffect(() => {
-    if (state !== 'active') return
+    if (state !== 'active' && state !== 'reviewing') return
     const video = videoRef.current
     const stream = displayStreamRef.current
     if (video && stream) video.srcObject = stream
@@ -510,7 +515,7 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
     <>
       {state === 'idle' && (
         <Button size="sm" onClick={() => void startIntake()} disabled={disabled}>
-          <Mic />
+          <Monitor />
           {t('settings.cyberColleague.startIntake')}
         </Button>
       )}
@@ -522,7 +527,7 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
             aria-label={t('settings.cyberColleague.intakeWindowTitle')}>
             <div className="flex items-center gap-3 border-border-muted border-b px-4 py-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-success">
-                {state === 'active' ? (
+                {state === 'active' || state === 'reviewing' ? (
                   <Mic
                     className={`size-4 ${voiceActivity.speaking ? 'motion-safe:animate-pulse' : ''}`}
                     aria-hidden="true"
@@ -538,9 +543,11 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
                 <p className="mt-0.5 truncate text-foreground-muted text-xs" role="status">
                   {state === 'starting'
                     ? t('settings.cyberColleague.intakeStarting')
-                    : state === 'finishing'
-                      ? finishingLabel
-                      : t('settings.cyberColleague.intakeActive', { duration: formatDuration(elapsedSeconds) })}
+                    : state === 'reviewing'
+                      ? t('settings.cyberColleague.videoConnected')
+                      : state === 'finishing'
+                        ? finishingLabel
+                        : t('settings.cyberColleague.intakeActive', { duration: formatDuration(elapsedSeconds) })}
                 </p>
               </div>
             </div>
@@ -552,15 +559,15 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
                   autoPlay
                   muted
                   playsInline
-                  className={`h-full w-full object-contain ${state === 'active' ? '' : 'invisible'}`}
+                  className={`h-full w-full object-contain ${state === 'active' || state === 'reviewing' ? '' : 'invisible'}`}
                   aria-label={t('settings.cyberColleague.sharedDesktop')}
                 />
-                {state !== 'active' && (
+                {state !== 'active' && state !== 'reviewing' && (
                   <div className="absolute inset-0 flex items-center justify-center text-foreground-muted">
                     <LoaderCircle className="size-6 animate-spin" aria-hidden="true" />
                   </div>
                 )}
-                {state === 'active' && (
+                {(state === 'active' || state === 'reviewing') && (
                   <span className="absolute bottom-2 left-2 rounded-md bg-popover/95 px-2 py-1 text-[11px] text-foreground shadow-sm">
                     {t('settings.cyberColleague.intakeScreenReading')}
                   </span>
@@ -640,14 +647,21 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
               <Button
                 variant={state === 'active' ? 'destructive' : 'secondary'}
                 className="w-full"
-                onClick={() => void finishIntake()}
-                disabled={state !== 'active'}
+                onClick={() => {
+                  if (state === 'reviewing') {
+                    stopDisplayStream()
+                    setState('idle')
+                  } else void finishIntake()
+                }}
+                disabled={state !== 'active' && state !== 'reviewing'}
                 loading={state === 'finishing'}>
                 <MicOff />
                 {t(
                   state === 'finishing'
                     ? 'settings.cyberColleague.intakeFinishing'
-                    : 'settings.cyberColleague.stopIntake'
+                    : state === 'reviewing'
+                      ? 'settings.cyberColleague.stopVideoConversation'
+                      : 'settings.cyberColleague.stopIntake'
                 )}
               </Button>
             </div>

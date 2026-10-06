@@ -31,6 +31,8 @@ export function CyberColleagueVoiceQuestion({
   const microphoneRef = useRef<MediaStream | null>(null)
   const submittingRef = useRef(false)
   const mountedRef = useRef(true)
+  const onAnsweredRef = useRef(onAnswered)
+  onAnsweredRef.current = onAnswered
   const [state, setState] = useState<VoiceQuestionState>('speaking')
   const [audioLevel, setAudioLevel] = useState(0)
 
@@ -59,7 +61,7 @@ export function CyberColleagueVoiceQuestion({
         )) as AnswerChunkResponse
         const transcript = transcriptFrom(response)
         if (!transcript) throw new Error(t('settings.cyberColleague.voiceAnswerNotRecognized'))
-        await onAnswered(transcript)
+        await onAnsweredRef.current(transcript)
       } catch (error) {
         if (mountedRef.current) setState('error')
         onError(normalizeVoiceError(error, t('settings.cyberColleague.voiceAnswerFailed')))
@@ -67,7 +69,7 @@ export function CyberColleagueVoiceQuestion({
         submittingRef.current = false
       }
     },
-    [onAnswered, onError, requestMethod, stopListening, t]
+    [onError, requestMethod, stopListening, t]
   )
 
   const startListening = useCallback(async () => {

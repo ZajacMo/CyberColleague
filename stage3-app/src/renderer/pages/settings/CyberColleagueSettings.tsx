@@ -35,7 +35,7 @@ type IntakeExecutionStatus = {
 type VoiceQuestion = {
   id: number
   text: string
-  round: 'intake' | 'execution'
+  round: 'intake' | 'research' | 'execution'
 }
 
 const EMPTY_OVERVIEW = toProjectSnapshot(null)
@@ -273,6 +273,40 @@ const CyberColleagueSettings: FC = () => {
     }
   }, [chatLoading, executionId])
 
+  const continueResearch = async (answer?: string) => {
+    const turnId = ++chatTurnRef.current
+    let handedToExecution = false
+    setChatLoading(true)
+    setExecutionProgress(t('settings.cyberColleague.executionStudyingMaterial'))
+    try {
+      const result = await window.api.cyberColleague.request(
+        'intake_research',
+        answer ? { answer } : undefined,
+        CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+      )
+      if (turnId !== chatTurnRef.current) return
+      const restored = await loadOverview()
+      if (turnId !== chatTurnRef.current) return
+      const question = isRecord(result) ? textValue(result.question).trim() : ''
+      if (question) {
+        setOverview(appendAssistantReply(restored, question))
+        setVoiceQuestion({ id: Date.now(), text: question, round: 'research' })
+      } else if (isRecord(result) && result.ready === true) {
+        setVoiceQuestion(undefined)
+        handedToExecution = true
+        await executeReadyIntake()
+        return
+      } else {
+        throw new Error(t('settings.cyberColleague.researchNotReady'))
+      }
+    } finally {
+      if (turnId === chatTurnRef.current && !handedToExecution) {
+        setChatLoading(false)
+        setExecutionProgress('')
+      }
+    }
+  }
+
   const completeIntakeRound = async (result: IntakeFinalizeResponse) => {
     const reply = textValue(result.reply).trim()
     if (reply) setOverview((current) => appendAssistantReply(current, reply))
@@ -297,11 +331,15 @@ const CyberColleagueSettings: FC = () => {
 
     setVoiceQuestion(undefined)
     if (reply && result.persisted && result.checklist_ready && remainingQuestions === 0) {
-      void executeReadyIntake()
+      await continueResearch()
     }
   }
 
   const finishVoiceAnswer = async (transcript: string) => {
+    if (voiceQuestion?.round === 'research') {
+      await continueResearch(transcript)
+      return
+    }
     if (voiceQuestion?.round === 'execution') {
       setVoiceQuestion(undefined)
       setExecutionActivity('running')
@@ -447,9 +485,28 @@ const CyberColleagueSettings: FC = () => {
         />
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3 border-border-muted border-b pb-4">
+        <SettingTitle>{t('settings.cyberColleague.videoConversation')}</SettingTitle>
+        <CyberColleagueMeetingRoom
+          disabled={ready !== true || chatLoading || Boolean(voiceQuestion)}
+          onStart={prepareNewTaskIntake}
+          onComplete={completeIntakeRound}
+          onError={setError}
+        />
+      </div>
+      {voiceQuestion && (
+        <CyberColleagueVoiceQuestion
+          key={voiceQuestion.id}
+          question={voiceQuestion.text}
+          requestMethod={voiceQuestion.round !== 'intake' ? 'execution_answer_chunk' : 'intake_answer_chunk'}
+          onAnswered={finishVoiceAnswer}
+          onError={setError}
+        />
+      )}
+
       <CyberColleagueWorkbench
         snapshot={overview}
-        busy={chatLoading || ready !== true}
+        busy={chatLoading || ready !== true || Boolean(voiceQuestion)}
         onContinue={(message) => void sendConversationMessage(message)}>
         <div className="space-y-3 border-border-muted border-t pt-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -460,14 +517,6 @@ const CyberColleagueSettings: FC = () => {
               <div>
                 <SettingTitle>{t('settings.cyberColleague.conversationTitle')}</SettingTitle>
               </div>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <CyberColleagueMeetingRoom
-                disabled={ready === false || chatLoading || Boolean(voiceQuestion)}
-                onStart={prepareNewTaskIntake}
-                onComplete={completeIntakeRound}
-                onError={setError}
-              />
             </div>
           </div>
 
@@ -485,15 +534,6 @@ const CyberColleagueSettings: FC = () => {
             }
             className="min-h-72"
           />
-          {voiceQuestion && (
-            <CyberColleagueVoiceQuestion
-              key={voiceQuestion.id}
-              question={voiceQuestion.text}
-              requestMethod={voiceQuestion.round === 'execution' ? 'execution_answer_chunk' : 'intake_answer_chunk'}
-              onAnswered={finishVoiceAnswer}
-              onError={setError}
-            />
-          )}
           <CyberColleaguePermissionPrompt visible={chatLoading || executionActivity === 'running'} />
           <ConversationComposer
             value={chatInput}

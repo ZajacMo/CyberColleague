@@ -23,6 +23,7 @@ CyberColleague is a focused desktop workbench used for long research and executi
 - Stage navigation changes the inspected view only. The actual phase is labeled independently and comes from persisted task state. Continuation actions reuse the existing colleague conversation and its permission gates.
 - Research findings disclose source excerpts and distinguish unread or unverified evidence. Execution shows real pending/completed steps and expandable records; never synthesize progress from a loading timer.
 - Persistent collaboration surfaces such as a live meeting use a compact bottom-right floating panel so the underlying task remains visible.
+- The screen-and-voice entry point precedes stage navigation. Keep the shared desktop stream connected after initial intake, through spoken clarification and execution, until the user explicitly stops sharing. Surface spoken questions before history, not below the text composer.
 - Use 8px, 12px, 16px, and 24px spacing intentionally; dense controls may use 8px while content groups need 16px or more.
 - Avoid nested card stacks. Borders separate functional regions; whitespace establishes hierarchy.
 - Keep large research and execution histories scrollable within their region so they cannot push collaboration controls far below the current work.
