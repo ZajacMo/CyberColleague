@@ -145,8 +145,6 @@ publish:
   provider: github
   owner: ZajacMo
   repo: CyberColleague
-electronDownload:
-  mirror: https://npmmirror.com/mirrors/electron/
 beforePack: scripts/before-pack.js
 afterPack: scripts/after-pack.js
 afterSign: scripts/notarize.js

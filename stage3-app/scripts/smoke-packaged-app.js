@@ -42,6 +42,20 @@ function resolvePackagedBridge(executable, platform = process.platform) {
   return platformPath.join(resolveResourcesDir(executable, platform), 'cybercolleague-runtime', bridgeName)
 }
 
+function verifyMacSignature(executable, platform = process.platform, run = spawnSync) {
+  if (platform !== 'darwin') return
+
+  const appPath = path.resolve(path.dirname(executable), '../..')
+  const result = run('codesign', ['--verify', '--deep', '--strict', appPath], {
+    encoding: 'utf8',
+    timeout: STARTUP_TIMEOUT_MS
+  })
+  if (result.error) throw result.error
+  if (result.status !== 0) {
+    throw new Error(`macOS app signature verification failed: ${appPath}: ${(result.stderr || '').trim()}`)
+  }
+}
+
 function smokeBridge(executable) {
   const bridge = resolvePackagedBridge(executable)
   if (!fs.existsSync(bridge)) {
@@ -115,6 +129,7 @@ async function main() {
     throw new Error(`Packaged executable not found: ${executable}`)
   }
 
+  verifyMacSignature(executable)
   smokeBridge(executable)
 
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'cybercolleague-packaged-smoke-'))
@@ -180,5 +195,6 @@ if (require.main === module) {
 module.exports = {
   resolveExecutable,
   resolvePackagedBridge,
-  resolveResourcesDir
+  resolveResourcesDir,
+  verifyMacSignature
 }
