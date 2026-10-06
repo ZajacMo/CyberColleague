@@ -465,7 +465,7 @@ const CyberColleagueSettings: FC = () => {
             onError={setError}
           />
         )}
-        <CyberColleaguePermissionPrompt visible={executionActivity === 'running'} />
+        <CyberColleaguePermissionPrompt visible={chatLoading || executionActivity === 'running'} />
         <ConversationComposer
           value={chatInput}
           onValueChange={setChatInput}

@@ -1,7 +1,8 @@
 import { Button } from '@cherrystudio/ui'
 import { loggerService } from '@logger'
+import { AskUserQuestionCard } from '@renderer/pages/home/Messages/Tools/AskUserQuestionCard'
 import { useAppDispatch, useAppSelector } from '@renderer/store'
-import { selectActiveToolPermission, toolPermissionsActions } from '@renderer/store/toolPermissions'
+import { toolPermissionsActions } from '@renderer/store/toolPermissions'
 import { ShieldAlert } from 'lucide-react'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +17,12 @@ type Props = {
 export function CyberColleaguePermissionPrompt({ visible }: Props) {
   const { t } = useTranslation()
   const dispatch = useAppDispatch()
-  const request = useAppSelector((state) => selectActiveToolPermission(state.toolPermissions))
+  const request = useAppSelector(
+    (state) =>
+      Object.values(state.toolPermissions.requests)
+        .filter((entry) => entry.status !== 'invoking')
+        .sort((a, b) => a.createdAt - b.createdAt)[0] ?? null
+  )
 
   const decide = useCallback(
     async (behavior: 'allow' | 'deny') => {
@@ -40,11 +46,26 @@ export function CyberColleaguePermissionPrompt({ visible }: Props) {
     [dispatch, request, t]
   )
 
-  if (!visible || !request || request.status === 'invoking') return null
+  if (!visible || !request) return null
+
+  if (request.toolName === 'AskUserQuestion' || request.toolName === 'builtin_AskUserQuestion') {
+    return (
+      <AskUserQuestionCard
+        key={request.requestId}
+        toolResponse={{
+          id: request.requestId,
+          toolCallId: request.toolCallId,
+          tool: { id: request.toolId, name: 'AskUserQuestion', type: 'builtin' },
+          arguments: request.input,
+          status: 'pending'
+        }}
+      />
+    )
+  }
 
   return (
     <section
-      className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3"
+      className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3"
       aria-live="assertive"
       aria-label={t('settings.cyberColleague.executionApprovalTitle')}>
       <div className="flex items-start gap-3">

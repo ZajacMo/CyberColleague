@@ -18,6 +18,9 @@ vi.mock('react-i18next', async (importOriginal) => {
     useTranslation: () => ({
       t: (key: string, values?: Record<string, unknown>) => {
         const messages: Record<string, string> = {
+          'agent.askUserQuestion.submit': '提交回答',
+          'agent.askUserQuestion.other': '其他',
+          'agent.askUserQuestion.customPlaceholder': '输入你的回答',
           'settings.cyberColleague.executionApprovalAllow': '允许本次操作',
           'settings.cyberColleague.executionApprovalDeny': '拒绝并停止',
           'settings.cyberColleague.executionApprovalDescription':
@@ -81,5 +84,126 @@ describe('CyberColleaguePermissionPrompt', () => {
         updatedInput: { command: 'sips -Z 1600 screen.png' }
       })
     )
+  })
+
+  it('does not hide a pending request behind an already approved tool', () => {
+    const store = configureStore({ reducer: { toolPermissions } })
+    for (const [requestId, createdAt] of [
+      ['old', 1],
+      ['new', 2]
+    ] as const) {
+      store.dispatch(
+        toolPermissionsActions.requestReceived({
+          requestId,
+          createdAt,
+          toolName: 'Bash',
+          toolId: 'bash',
+          toolCallId: requestId,
+          requiresPermissions: true,
+          input: { command: requestId },
+          inputPreview: requestId,
+          suggestions: []
+        })
+      )
+    }
+    store.dispatch(
+      toolPermissionsActions.requestResolved({
+        requestId: 'old',
+        behavior: 'allow',
+        reason: 'response'
+      })
+    )
+    render(
+      <Provider store={store}>
+        <CyberColleaguePermissionPrompt visible />
+      </Provider>
+    )
+
+    expect(screen.getByText('new')).toBeInTheDocument()
+    expect(screen.queryByText('old')).not.toBeInTheDocument()
+  })
+
+  it.each(['AskUserQuestion', 'builtin_AskUserQuestion'])('submits actual answers for %s', async (toolName) => {
+    const store = configureStore({ reducer: { toolPermissions } })
+    const input = {
+      questions: [
+        {
+          header: '技术方案',
+          question: '选择什么技术方案？',
+          multiSelect: false,
+          options: [{ label: '单文件 HTML' }, { label: 'React' }]
+        }
+      ]
+    }
+    store.dispatch(
+      toolPermissionsActions.requestReceived({
+        requestId: 'question-1',
+        toolName,
+        toolId: 'question',
+        toolCallId: 'question-call',
+        requiresPermissions: true,
+        input,
+        inputPreview: JSON.stringify(input),
+        createdAt: 1,
+        suggestions: []
+      })
+    )
+    render(
+      <Provider store={store}>
+        <CyberColleaguePermissionPrompt visible />
+      </Provider>
+    )
+
+    expect(screen.getByText('选择什么技术方案？')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '允许本次操作' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '提交回答' })).toBeDisabled()
+    fireEvent.click(screen.getByText('单文件 HTML'))
+    fireEvent.click(screen.getByRole('button', { name: '提交回答' }))
+    await waitFor(() =>
+      expect(respondToPermission).toHaveBeenCalledWith({
+        requestId: 'question-1',
+        behavior: 'allow',
+        updatedInput: { ...input, answers: { '选择什么技术方案？': '单文件 HTML' } }
+      })
+    )
+  })
+
+  it('preserves a free-text answer and restores the form when submission fails', async () => {
+    const store = configureStore({ reducer: { toolPermissions } })
+    const input = {
+      questions: [{ header: '字段', question: '任务需要哪些字段？', multiSelect: false, options: [] }]
+    }
+    store.dispatch(
+      toolPermissionsActions.requestReceived({
+        requestId: 'custom-1',
+        toolName: 'AskUserQuestion',
+        toolId: 'question',
+        toolCallId: 'custom-call',
+        requiresPermissions: true,
+        input,
+        inputPreview: '',
+        createdAt: 1,
+        suggestions: []
+      })
+    )
+    respondToPermission.mockResolvedValueOnce({ success: false })
+    render(
+      <Provider store={store}>
+        <CyberColleaguePermissionPrompt visible />
+      </Provider>
+    )
+    fireEvent.click(screen.getByText('其他'))
+    fireEvent.change(screen.getByPlaceholderText('输入你的回答'), { target: { value: '标题、状态、优先级' } })
+    fireEvent.click(screen.getByRole('button', { name: '提交回答' }))
+
+    await waitFor(() =>
+      expect(respondToPermission).toHaveBeenCalledWith({
+        requestId: 'custom-1',
+        behavior: 'allow',
+        updatedInput: { ...input, answers: { '任务需要哪些字段？': '标题、状态、优先级' } }
+      })
+    )
+    await waitFor(() => expect(screen.getByRole('button', { name: '提交回答' })).toBeEnabled())
+    expect(screen.getByPlaceholderText('输入你的回答')).toHaveValue('标题、状态、优先级')
   })
 })

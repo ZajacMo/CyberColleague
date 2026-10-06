@@ -26,7 +26,8 @@ vi.mock('./VoiceActivityCapture', () => ({
 }))
 
 vi.mock('./CyberColleaguePermissionPrompt', () => ({
-  CyberColleaguePermissionPrompt: () => null
+  CyberColleaguePermissionPrompt: ({ visible }: { visible: boolean }) =>
+    visible ? <div role="status">Managed confirmation visible</div> : null
 }))
 
 vi.mock('@renderer/context/ThemeProvider', () => ({
@@ -434,6 +435,25 @@ describe('CyberColleagueSettings', () => {
       expect(streamChat).toHaveBeenCalledWith('先确认论文里的评估设置。', expect.any(Function), 'desktop:primary')
     )
     expect(await screen.findByText('收到，我们先核对评估口径。')).toBeInTheDocument()
+  })
+
+  it('shows managed confirmations while a typed conversation is still executing', async () => {
+    let finish!: (result: { reply: string }) => void
+    streamChat.mockImplementation(
+      () =>
+        new Promise<{ reply: string }>((resolve) => {
+          finish = resolve
+        })
+    )
+    render(<CyberColleagueSettings />)
+    const input = await screen.findByLabelText('给赛博同事发送消息')
+    fireEvent.change(input, { target: { value: '实现任务看板。' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+
+    expect(await screen.findByText('Managed confirmation visible')).toBeInTheDocument()
+    await waitFor(() => expect(streamChat).toHaveBeenCalled())
+    await act(async () => finish({ reply: '请补充任务字段。' }))
+    await waitFor(() => expect(screen.queryByText('Managed confirmation visible')).not.toBeInTheDocument())
   })
 
   it('starts phase-one screen and voice intake from one button', async () => {
