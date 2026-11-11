@@ -84,6 +84,10 @@ export enum IpcChannel {
   CyberColleague_Execute = 'cybercolleague:execute',
   CyberColleague_Request = 'cybercolleague:request',
   CyberColleague_StreamChat = 'cybercolleague:stream-chat',
+  CyberColleague_DoubaoStart = 'cybercolleague:doubao-start',
+  CyberColleague_DoubaoAudio = 'cybercolleague:doubao-audio',
+  CyberColleague_DoubaoStop = 'cybercolleague:doubao-stop',
+  CyberColleague_DoubaoEvent = 'cybercolleague:doubao-event',
 
   // agent messages
   AgentMessage_PersistExchange = 'agent-message:persist-exchange',

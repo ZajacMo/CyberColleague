@@ -12,6 +12,7 @@ const streamChat = vi.fn()
 const selectFiles = vi.fn()
 const navigate = vi.fn()
 const createVoiceActivityDetector = vi.fn()
+const startDoubaoVoice = vi.fn()
 let voiceActivityDetectorOptions:
   | {
       onActivity: (probability: number) => void
@@ -23,6 +24,10 @@ let activeOverview: Record<string, unknown>
 
 vi.mock('./VoiceActivityCapture', () => ({
   createVoiceActivityDetector: (...args: unknown[]) => createVoiceActivityDetector(...args)
+}))
+
+vi.mock('./DoubaoVoiceCapture', () => ({
+  startDoubaoVoice: (...args: unknown[]) => startDoubaoVoice(...args)
 }))
 
 vi.mock('./CyberColleaguePermissionPrompt', () => ({
@@ -537,6 +542,43 @@ describe('CyberColleagueSettings', () => {
     unmount()
     expect(displayStop).toHaveBeenCalled()
     expect(microphoneStop).toHaveBeenCalled()
+  })
+
+  it('keeps listening after a Doubao turn and finalizes on an explicit spoken end', async () => {
+    activeOverview = populatedOverview()
+    const track = { addEventListener: vi.fn(), stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getDisplayMedia: vi.fn().mockResolvedValue({ getTracks: () => [track], getVideoTracks: () => [track] }),
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track], getAudioTracks: () => [track] })
+      }
+    })
+    const stop = vi.fn(async () => undefined)
+    let onTranscript!: (text: string) => void
+    startDoubaoVoice.mockImplementationOnce(
+      async (options: { prepare: () => Promise<boolean>; onTranscript: (text: string) => void }) => {
+        expect(await options.prepare()).toBe(true)
+        onTranscript = options.onTranscript
+        return { stop }
+      }
+    )
+    render(<CyberColleagueSettings />)
+    await startVideoIntake()
+    await screen.findByRole('button', { name: '结束信息摄取' })
+    expect(request).toHaveBeenCalledWith(
+      'voice_capture_start',
+      { source: 'renderer', transcriber: 'doubao' },
+      'desktop:primary'
+    )
+    expect(createVoiceActivityDetector).not.toHaveBeenCalled()
+
+    act(() => onTranscript('截止时间是周五。'))
+    expect(screen.getByText('刚刚听到：截止时间是周五。')).toBeInTheDocument()
+    expect(stop).not.toHaveBeenCalled()
+    act(() => onTranscript('好，先到这里。'))
+    await waitFor(() => expect(request).toHaveBeenCalledWith('intake_finalize', undefined, 'desktop:primary'))
+    expect(stop).toHaveBeenCalledOnce()
   })
 
   it('releases the shared screen and preserves the existing task when microphone permission is denied', async () => {

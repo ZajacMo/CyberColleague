@@ -36,3 +36,19 @@ Electron 主应用位于 `stage3-app/`，摄取和工作流 bridge 位于 `cyber
 3. 观察执行与验证，打开产物对照原始材料及口头约束。重启后确认任务状态可以恢复。
 
 用测试输出、任务记录和实际产物标注每项的结果。当前代码可以在召回时读取本地 Hermes 的 `MEMORY.md` 和 `USER.md`。完整增强记忆集成及长期记忆的可靠性仍待验证。
+
+## 豆包实时语音
+
+第一轮可使用火山引擎 Seeduplex。开通服务后，在本机 PowerShell 用以下命令把凭据传给应用进程。[Seeduplex 接口与开通说明](https://docs.volcengine.com/docs/doubao-voice/end-to-end-real-time-voice-full-duplex-version?lang=zh)
+
+```powershell
+# 在 stage3-app 目录运行
+$env:CYBERCOLLEAGUE_DOUBAO_API_KEY = Read-Host '火山引擎语音 API Key' -MaskInput
+corepack pnpm dev
+```
+
+配置后，用户开启屏幕和麦克风，Electron 主进程才连接火山引擎。会话期间会发送麦克风 PCM 音频与最新屏幕 OCR 文本。音频以 20 ms 帧发送，回复音频流式播放，听到用户插话时停止当前播报。未配置该变量时沿用现有 Silero 和转写流程。
+
+最终转写关联说话开始时的截图并写入原任务。上一轮模型回复以独立角色记录，作为后续口述的背景。说「先到这里」或「结束信息摄取」会收尾并进入现有调研流程，也可以点击结束按钮。阶段二及之后沿用现有语音链路。真实服务验收需记录停顿到首声、插话到停播，以及纠正内容是否进入原任务。
+
+Windows 生产构建和 bridge 打包通过。新版窗口可启动并通过 IPC 访问 bridge。508 项 Python 测试和 69 项相关桌面测试通过。本机 Electron 使用合成信号和模拟事件验证了 PCM 分帧、24 kHz 播放和插话停播。火山引擎真实服务尚待配置凭据并进行真人联调。

@@ -287,6 +287,7 @@ class LiveSession:
         *,
         sequence: int,
         capture_id: str = "",
+        preceding_reply: str = "",
     ) -> ContextItem:
         """Persist one utterance with its current screen and understand it in background."""
         normalized = text.strip()
@@ -314,8 +315,13 @@ class LiveSession:
             screen_image_path=screen_image_path,
             screen_attached_to_intake=image_bytes is not None,
         )
+        intake_text = (
+            f"语音同事上一轮回复（模型输出）：{preceding_reply}\n用户本轮口述：{normalized}"
+            if preceding_reply.strip()
+            else normalized
+        )
         self.ingest_async(
-            text=normalized,
+            text=intake_text,
             image_bytes_list=[image_bytes] if image_bytes is not None else None,
         )
         return item

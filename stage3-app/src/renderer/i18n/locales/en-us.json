@@ -4233,6 +4233,7 @@
       "goalPlaceholder": "For example: reproduce this paper's baseline and determine whether the result matches the paper",
       "hideEvidence": "Hide evidence",
       "intakeActive": "Capturing screen and voice · {{duration}}",
+      "doubaoIntakeActive": "Doubao live voice and screen context · {{duration}}",
       "intakeComplete": "The first-round brief is complete and ready for deep research.",
       "intakeDescription": "Confirm the goal, current state, constraints, and references first. You can correct its understanding at any time.",
       "intakeFinalizeFailed": "What you shared was saved, but the summary did not finish in time. You can continue in the chat box.",

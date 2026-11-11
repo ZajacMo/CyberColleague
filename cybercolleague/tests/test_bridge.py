@@ -1150,6 +1150,31 @@ def test_bridge_records_observed_pdf_with_provenance():
     assert "/workspace/results.pdf" in reference_slot["value"]
 
 
+def test_doubao_intake_persists_cloud_transcript_without_local_transcription(monkeypatch):
+    def fail_if_called(_live):
+        raise AssertionError("Doubao intake must not call the legacy transcriber")
+
+    monkeypatch.setattr("cybercolleague.bridge._desktop_voice_input", fail_if_called)
+    bridge = _offline_bridge()
+    commands = [
+        ("voice_capture_start", {"source": "renderer", "transcriber": "doubao"}),
+        ("voice_capture_reply", {"text": "清单的截止日期是什么？"}),
+        ("voice_capture_transcript", {"text": "截止日期是本周星期五。"}),
+        ("voice_capture_stop", {"source": "renderer"}),
+    ]
+    for index, (method, params) in enumerate(commands):
+        result = handle_request(bridge, {"id": index + 1, "method": method, "params": params})
+        assert result["ok"] is True
+    assert result["result"]["transcript"] == "截止日期是本周星期五。"
+    assert any(
+        item.content == "截止日期是本周星期五。" for item in bridge.live.session.context.items
+    )
+    assert [(turn.role, turn.content) for turn in bridge.live.history][-2:] == [
+        ("assistant", "清单的截止日期是什么？"),
+        ("user", "截止日期是本周星期五。"),
+    ]
+
+
 def test_bridge_captures_screen_into_shared_context(monkeypatch, tmp_path):
     """Test on-demand screen capture enters the same checklist and brain context."""
     from cybercolleague.context import ContextSource, ObservedSignal

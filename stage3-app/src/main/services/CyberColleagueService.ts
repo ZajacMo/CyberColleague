@@ -8,10 +8,10 @@ import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { systemOcrService } from '@main/services/ocr/builtin/SystemOcrService'
-import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY } from '@shared/cybercolleague'
+import { CYBERCOLLEAGUE_DESKTOP_SESSION_KEY, type DoubaoVoiceEvent } from '@shared/cybercolleague'
 import { IpcChannel } from '@shared/IpcChannel'
 import { FILE_TYPE, type ImageFileMetadata } from '@types'
-import { BrowserWindow, desktopCapturer, screen, session, webContents } from 'electron'
+import { BrowserWindow, desktopCapturer, screen, session, type WebContents, webContents } from 'electron'
 
 import {
   capturePrimaryDesktop,
@@ -19,6 +19,7 @@ import {
   saveSharedDesktopFrame,
   type SharedDesktopFrame
 } from '../mcpServers/cybercolleagueScreenCapture'
+import { DoubaoVoiceSession } from './cybercolleague/DoubaoVoiceSession'
 import { CyberColleagueManagedExecutor } from './cybercolleague/ManagedExecutor'
 
 const logger = loggerService.withContext('CyberColleagueService')
@@ -28,6 +29,16 @@ type PendingRequest = {
   reject: (error: Error) => void
   onChunk?: (chunk: string) => void
   timer: NodeJS.Timeout
+}
+
+type ActiveDoubaoVoice = {
+  sender: WebContents
+  session: DoubaoVoiceSession
+  latestCaptureId: string
+  speechCaptureId: string
+  precedingReply: string
+  writes: Promise<void>
+  onDestroyed: () => void
 }
 
 type BridgeMessage = {
@@ -131,6 +142,7 @@ type SavedMicrophoneAudio = {
 @Injectable('CyberColleagueService')
 @ServicePhase(Phase.WhenReady)
 export class CyberColleagueService extends BaseService {
+  private doubao?: ActiveDoubaoVoice
   private process: ChildProcessWithoutNullStreams | null = null
   private nextId = 1
   private stdoutBuffer = ''
@@ -190,6 +202,14 @@ export class CyberColleagueService extends BaseService {
           respond(null)
         })
     })
+    this.ipcHandle(IpcChannel.CyberColleague_DoubaoStart, (event) => this.startDoubaoVoice(event.sender))
+    this.ipcOn(IpcChannel.CyberColleague_DoubaoAudio, (event, frame: unknown) => {
+      const active = this.doubao
+      if (active?.sender === event.sender && frame instanceof Uint8Array) {
+        active.session.append(frame)
+      }
+    })
+    this.ipcHandle(IpcChannel.CyberColleague_DoubaoStop, (event) => this.stopDoubaoVoice(event.sender))
     this.ipcHandle(IpcChannel.CyberColleague_Execute, (_event, message: string) => this.execute(message))
     this.ipcHandle(IpcChannel.CyberColleague_Request, (_event, method: string, params: unknown, sessionKey?: string) =>
       this.request(method, params, sessionKey)
@@ -210,6 +230,85 @@ export class CyberColleagueService extends BaseService {
 
   protected onDestroy(): void {
     this.stop()
+  }
+
+  private async startDoubaoVoice(sender: WebContents): Promise<boolean> {
+    const apiKey = process.env.CYBERCOLLEAGUE_DOUBAO_API_KEY?.trim()
+    if (!apiKey) return false
+    if (this.doubao) throw new Error('已有一个豆包实时语音会话。')
+
+    const onDestroyed = () => void this.stopDoubaoVoice(sender).catch(() => undefined)
+    const active: ActiveDoubaoVoice = {
+      sender,
+      session: new DoubaoVoiceSession(apiKey, (event) => this.receiveDoubaoVoice(active, event)),
+      latestCaptureId: '',
+      speechCaptureId: '',
+      precedingReply: '',
+      writes: Promise.resolve(),
+      onDestroyed
+    }
+    this.doubao = active
+    sender.once('destroyed', onDestroyed)
+    try {
+      await active.session.start()
+      if (this.doubao !== active || sender.isDestroyed()) {
+        throw new Error('豆包实时语音摄取未能启动。')
+      }
+      return true
+    } catch (error) {
+      await this.stopDoubaoVoice(sender)
+      throw error
+    }
+  }
+
+  private receiveDoubaoVoice(active: ActiveDoubaoVoice, event: DoubaoVoiceEvent): void {
+    if (this.doubao !== active) return
+    const notify = (message: DoubaoVoiceEvent) => {
+      if (!active.sender.isDestroyed()) active.sender.send(IpcChannel.CyberColleague_DoubaoEvent, message)
+    }
+    if (event.type === 'speech-start') active.speechCaptureId = active.latestCaptureId
+    if (event.type !== 'transcript' && event.type !== 'reply') {
+      notify(event)
+      return
+    }
+
+    const captureId = active.speechCaptureId || active.latestCaptureId
+    const precedingReply = active.precedingReply
+    if (event.type === 'reply') active.precedingReply = event.text
+    else {
+      active.speechCaptureId = ''
+      active.precedingReply = ''
+    }
+    active.writes = active.writes
+      .then(async () => {
+        if (this.doubao !== active) return
+        if (event.type === 'reply') {
+          await this.send('voice_capture_reply', { text: event.text }, undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+        } else {
+          await this.send(
+            'voice_capture_transcript',
+            { text: event.text, capture_id: captureId, preceding_reply: precedingReply },
+            undefined,
+            CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+          )
+        }
+        notify(event)
+      })
+      .catch(() => {
+        notify({ type: 'error', message: '豆包语音已转写，但未能保存到当前任务。' })
+      })
+  }
+
+  private async stopDoubaoVoice(sender: WebContents): Promise<void> {
+    const active = this.doubao
+    if (!active || active.sender !== sender) return
+    try {
+      await active.session.stop()
+      await active.writes
+    } finally {
+      sender.removeListener('destroyed', active.onDestroyed)
+      if (this.doubao === active) this.doubao = undefined
+    }
   }
 
   execute(message: string): Promise<unknown> {
@@ -609,6 +708,7 @@ export class CyberColleagueService extends BaseService {
 
   private async ingestSharedDesktopFrame(params: unknown, sessionKey?: string): Promise<unknown> {
     if (!isSharedDesktopFrame(params)) throw new Error('Shared desktop frame payload is invalid')
+    const active = this.doubao
     const capture = await this.sharedFrameSave(resolveBridgeStateDir(), params)
     const ocrText = await this.extractDesktopText(capture.path)
     const observation = await this.send(
@@ -623,6 +723,14 @@ export class CyberColleagueService extends BaseService {
       undefined,
       sessionKey
     )
+    if (active && this.doubao === active && sessionKey === CYBERCOLLEAGUE_DESKTOP_SESSION_KEY) {
+      const items = isRecord(observation) && Array.isArray(observation.items) ? observation.items : []
+      const item: unknown = items.at(-1)
+      if (isRecord(item) && isRecord(item.metadata) && typeof item.metadata.capture_id === 'string') {
+        active.latestCaptureId = item.metadata.capture_id
+      }
+      active.session.updateScreen(ocrText)
+    }
     return {
       captured: true,
       capture,
@@ -696,6 +804,12 @@ export class CyberColleagueService extends BaseService {
   }
 
   stop(): void {
+    const active = this.doubao
+    if (active) {
+      this.doubao = undefined
+      active.sender.removeListener('destroyed', active.onDestroyed)
+      void active.session.stop().catch(() => undefined)
+    }
     this.cancelIntakeExecution()
     const bridgeProcess = this.process
     this.process = null

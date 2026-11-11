@@ -5,6 +5,7 @@ import type { SpanEntity, TokenUsage } from '@mcp-trace/trace-core'
 import type { SpanContext } from '@opentelemetry/api'
 import type { GitBashPathInfo, TerminalConfig } from '@shared/config/constant'
 import type { LogLevel, LogSourceWithContext } from '@shared/config/logger'
+import type { DoubaoVoiceEvent } from '@shared/cybercolleague'
 import type {
   CodeToolsRunResult,
   LanClientEvent,
@@ -807,6 +808,16 @@ const api = {
       ipcRenderer.invoke(IpcChannel.CodeCli_RemoveCustomTerminalPath, terminalId)
   },
   cyberColleague: {
+    doubaoVoice: {
+      start: (): Promise<boolean> => ipcRenderer.invoke(IpcChannel.CyberColleague_DoubaoStart),
+      append: (frame: Uint8Array): void => ipcRenderer.send(IpcChannel.CyberColleague_DoubaoAudio, frame),
+      stop: (): Promise<void> => ipcRenderer.invoke(IpcChannel.CyberColleague_DoubaoStop),
+      subscribe: (onEvent: (event: DoubaoVoiceEvent) => void): (() => void) => {
+        const listener = (_event: Electron.IpcRendererEvent, event: DoubaoVoiceEvent) => onEvent(event)
+        ipcRenderer.on(IpcChannel.CyberColleague_DoubaoEvent, listener)
+        return () => ipcRenderer.removeListener(IpcChannel.CyberColleague_DoubaoEvent, listener)
+      }
+    },
     execute: (message: string): Promise<unknown> => ipcRenderer.invoke(IpcChannel.CyberColleague_Execute, message),
     request: (method: string, params?: unknown, sessionKey?: string): Promise<unknown> =>
       ipcRenderer.invoke(IpcChannel.CyberColleague_Request, method, params, sessionKey),

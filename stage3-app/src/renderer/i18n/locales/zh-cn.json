@@ -4233,6 +4233,7 @@
       "goalPlaceholder": "例如：复现这篇论文的 baseline，并判断结果是否与原文一致",
       "hideEvidence": "收起依据",
       "intakeActive": "正在获取屏幕和语音 · {{duration}}",
+      "doubaoIntakeActive": "豆包实时语音与屏幕理解 · {{duration}}",
       "intakeComplete": "第一轮信息已经齐全，可以进入深入研究。",
       "intakeDescription": "先确认目标、现状、约束和参考材料。你可以随时纠正它的理解。",
       "intakeFinalizeFailed": "刚才的信息已经保存，但整理回复没有及时完成。你可以直接在对话框继续。",

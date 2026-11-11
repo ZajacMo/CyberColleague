@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
+import { startDoubaoVoice } from './DoubaoVoiceCapture'
 import { createVoiceActivityDetector, type VoiceActivityDetector } from './VoiceActivityCapture'
 
 type IntakeState = 'idle' | 'starting' | 'active' | 'finishing' | 'reviewing'
@@ -102,6 +103,7 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
   const [voiceActivity, setVoiceActivity] = useState<VoiceActivity>(EMPTY_VOICE_ACTIVITY)
   const [voiceSegmentCount, setVoiceSegmentCount] = useState(0)
   const [latestTranscript, setLatestTranscript] = useState('')
+  const [doubaoActive, setDoubaoActive] = useState(false)
   const [intakeProgress, setIntakeProgress] = useState<IntakeProgress>(EMPTY_INTAKE_PROGRESS)
 
   const applyIntakeProgress = useCallback((response?: VoiceCaptureActivityResponse) => {
@@ -265,6 +267,7 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
       // Silero's pause operation submits any valid unfinished phrase, so the
       // final words are queued before the bridge creates the visible reply.
       await stopVoiceActivityDetector()
+      stopMicrophoneStream()
       await voiceChunkQueueRef.current
       if (voiceChunkErrorRef.current && voiceSegmentCountRef.current === 0) {
         throw voiceChunkErrorRef.current
@@ -336,6 +339,7 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
     voiceSegmentCountRef.current = 0
     setVoiceSegmentCount(0)
     setLatestTranscript('')
+    setDoubaoActive(false)
     setVoiceActivity(EMPTY_VOICE_ACTIVITY)
     setIntakeProgress(EMPTY_INTAKE_PROGRESS)
     setFinishingStep('audio')
@@ -403,62 +407,90 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
     }
 
     try {
-      const prepared = await onStart()
-      if (startup.signal.aborted) return
-      if (!prepared) {
+      const prepareIntake = async (transcriber?: 'doubao') => {
+        if (!(await onStart()) || startup.signal.aborted) return false
+        const voice = (await window.api.cyberColleague.request(
+          'voice_capture_start',
+          { source: 'renderer', ...(transcriber ? { transcriber } : {}) },
+          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+        )) as VoiceCaptureStartResponse
+        if (!voice?.started) throw new Error(voice?.error || 'Voice capture did not start')
+        if (startup.signal.aborted) {
+          await window.api.cyberColleague.request(
+            'voice_capture_stop',
+            { source: 'renderer' },
+            CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+          )
+          return false
+        }
+        applyVoiceActivity(voice)
+        voiceStartedRef.current = true
+        return true
+      }
+      const realtime = await startDoubaoVoice({
+        stream: microphoneStream,
+        signal: startup.signal,
+        prepare: () => prepareIntake('doubao'),
+        onActivity: (audioLevel) => setVoiceActivity((current) => ({ ...current, audioLevel })),
+        onSpeechStart: () => setVoiceActivity((current) => ({ ...current, heardSpeech: true, speaking: true })),
+        onTranscript: (text) => {
+          setLatestTranscript(text)
+          setVoiceActivity((current) => ({ ...current, heardSpeech: true, speaking: false }))
+          if (isSpokenIntakeEnd(text)) finishIntakeRef.current()
+        },
+        onError: (message) => {
+          onError(message)
+          if (voiceStartedRef.current) finishIntakeRef.current()
+        }
+      })
+      if (startup.signal.aborted) {
+        await realtime?.stop()
+        return
+      }
+      if (realtime === null || (!realtime && !(await prepareIntake()))) {
+        if (startup.signal.aborted) return
         stopDisplayStream()
         stopMicrophoneStream()
         setState('idle')
         return
       }
-      const voice = (await window.api.cyberColleague.request(
-        'voice_capture_start',
-        { source: 'renderer' },
-        CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
-      )) as VoiceCaptureStartResponse
-      if (!voice?.started) throw new Error(voice?.error || 'Voice capture did not start')
-      if (startup.signal.aborted) {
-        await window.api.cyberColleague.request(
-          'voice_capture_stop',
-          { source: 'renderer' },
-          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
-        )
-        return
-      }
-      applyVoiceActivity(voice)
-      voiceStartedRef.current = true
-      const detector = await createVoiceActivityDetector({
-        stream: microphoneStream,
-        onActivity: (audioLevel) => {
-          if (startup.signal.aborted) return
-          const speaking = audioLevel >= 0.5
-          setVoiceActivity((current) => ({
-            audioLevel,
-            heardSpeech: current.heardSpeech || speaking,
-            speaking
-          }))
-        },
-        onSpeechStart: () => {
-          if (startup.signal.aborted) return
-          speechCaptureIdRef.current = latestCaptureIdRef.current
-          setVoiceActivity((current) => ({ ...current, heardSpeech: true, speaking: true }))
-        },
-        onSpeechEnd: (audio) => {
-          if (startup.signal.aborted) return
-          queueAudioChunk(audio, speechCaptureIdRef.current)
-          speechCaptureIdRef.current = ''
+      if (realtime) {
+        voiceActivityDetectorRef.current = realtime
+        setDoubaoActive(true)
+      } else {
+        const detector = await createVoiceActivityDetector({
+          stream: microphoneStream,
+          onActivity: (audioLevel) => {
+            if (startup.signal.aborted) return
+            const speaking = audioLevel >= 0.5
+            setVoiceActivity((current) => ({
+              audioLevel,
+              heardSpeech: current.heardSpeech || speaking,
+              speaking
+            }))
+          },
+          onSpeechStart: () => {
+            if (startup.signal.aborted) return
+            speechCaptureIdRef.current = latestCaptureIdRef.current
+            setVoiceActivity((current) => ({ ...current, heardSpeech: true, speaking: true }))
+          },
+          onSpeechEnd: (audio) => {
+            if (startup.signal.aborted) return
+            queueAudioChunk(audio, speechCaptureIdRef.current)
+            speechCaptureIdRef.current = ''
+          }
+        })
+        if (startup.signal.aborted) {
+          await detector.stop()
+          return
         }
-      })
-      if (startup.signal.aborted) {
-        await detector.stop()
-        return
+        voiceActivityDetectorRef.current = detector
       }
-      voiceActivityDetectorRef.current = detector
       const displayTrack = displayStream.getVideoTracks()[0]
       if (displayTrack?.readyState === 'ended') throw new Error('Desktop sharing ended during startup')
       displayTrack?.addEventListener('ended', () => finishIntakeRef.current(), { once: true })
       setState('active')
-    } catch {
+    } catch (error) {
       if (startup.signal.aborted) return
       startup.abort()
       stopDisplayStream()
@@ -470,7 +502,8 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
           .request('voice_capture_stop', { source: 'renderer' }, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
           .catch(() => undefined)
       }
-      onError(t('settings.cyberColleague.voiceCaptureFailed'))
+      const message = normalizeMeetingError(error)
+      onError(message.includes('豆包') ? message : t('settings.cyberColleague.voiceCaptureFailed'))
       setState('idle')
     }
   }, [
@@ -591,7 +624,12 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
                       ? t('settings.cyberColleague.videoConnected')
                       : state === 'finishing'
                         ? finishingLabel
-                        : t('settings.cyberColleague.intakeActive', { duration: formatDuration(elapsedSeconds) })}
+                        : t(
+                            doubaoActive
+                              ? 'settings.cyberColleague.doubaoIntakeActive'
+                              : 'settings.cyberColleague.intakeActive',
+                            { duration: formatDuration(elapsedSeconds) }
+                          )}
                 </p>
               </div>
             </div>
@@ -801,6 +839,11 @@ function waitForVideoFrame(video: HTMLVideoElement): Promise<void> {
     video.addEventListener('resize', onLoaded)
     video.addEventListener('error', onError)
   })
+}
+
+function isSpokenIntakeEnd(text: string): boolean {
+  const normalized = text.replace(/[\s\p{P}]/gu, '')
+  return /^(?:好|好了|那)?(?:先到这里|结束信息摄取)$/.test(normalized)
 }
 
 function mediaErrorName(error: unknown): string {

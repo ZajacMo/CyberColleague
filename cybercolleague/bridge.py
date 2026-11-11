@@ -18,6 +18,7 @@ ChunkWriter = Callable[[dict[str, Any]], None]
 _INTAKE_TRACE_METHODS = {
     "voice_capture_start",
     "voice_capture_chunk",
+    "voice_capture_transcript",
     "voice_capture_stop",
     "intake_answer_chunk",
     "intake_snapshot",
@@ -57,6 +58,7 @@ def _intake_trace_event(
     event_names = {
         "voice_capture_start": "intake_started",
         "voice_capture_chunk": "speech_ingested",
+        "voice_capture_transcript": "speech_ingested",
         "voice_capture_stop": "listening_stopped",
         "intake_answer_chunk": "clarification_answer_ingested",
         "intake_snapshot": "readiness_snapshot",
@@ -308,7 +310,6 @@ def _dispatch(
             # One intake toggle starts one task. A later toggle must not append
             # a new assignment to the previous task's checklist and goal.
             live.reset_task()
-        voice_input = _desktop_voice_input(live)
         started_at = datetime.now(UTC)
         live._intake_trace_id = f"{started_at.strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:12]}"
         live._intake_trace_started_at = started_at.isoformat()
@@ -317,6 +318,14 @@ def _dispatch(
         live._active_intake_segments = []
         if _param_text(params, "source") == "renderer":
             live._voice_capture_source = "renderer"
+            if _param_text(params, "transcriber") == "doubao":
+                return {
+                    "started": True,
+                    "recording": True,
+                    "recorder": "ElectronAudioWorklet",
+                    "transcriber": "DoubaoSeeduplex",
+                }
+            voice_input = _desktop_voice_input(live)
             warm_up = getattr(voice_input.stt, "warm_up", None)
             if callable(warm_up):
                 warm_up()
@@ -330,6 +339,7 @@ def _dispatch(
                 "has_detected_speech": False,
             }
         live._voice_capture_source = "python"
+        voice_input = _desktop_voice_input(live)
         started = bool(voice_input.start())
         if not started:
             # A first macOS microphone open can race the TCC permission/device
@@ -343,6 +353,25 @@ def _dispatch(
             "transcriber": voice_input.stt.__class__.__name__,
             **_voice_input_status(voice_input),
         }
+    if method == "voice_capture_transcript":
+        transcript = _required_param_text(params, "text")
+        segments, rejected = _queue_voice_segments(
+            live,
+            [transcript],
+            capture_id=_param_text(params, "capture_id"),
+            preceding_reply=_param_text(params, "preceding_reply"),
+        )
+        for segment in segments:
+            live.record_intake_answer(segment)
+        return {
+            "segments": segments,
+            "segments_ingested": len(segments),
+            **({"rejected_segments": rejected} if rejected else {}),
+            **live.intake_status(),
+        }
+    if method == "voice_capture_reply":
+        live.record_intake_reply(_required_param_text(params, "text"))
+        return {"recorded": True}
     if method == "voice_capture_chunk":
         renderer_source = _param_text(params, "source") == "renderer"
         if renderer_source:
@@ -1070,6 +1099,7 @@ def _queue_voice_segments(
     segments: list[str],
     *,
     capture_id: str = "",
+    preceding_reply: str = "",
 ) -> tuple[list[str], list[dict[str, str]]]:
     """Persist speech and queue model-backed understanding without a visible reply."""
     cleaned, rejected = _filter_voice_segments(segments)
@@ -1087,6 +1117,7 @@ def _queue_voice_segments(
             segment,
             sequence=segment_count,
             capture_id=capture_id,
+            preceding_reply=preceding_reply,
         )
     live._intake_segment_count = segment_count
     return cleaned, rejected
