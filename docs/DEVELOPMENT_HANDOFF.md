@@ -19,6 +19,14 @@ Electron 主应用位于 `stage3-app/`，摄取和工作流 bridge 位于 `cyber
 - Python 测试 507 项、UI 测试 295 项、桌面工作流测试 117 项通过。桌面测试包括真实 Python bridge 的会话隔离、重启恢复和自动化交付验证。
 - Electron 以独立测试配置启动，主窗口成功渲染。Windows 安装包与真人屏幕语音流程仍待验收。
 
+## 媒体启动回归
+
+- 在按钮点击内发起屏幕请求，屏幕和麦克风获准后再重置任务。用户拒绝麦克风时，关闭已获得的屏幕流并保留旧任务。工作台关闭后才返回的流会立即停止。[MDN 屏幕共享激活要求](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)
+- Electron 41 实测中，点击后等待 6.5 秒会失去用户激活，自定义处理器仍会收到请求。应用按 `request.userGesture` 拒绝无手势的请求。无匹配屏幕时传 `null`，Electron 41 会干净地拒绝，空对象会使回调抛错。后续升级 Electron 时要覆盖 `display-capture` 权限分类的变化。[Electron Session API](https://www.electronjs.org/docs/latest/api/session) [Electron 45 变更](https://www.electronjs.org/blog/electron-45-0)
+- 在隔离的 Electron 窗口中，实际 AudioWorklet、Silero 模型与 ONNX Runtime WASM 处理一段合成音频，产生了一个 16 kHz WAV 语音段。真人麦克风、外部转写和从摄取到交付的真实体验仍待验收。[Silero VAD 浏览器部署](https://docs.vad.ricky0123.com/user-guide/browser/)
+- Windows 生产构建通过，独立配置的主窗口成功渲染，渲染端经 IPC 收到打包版 Python bridge 的 `pong`。120 项工作流测试通过，包括 Python bridge 重启后以同一任务继续执行和验证。
+- 跨重启扩展执行能力时，按原任务 ID 恢复。对可能产生副作用的操作持久化幂等键，在结果未知时先核查操作状态。[LangGraph 持久化](https://docs.langchain.com/oss/javascript/langgraph/persistence) [LangGraph 重试与幂等](https://docs.langchain.com/oss/javascript/langgraph/fault-tolerance)
+
 ## 核心流程验收
 
 待在可启动的桌面应用中，由真人完成一次共享屏幕和语音测试。使用一份可见的样例材料，请应用在本地生成一份有明确约束的清单。

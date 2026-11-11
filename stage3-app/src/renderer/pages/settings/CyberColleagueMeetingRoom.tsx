@@ -83,6 +83,7 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
   const videoRef = useRef<HTMLVideoElement>(null)
   const displayStreamRef = useRef<MediaStream | null>(null)
   const microphoneStreamRef = useRef<MediaStream | null>(null)
+  const startupRef = useRef<AbortController | null>(null)
   const voiceActivityDetectorRef = useRef<VoiceActivityDetector | null>(null)
   const voiceChunkQueueRef = useRef<Promise<void>>(Promise.resolve())
   const voiceChunkErrorRef = useRef<Error | null>(null)
@@ -344,18 +345,23 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
     latestCaptureIdRef.current = ''
     setState('starting')
 
-    if (!(await onStart())) {
-      setState('idle')
-      return
-    }
+    const startup = new AbortController()
+    startupRef.current = startup
 
     let displayStream: MediaStream
     try {
+      // Request capture before awaiting IPC, while the click still grants user activation.
       displayStream = await navigator.mediaDevices.getDisplayMedia({
         audio: false,
         video: { frameRate: 8, displaySurface: 'monitor' }
       })
+      if (startup.signal.aborted) {
+        displayStream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      displayStreamRef.current = displayStream
     } catch (error) {
+      if (startup.signal.aborted) return
       const denied = mediaErrorName(error) === 'NotAllowedError'
       onError(
         t(denied ? 'settings.cyberColleague.mediaPermissionDenied' : 'settings.cyberColleague.mediaConnectionFailed')
@@ -375,10 +381,15 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
         },
         video: false
       })
-      if (microphoneStream.getAudioTracks().length === 0) throw new Error('No microphone track')
+      if (startup.signal.aborted) {
+        microphoneStream.getTracks().forEach((track) => track.stop())
+        return
+      }
       microphoneStreamRef.current = microphoneStream
+      if (microphoneStream.getAudioTracks().length === 0) throw new Error('No microphone track')
     } catch (error) {
-      displayStream.getTracks().forEach((track) => track.stop())
+      if (startup.signal.aborted) return
+      stopDisplayStream()
       stopMicrophoneStream()
       onError(
         t(
@@ -392,17 +403,34 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
     }
 
     try {
+      const prepared = await onStart()
+      if (startup.signal.aborted) return
+      if (!prepared) {
+        stopDisplayStream()
+        stopMicrophoneStream()
+        setState('idle')
+        return
+      }
       const voice = (await window.api.cyberColleague.request(
         'voice_capture_start',
         { source: 'renderer' },
         CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
       )) as VoiceCaptureStartResponse
       if (!voice?.started) throw new Error(voice?.error || 'Voice capture did not start')
+      if (startup.signal.aborted) {
+        await window.api.cyberColleague.request(
+          'voice_capture_stop',
+          { source: 'renderer' },
+          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+        )
+        return
+      }
       applyVoiceActivity(voice)
       voiceStartedRef.current = true
-      voiceActivityDetectorRef.current = await createVoiceActivityDetector({
+      const detector = await createVoiceActivityDetector({
         stream: microphoneStream,
         onActivity: (audioLevel) => {
+          if (startup.signal.aborted) return
           const speaking = audioLevel >= 0.5
           setVoiceActivity((current) => ({
             audioLevel,
@@ -411,34 +439,51 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
           }))
         },
         onSpeechStart: () => {
+          if (startup.signal.aborted) return
           speechCaptureIdRef.current = latestCaptureIdRef.current
           setVoiceActivity((current) => ({ ...current, heardSpeech: true, speaking: true }))
         },
         onSpeechEnd: (audio) => {
+          if (startup.signal.aborted) return
           queueAudioChunk(audio, speechCaptureIdRef.current)
           speechCaptureIdRef.current = ''
         }
       })
-      displayStreamRef.current = displayStream
+      if (startup.signal.aborted) {
+        await detector.stop()
+        return
+      }
+      voiceActivityDetectorRef.current = detector
       const displayTrack = displayStream.getVideoTracks()[0]
+      if (displayTrack?.readyState === 'ended') throw new Error('Desktop sharing ended during startup')
       displayTrack?.addEventListener('ended', () => finishIntakeRef.current(), { once: true })
       setState('active')
     } catch {
-      displayStream.getTracks().forEach((track) => track.stop())
-      await stopVoiceActivityDetector()
+      if (startup.signal.aborted) return
+      startup.abort()
+      stopDisplayStream()
       stopMicrophoneStream()
+      void stopVoiceActivityDetector().catch(() => undefined)
       if (voiceStartedRef.current) {
         voiceStartedRef.current = false
-        void window.api.cyberColleague.request(
-          'voice_capture_stop',
-          { source: 'renderer' },
-          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
-        )
+        void window.api.cyberColleague
+          .request('voice_capture_stop', { source: 'renderer' }, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+          .catch(() => undefined)
       }
       onError(t('settings.cyberColleague.voiceCaptureFailed'))
       setState('idle')
     }
-  }, [applyVoiceActivity, onError, onStart, queueAudioChunk, state, stopMicrophoneStream, stopVoiceActivityDetector, t])
+  }, [
+    applyVoiceActivity,
+    onError,
+    onStart,
+    queueAudioChunk,
+    state,
+    stopDisplayStream,
+    stopMicrophoneStream,
+    stopVoiceActivityDetector,
+    t
+  ])
 
   useEffect(() => {
     if (state !== 'active' && state !== 'reviewing') return
@@ -464,16 +509,15 @@ export function CyberColleagueMeetingRoom({ disabled, onStart, onComplete, onErr
 
   useEffect(
     () => () => {
+      startupRef.current?.abort()
       stopDisplayStream()
-      void stopVoiceActivityDetector()
+      void stopVoiceActivityDetector().catch(() => undefined)
       stopMicrophoneStream()
       if (voiceStartedRef.current) {
         voiceStartedRef.current = false
-        void window.api.cyberColleague.request(
-          'voice_capture_stop',
-          { source: 'renderer' },
-          CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
-        )
+        void window.api.cyberColleague
+          .request('voice_capture_stop', { source: 'renderer' }, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+          .catch(() => undefined)
       }
     },
     [stopDisplayStream, stopMicrophoneStream, stopVoiceActivityDetector]

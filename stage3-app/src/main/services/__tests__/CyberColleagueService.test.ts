@@ -436,7 +436,7 @@ describe('CyberColleagueService', () => {
     expect(setDisplayMediaRequestHandler).toHaveBeenCalledWith(expect.any(Function))
     const handler = setDisplayMediaRequestHandler.mock.calls[0][0]
     const callback = vi.fn()
-    handler({}, callback)
+    handler({ userGesture: true }, callback)
     await Promise.resolve()
     await Promise.resolve()
 
@@ -464,7 +464,7 @@ describe('CyberColleagueService', () => {
     await service._doInit()
     const callback = vi.fn()
 
-    setDisplayMediaRequestHandler.mock.calls[0][0]({ frame: {} }, callback)
+    setDisplayMediaRequestHandler.mock.calls[0][0]({ frame: {}, userGesture: true }, callback)
     await flushMicrotasksUntil(() => callback.mock.calls.length > 0)
 
     expect(screen.getDisplayMatching).toHaveBeenCalledWith(bounds)
@@ -487,10 +487,24 @@ describe('CyberColleagueService', () => {
     await service._doInit()
     const callback = vi.fn()
 
-    setDisplayMediaRequestHandler.mock.calls[0][0]({ frame: {} }, callback)
+    setDisplayMediaRequestHandler.mock.calls[0][0]({ frame: {}, userGesture: true }, callback)
     await flushMicrotasksUntil(() => callback.mock.calls.length > 0)
 
-    expect(callback).toHaveBeenCalledWith({})
+    expect(callback).toHaveBeenCalledExactlyOnceWith(null)
+    await service._doStop()
+  })
+
+  it('denies display capture without a user gesture before enumerating displays', async () => {
+    const setDisplayMediaRequestHandler = vi.fn()
+    Object.assign(session.defaultSession, { setDisplayMediaRequestHandler })
+    const service = new CyberColleagueService(50)
+    await service._doInit()
+    const callback = vi.fn()
+
+    setDisplayMediaRequestHandler.mock.calls[0][0]({ userGesture: false }, callback)
+
+    expect(callback).toHaveBeenCalledExactlyOnceWith(null)
+    expect(desktopCapturer.getSources).not.toHaveBeenCalled()
     await service._doStop()
   })
 

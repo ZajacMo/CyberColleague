@@ -505,14 +505,14 @@ describe('CyberColleagueSettings', () => {
     })
 
     const { unmount } = render(<CyberColleagueSettings />)
-    await startVideoIntake()
+    const entry = await screen.findByRole('button', { name: '开始新任务' })
+    await waitFor(() => expect(entry).toBeEnabled())
+    fireEvent.click(entry)
 
-    await waitFor(() =>
-      expect(getDisplayMedia).toHaveBeenCalledWith({
-        audio: false,
-        video: { frameRate: 8, displaySurface: 'monitor' }
-      })
-    )
+    expect(getDisplayMedia).toHaveBeenCalledWith({
+      audio: false,
+      video: { frameRate: 8, displaySurface: 'monitor' }
+    })
     await waitFor(() =>
       expect(getUserMedia).toHaveBeenCalledWith({
         audio: {
@@ -537,6 +537,49 @@ describe('CyberColleagueSettings', () => {
     unmount()
     expect(displayStop).toHaveBeenCalled()
     expect(microphoneStop).toHaveBeenCalled()
+  })
+
+  it('releases the shared screen and preserves the existing task when microphone permission is denied', async () => {
+    activeOverview = populatedOverview()
+    const stopDisplay = vi.fn()
+    const getDisplayMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopDisplay }] })
+    const getUserMedia = vi.fn().mockRejectedValue(new DOMException('Microphone denied', 'NotAllowedError'))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+
+    render(<CyberColleagueSettings />)
+    await startVideoIntake()
+
+    expect(await screen.findByText(/未获得麦克风权限/)).toBeInTheDocument()
+    expect(stopDisplay).toHaveBeenCalledOnce()
+    expect(request).not.toHaveBeenCalledWith('brain_reset', undefined, 'desktop:primary')
+  })
+
+  it('stops a display stream granted after the workbench closes', async () => {
+    let grantDisplay!: (stream: Pick<MediaStream, 'getTracks'>) => void
+    const getDisplayMedia = vi.fn(
+      () =>
+        new Promise<Pick<MediaStream, 'getTracks'>>((resolve) => {
+          grantDisplay = resolve
+        })
+    )
+    const getUserMedia = vi.fn()
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getDisplayMedia, getUserMedia }
+    })
+
+    const { unmount } = render(<CyberColleagueSettings />)
+    await startVideoIntake()
+    unmount()
+
+    const stopDisplay = vi.fn()
+    await act(async () => grantDisplay({ getTracks: () => [{ stop: stopDisplay } as unknown as MediaStreamTrack] }))
+    expect(stopDisplay).toHaveBeenCalledOnce()
+    expect(getUserMedia).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalledWith('brain_reset', undefined, 'desktop:primary')
   })
 
   it('binds an emitted microphone chunk to the screen frame visible at that moment', async () => {

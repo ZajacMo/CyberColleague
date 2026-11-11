@@ -159,6 +159,19 @@ export class CyberColleagueService extends BaseService {
 
   protected onInit(): void {
     session.defaultSession.setDisplayMediaRequestHandler?.((request, callback) => {
+      // Electron 41's declaration omits null, which the runtime accepts to deny capture.
+      const reply = callback as (streams: Electron.Streams | null) => void
+      const respond = (streams: Electron.Streams | null) => {
+        try {
+          reply(streams)
+        } catch (error) {
+          logger.warn('Could not respond to the display capture request', toError(error))
+        }
+      }
+      if (!request.userGesture) {
+        respond(null)
+        return
+      }
       void desktopCapturer
         .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
         .then((sources) => {
@@ -169,12 +182,12 @@ export class CyberColleagueService extends BaseService {
           const source =
             sources.find((item) => item.display_id === displayId) || sources.find((item) => !item.display_id)
           logger.info('Selected the intake workbench display', { displayId, sourceFound: Boolean(source) })
-          callback(source ? { video: source } : {})
+          respond(source ? { video: source } : null)
         })
         .catch((error) => {
           const cause = toError(error)
           logger.error(`Failed to start desktop sharing: ${cause.message}`, cause)
-          callback({})
+          respond(null)
         })
     })
     this.ipcHandle(IpcChannel.CyberColleague_Execute, (_event, message: string) => this.execute(message))
