@@ -20,6 +20,11 @@ wheels/
 .installed.cfg
 *.egg
 
+# Desktop source and vendored dependencies
+!/stage3-app/packages/ui/src/lib/
+!/stage3-app/packages/ui/src/components/composites/entity-selector/parts/
+!/stage3-app/src/main/services/nutstore/sso/lib/
+
 # Virtual environments
 venv/
 .venv/

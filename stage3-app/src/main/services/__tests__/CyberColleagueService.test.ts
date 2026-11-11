@@ -244,7 +244,7 @@ describe('CyberColleagueService', () => {
       method: 'ingest_desktop_capture',
       params: {
         path: '/mock/captures/screen.png',
-        capture_dir: '/mock/feature.cybercolleague.state/conversation-captures',
+        capture_dir: path.join('/mock/feature.cybercolleague.state', 'conversation-captures'),
         width: 1728,
         height: 1117,
         ocr_text: '屏幕上的置顶项目'
@@ -287,7 +287,7 @@ describe('CyberColleagueService', () => {
       method: 'ingest_desktop_capture',
       params: {
         path: '/mock/captures/shared-screen.jpg',
-        capture_dir: '/mock/feature.cybercolleague.state/conversation-captures',
+        capture_dir: path.join('/mock/feature.cybercolleague.state', 'conversation-captures'),
         width: 1920,
         height: 1080,
         ocr_text: '置顶：设计 MoE 解码框架；梳理 SSD 实验框架'

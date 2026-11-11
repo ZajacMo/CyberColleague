@@ -28,7 +28,9 @@ describe('capturePrimaryDesktop', () => {
     expect(result.width).toBe(2560)
     expect(result.height).toBe(1600)
     expect(existsSync(result.path)).toBe(true)
-    expect(statSync(result.path).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') {
+      expect(statSync(result.path).mode & 0o777).toBe(0o600)
+    }
   })
 
   it('keeps only the newest fifty desktop captures', async () => {
@@ -59,7 +61,9 @@ describe('capturePrimaryDesktop', () => {
     expect(result.width).toBe(1920)
     expect(result.height).toBe(1080)
     expect(existsSync(result.path)).toBe(true)
-    expect(statSync(result.path).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') {
+      expect(statSync(result.path).mode & 0o777).toBe(0o600)
+    }
   })
 
   it('rejects malformed shared screen payloads', async () => {

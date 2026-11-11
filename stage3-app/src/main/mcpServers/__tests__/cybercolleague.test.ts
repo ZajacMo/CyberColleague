@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockGetAgent = vi.fn()
@@ -71,7 +73,8 @@ async function listTools(server: CyberColleagueServerInstance) {
 }
 
 describe('CyberColleagueServer', () => {
-  const agentWithWorkspace = { accessiblePaths: ['/workspace/test'] }
+  const workspace = path.resolve('/workspace/test')
+  const agentWithWorkspace = { accessiblePaths: [workspace] }
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -135,7 +138,7 @@ describe('CyberColleagueServer', () => {
       cwd: '/repo/CyberColleague',
       pythonPath: '/repo/CyberColleague/.venv/bin/python',
       stateDir: '/user-data/CyberColleague/sessions',
-      workspace: '/workspace/test',
+      workspace,
       ping: { pong: true }
     })
     expect(result.content[0].text).toContain('"ready": true')
@@ -173,7 +176,7 @@ describe('CyberColleagueServer', () => {
       user_message: 'Look at this window.'
     })
 
-    expect(mockCapturePrimaryDesktop).toHaveBeenCalledWith('/workspace/test')
+    expect(mockCapturePrimaryDesktop).toHaveBeenCalledWith(workspace)
     expect(mockRequest).toHaveBeenNthCalledWith(
       2,
       'observe_context',
@@ -300,7 +303,7 @@ describe('CyberColleagueServer', () => {
       {
         content: 'The user opened the current research results.',
         title: 'Experiment results',
-        uri_or_path: '/workspace/test/results.pdf',
+        uri_or_path: path.join(workspace, 'results.pdf'),
         source: '',
         mime_type: 'application/pdf',
         role: '',
@@ -336,7 +339,7 @@ describe('CyberColleagueServer', () => {
 
     expect(mockRequest).toHaveBeenCalledWith(
       'observe_context',
-      expect.objectContaining({ uri_or_path: '/workspace/test/results/report.pdf' }),
+      expect.objectContaining({ uri_or_path: path.join(workspace, 'results', 'report.pdf') }),
       'agent_1'
     )
   })
@@ -367,7 +370,7 @@ describe('CyberColleagueServer', () => {
 
     const result = await callTool(server, 'capture_screen')
 
-    expect(mockCapturePrimaryDesktop).toHaveBeenCalledWith('/workspace/test')
+    expect(mockCapturePrimaryDesktop).toHaveBeenCalledWith(workspace)
     expect(mockRequest).toHaveBeenCalledWith(
       'observe_context',
       {
@@ -469,10 +472,10 @@ describe('CyberColleagueServer', () => {
       '{"ts":"2026-06-02T00:00:00Z","tags":["other"],"text":"Unrelated note."}'
     ].join('\n')
     mockReadFile.mockImplementation((filePath: string) => {
-      if (filePath.endsWith('/memory/FACT.md')) {
+      if (filePath === path.join(workspace, 'memory', 'FACT.md')) {
         return Promise.resolve('CyberColleague should use one shared brain.')
       }
-      if (filePath.endsWith('/memory/JOURNAL.jsonl')) {
+      if (filePath === path.join(workspace, 'memory', 'JOURNAL.jsonl')) {
         return Promise.resolve(journal)
       }
       return Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
@@ -513,10 +516,10 @@ describe('CyberColleagueServer', () => {
 
   it('recalls Hermes built-in memory into the shared brain when available', async () => {
     mockReadFile.mockImplementation((filePath: string) => {
-      if (filePath.endsWith('/MEMORY.md')) {
+      if (path.basename(filePath) === 'MEMORY.md') {
         return Promise.resolve('User prefers one shared brain across phases.')
       }
-      if (filePath.endsWith('/USER.md')) {
+      if (path.basename(filePath) === 'USER.md') {
         return Promise.resolve('User expects concise Chinese progress updates.')
       }
       return Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))

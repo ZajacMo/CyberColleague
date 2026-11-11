@@ -4,6 +4,7 @@ import { CodeInspectorPlugin } from 'code-inspector-plugin'
 import { defineConfig } from 'electron-vite'
 import { resolve } from 'path'
 import { visualizer } from 'rollup-plugin-visualizer'
+import { normalizePath } from 'vite'
 import { viteStaticCopy } from 'vite-plugin-static-copy'
 
 // assert not supported by biome
@@ -23,17 +24,11 @@ const mainExternalDependencies = Object.keys(pkg.dependencies).filter(
 )
 const voiceActivityAssetTargets = [
   {
-    src: resolve('node_modules/@ricky0123/vad-web/dist/silero_vad_v5.onnx'),
-    dest: 'vad',
-    rename: { stripBase: true as const }
-  },
-  {
-    src: resolve('node_modules/@ricky0123/vad-web/dist/vad.worklet.bundle.min.js'),
-    dest: 'vad',
-    rename: { stripBase: true as const }
-  },
-  {
-    src: resolve('node_modules/onnxruntime-web/dist/ort-wasm*'),
+    src: [
+      'node_modules/@ricky0123/vad-web/dist/silero_vad_v5.onnx',
+      'node_modules/@ricky0123/vad-web/dist/vad.worklet.bundle.min.js',
+      'node_modules/onnxruntime-web/dist/ort-wasm*'
+    ].map((asset) => normalizePath(resolve(__dirname, asset))),
     dest: 'vad',
     rename: { stripBase: true as const }
   }

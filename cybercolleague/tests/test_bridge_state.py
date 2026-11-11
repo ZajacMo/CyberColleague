@@ -1,6 +1,7 @@
 """Tests for durable desktop bridge sessions."""
 
 import json
+import os
 
 from cybercolleague.agent import ChatMessage, ChatModel
 from cybercolleague.bridge import BridgeSession
@@ -60,7 +61,8 @@ def test_bridge_state_round_trips_workflow_checklist_and_history(tmp_path):
     assert restored._intake_segment_count == 2
     assert restored._intake_trace_id == "20260816T080000Z-testtrace"
     assert restored._intake_trace_started_at == "2026-08-16T08:00:00+00:00"
-    assert path.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_bridge_state_appends_immutable_intake_trace_events(tmp_path):
@@ -84,7 +86,8 @@ def test_bridge_state_appends_immutable_intake_trace_events(tmp_path):
     assert events[0]["spoken_segments"] == ["输出一个 Word 文档"]
     assert events[1]["decision"] == "ask_first_round_question"
     assert all(event["recorded_at"] for event in events)
-    assert path.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_bridge_state_ignores_corrupted_or_different_session(tmp_path):

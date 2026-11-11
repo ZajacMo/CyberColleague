@@ -1150,7 +1150,7 @@ def test_bridge_records_observed_pdf_with_provenance():
     assert "/workspace/results.pdf" in reference_slot["value"]
 
 
-def test_bridge_captures_screen_into_shared_context(monkeypatch):
+def test_bridge_captures_screen_into_shared_context(monkeypatch, tmp_path):
     """Test on-demand screen capture enters the same checklist and brain context."""
     from cybercolleague.context import ContextSource, ObservedSignal
 
@@ -1174,12 +1174,13 @@ def test_bridge_captures_screen_into_shared_context(monkeypatch):
 
     monkeypatch.setattr("cybercolleague.context.ScreenObserver", FakeScreenObserver)
 
+    capture_dir = tmp_path / ".cybercolleague" / "captures"
     response = handle_request(
         _offline_bridge(),
         {
             "id": 1,
             "method": "capture_screen",
-            "params": {"capture_dir": "/workspace/.cybercolleague/captures"},
+            "params": {"capture_dir": str(capture_dir)},
         },
     )
 
@@ -1189,9 +1190,7 @@ def test_bridge_captures_screen_into_shared_context(monkeypatch):
     assert item["source"] == "screen"
     assert item["uri_or_path"] == "/workspace/captures/current.png"
     assert item["content"] == "Editor shows the current experiment code."
-    assert str(observer_kwargs["capture_store"].root).startswith(
-        "/workspace/.cybercolleague/captures/"
-    )
+    assert observer_kwargs["capture_store"].root.parent == capture_dir.resolve()
 
 
 def test_bridge_attaches_an_electron_desktop_capture_to_the_next_conversation(tmp_path):

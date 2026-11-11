@@ -89,7 +89,6 @@ describe('CyberColleagueManagedExecutor', () => {
       expect.objectContaining({
         name: 'CyberColleague',
         model: 'kimi:kimi-k2',
-        accessiblePaths: [expect.stringMatching(new RegExp(`^${path.join(root, 'cybercolleague', 'tasks')}/`))],
         allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'],
         configuration: expect.objectContaining({
           cybercolleague_managed: true,
@@ -97,6 +96,9 @@ describe('CyberColleagueManagedExecutor', () => {
         })
       })
     )
+    expect(agents.createAgent.mock.calls[0][0].accessiblePaths.map(path.dirname)).toEqual([
+      path.join(root, 'cybercolleague', 'tasks')
+    ])
     expect(sessions.createSession).toHaveBeenCalledWith('managed-1', { name: '主要任务' })
     expect(messages.createSessionMessage).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'session-1', agentId: 'managed-1' }),
