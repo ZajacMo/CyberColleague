@@ -1,7 +1,7 @@
 [project]
 name = "cybercolleague"
 version = "0.1.0"
-description = "Desktop AI colleague that understands screen and voice context, then executes projects"
+description = "Open-source desktop AI colleague that turns shared screen and bilingual voice kickoffs into verified, end-to-end work"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [
@@ -19,6 +19,11 @@ dependencies = [
     "pillow>=10.0",
     "opencc>=1.1.9",
 ]
+
+[project.urls]
+Homepage = "https://zajacmo.github.io/CyberColleague/"
+Repository = "https://github.com/ZajacMo/CyberColleague"
+Documentation = "https://github.com/ZajacMo/CyberColleague/tree/master/docs"
 
 [project.optional-dependencies]
 dev = [

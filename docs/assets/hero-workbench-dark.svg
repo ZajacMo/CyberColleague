@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 600" width="1120" height="600" role="img" aria-labelledby="title desc">
+  <title id="title">CyberColleague Desktop Workbench (Dark)</title>
+  <desc id="desc">Dark-mode preview of the CyberColleague three-stage workbench with Shared Task Brain sidebar, execution boundary approval card, and floating live screen and voice intake panel.</desc>
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Noto Sans SC", system-ui, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace; }
+    </style>
+    <linearGradient id="bg-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1110"/>
+      <stop offset="100%" stop-color="#131e1c"/>
+    </linearGradient>
+    <linearGradient id="screen-grad-d" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b3c36"/>
+      <stop offset="100%" stop-color="#285c53"/>
+    </linearGradient>
+    <filter id="win-shadow-d" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000000" flood-opacity="0.48"/>
+    </filter>
+    <filter id="float-shadow-d" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.52"/>
+    </filter>
+  </defs>
+
+  <!-- Outer subtle backdrop -->
+  <rect width="1120" height="600" rx="20" fill="url(#bg-dark)"/>
+  <circle cx="110" cy="90" r="150" fill="#2c8f77" fill-opacity="0.09"/>
+  <circle cx="1020" cy="510" r="160" fill="#e6a85c" fill-opacity="0.07"/>
+
+  <!-- Main Window -->
+  <g filter="url(#win-shadow-d)">
+    <rect x="44" y="34" width="1032" height="532" rx="16" fill="#131a19" stroke="#253431" stroke-width="1.2"/>
+  </g>
+
+  <!-- Title Bar -->
+  <rect x="44" y="34" width="1032" height="46" rx="16" fill="#18211f"/>
+  <rect x="44" y="64" width="1032" height="16" fill="#18211f"/>
+  <line x1="44" y1="80" x2="1076" y2="80" stroke="#253431" stroke-width="1"/>
+  <circle cx="70" cy="57" r="6" fill="#d96c5b"/>
+  <circle cx="90" cy="57" r="6" fill="#d9a14e"/>
+  <circle cx="110" cy="57" r="6" fill="#57a878"/>
+
+  <!-- Mini Brand Mark -->
+  <rect x="136" y="46" width="22" height="22" rx="5.5" fill="#1f4b45" stroke="#37665f" stroke-width="1"/>
+  <path d="M 150.5 52 A 6 6 0 1 0 150.5 62" fill="none" stroke="#f4efe6" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="151.5" cy="57" r="1.8" fill="#e6a85c"/>
+  <text x="166" y="61" class="sans" font-size="13" font-weight="600" fill="#ebf2ef">CyberColleague</text>
+  <text x="272" y="61" class="sans" font-size="12" fill="#7c908b">Desktop Workbench</text>
+
+  <!-- Live Status Pill -->
+  <rect x="872" y="45" width="184" height="24" rx="12" fill="#19332d" stroke="#2b5d52" stroke-width="1"/>
+  <circle cx="888" cy="57" r="4" fill="#46c2a2"/>
+  <text x="899" y="61" class="sans" font-size="11.5" font-weight="600" fill="#9ee5d2">BrainSession · Connected</text>
+
+  <!-- 3-Stage Navigation Band -->
+  <rect x="44" y="80" width="1032" height="58" fill="#131a19"/>
+  <line x1="44" y1="138" x2="1076" y2="138" stroke="#253431" stroke-width="1"/>
+
+  <text x="78" y="103" class="sans" font-size="10.5" font-weight="600" fill="#738782">01</text>
+  <text x="96" y="103" class="sans" font-size="10.5" font-weight="600" fill="#46c2a2">✓ Done</text>
+  <text x="78" y="123" class="sans" font-size="14" font-weight="600" fill="#9fb0ac">Quick Intake</text>
+
+  <line x1="308" y1="94" x2="308" y2="124" stroke="#253431" stroke-width="1"/>
+  <text x="334" y="103" class="sans" font-size="10.5" font-weight="600" fill="#738782">02</text>
+  <text x="352" y="103" class="sans" font-size="10.5" font-weight="600" fill="#46c2a2">✓ Done</text>
+  <text x="334" y="123" class="sans" font-size="14" font-weight="600" fill="#9fb0ac">Deep Research</text>
+
+  <line x1="564" y1="94" x2="564" y2="124" stroke="#253431" stroke-width="1"/>
+  <rect x="565" y="80" width="231" height="58" fill="#182b27"/>
+  <rect x="565" y="135" width="231" height="3" fill="#3bb596"/>
+  <text x="590" y="103" class="sans" font-size="10.5" font-weight="600" fill="#7dd6be">03</text>
+  <rect x="610" y="92" width="52" height="15" rx="7.5" fill="#2d8f77"/>
+  <text x="636" y="103" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" fill="#0d1715">ACTIVE</text>
+  <text x="590" y="123" class="sans" font-size="14" font-weight="700" fill="#eef4f2">Execution &amp; Verify</text>
+
+  <line x1="796" y1="80" x2="796" y2="566" stroke="#253431" stroke-width="1"/>
+
+  <!-- Left Main Work Area -->
+  <text x="76" y="171" class="sans" font-size="15.5" font-weight="700" fill="#eef4f2">Current Work</text>
+  <rect x="190" y="156" width="128" height="22" rx="11" fill="#2c2416" stroke="#664f22" stroke-width="1"/>
+  <text x="254" y="171" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#f0c372">Awaiting Approval</text>
+
+  <!-- Step 1 -->
+  <circle cx="88" cy="206" r="10" fill="#1a3a32"/>
+  <path d="M 83.5 206 L 86.7 209.2 L 92.8 202.8" fill="none" stroke="#46c2a2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="108" y="210" class="sans" font-size="13.5" font-weight="600" fill="#e6efec">Studied requirements.pdf &amp; baseline repository</text>
+  <text x="108" y="228" class="sans" font-size="11.5" fill="#829691">Source: full PDF read (pages 1–12) · verified 3 hard constraints · 0 unresolved conflicts</text>
+
+  <!-- Step 2 -->
+  <circle cx="88" cy="259" r="10" fill="#1a3a32"/>
+  <path d="M 83.5 259 L 86.7 262.2 L 92.8 255.8" fill="none" stroke="#46c2a2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="108" y="263" class="sans" font-size="13.5" font-weight="600" fill="#e6efec">Generated bilingual metrics report &amp; verified outputs</text>
+  <text x="108" y="281" class="mono" font-size="11" fill="#8da19c">pytest: 515 passed · report_zh.md &amp; report_en.md checked against raw logs</text>
+
+  <!-- Step 3 Approval Card -->
+  <rect x="76" y="302" width="688" height="118" rx="12" fill="#231c10" stroke="#7d5d24" stroke-width="1.3"/>
+  <circle cx="102" cy="328" r="11" fill="#3a2c15"/>
+  <path d="M 102 322 L 102 329 M 102 333 L 102 333.6" stroke="#f0c372" stroke-width="2" stroke-linecap="round"/>
+  <text x="122" y="332" class="sans" font-size="13.5" font-weight="700" fill="#f7dba0">Hard Execution Boundary — User Authorization Required</text>
+  <text x="122" y="350" class="sans" font-size="11.5" fill="#cca968">Dimension: deploy · Paused automatically by PreToolUse guard before running command</text>
+
+  <rect x="122" y="362" width="620" height="28" rx="6" fill="#111716" stroke="#4d3d20" stroke-width="1"/>
+  <text x="134" y="380" class="mono" font-size="11.5" fill="#f1e4c9">$ git push origin main</text>
+
+  <rect x="556" y="395" width="90" height="19" rx="5" fill="#18211f" stroke="#4a5c57" stroke-width="1"/>
+  <text x="601" y="408" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#c7d4d0">Deny &amp; Stop</text>
+  <rect x="654" y="395" width="88" height="19" rx="5" fill="#2f9e82"/>
+  <text x="698" y="408" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#0d1715">Allow Once</text>
+
+  <!-- Step 4 Pending -->
+  <circle cx="88" cy="449" r="9" fill="none" stroke="#435450" stroke-width="1.6"/>
+  <text x="108" y="453" class="sans" font-size="13.5" fill="#7c908b">Run final verification &amp; deliver traceable summary</text>
+
+  <!-- Conversation Snippet -->
+  <rect x="76" y="476" width="388" height="66" rx="10" fill="#18211f" stroke="#253431" stroke-width="1"/>
+  <text x="92" y="497" class="sans" font-size="11" font-weight="600" fill="#52c9aa">Colleague · Clarified once in Round 2</text>
+  <text x="92" y="516" class="sans" font-size="12" fill="#d2dfdb">“Confirmed: keep API credentials local and deliver</text>
+  <text x="92" y="532" class="sans" font-size="12" fill="#d2dfdb">both English &amp; Chinese tables after verification.”</text>
+
+  <!-- Floating Live Intake Card -->
+  <g filter="url(#float-shadow-d)">
+    <rect x="488" y="438" width="286" height="114" rx="12" fill="#0c1513" stroke="#2d544c" stroke-width="1"/>
+  </g>
+  <rect x="500" y="450" width="96" height="64" rx="7" fill="url(#screen-grad-d)" stroke="#3e756a" stroke-width="1"/>
+  <rect x="510" y="460" width="44" height="5" rx="2.5" fill="#f4efe6" fill-opacity="0.72"/>
+  <rect x="510" y="470" width="66" height="4" rx="2" fill="#f4efe6" fill-opacity="0.35"/>
+  <rect x="510" y="478" width="58" height="4" rx="2" fill="#f4efe6" fill-opacity="0.35"/>
+  <rect x="510" y="489" width="36" height="16" rx="3" fill="#e6a85c" fill-opacity="0.8"/>
+  <rect x="552" y="489" width="32" height="16" rx="3" fill="#46c2a2" fill-opacity="0.65"/>
+
+  <circle cx="614" cy="460" r="4" fill="#e6a85c"/>
+  <text x="624" y="464" class="sans" font-size="11.5" font-weight="600" fill="#eef4f2">Display 1 Shared</text>
+  <text x="608" y="482" class="sans" font-size="10.5" fill="#90aba4">Silero VAD · Doubao Live</text>
+  <text x="608" y="498" class="mono" font-size="10" fill="#6b968c">capture_id #04 · synced</text>
+  <rect x="608" y="510" width="3" height="8" rx="1.5" fill="#46c2a2"/>
+  <rect x="614" y="506" width="3" height="16" rx="1.5" fill="#e6a85c"/>
+  <rect x="620" y="508" width="3" height="12" rx="1.5" fill="#46c2a2"/>
+  <rect x="626" y="504" width="3" height="20" rx="1.5" fill="#46c2a2"/>
+  <rect x="632" y="509" width="3" height="10" rx="1.5" fill="#e6a85c"/>
+  <rect x="638" y="511" width="3" height="6" rx="1.5" fill="#46c2a2"/>
+  <rect x="684" y="520" width="76" height="22" rx="6" fill="#1d3832" stroke="#3b6e63" stroke-width="1"/>
+  <text x="722" y="535" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#eef4f2">End Intake</text>
+
+  <!-- Right Sidebar -->
+  <text x="820" y="114" class="sans" font-size="13.5" font-weight="700" fill="#eef4f2">Shared Task Brain</text>
+  <rect x="996" y="99" width="58" height="20" rx="10" fill="#193a32"/>
+  <text x="1025" y="113" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#66d9ba">97%</text>
+
+  <text x="820" y="164" class="sans" font-size="10.5" font-weight="600" fill="#738782">TASK GOAL</text>
+  <text x="820" y="184" class="sans" font-size="12.5" font-weight="600" fill="#e2ece9">Compare baseline models</text>
+  <text x="820" y="201" class="sans" font-size="12.5" font-weight="600" fill="#e2ece9">and ship verified report</text>
+
+  <text x="820" y="229" class="sans" font-size="10.5" font-weight="600" fill="#738782">READINESS GATE (≥95%)</text>
+  <rect x="820" y="238" width="232" height="7" rx="3.5" fill="#23312e"/>
+  <rect x="820" y="238" width="225" height="7" rx="3.5" fill="#35b090"/>
+
+  <line x1="820" y1="264" x2="1052" y2="264" stroke="#22302d" stroke-width="1"/>
+
+  <text x="820" y="286" class="sans" font-size="10.5" font-weight="600" fill="#738782">CONFIRMED CONSTRAINTS</text>
+  <rect x="820" y="297" width="138" height="22" rx="6" fill="#182b27"/>
+  <text x="830" y="312" class="sans" font-size="11" font-weight="500" fill="#9de0ce">✓ Local workspace only</text>
+  <rect x="820" y="325" width="132" height="22" rx="6" fill="#182b27"/>
+  <text x="830" y="340" class="sans" font-size="11" font-weight="500" fill="#9de0ce">✓ Bilingual EN / ZH</text>
+  <rect x="820" y="353" width="148" height="22" rx="6" fill="#182b27"/>
+  <text x="830" y="368" class="sans" font-size="11" font-weight="500" fill="#9de0ce">✓ Ask before git push</text>
+
+  <line x1="820" y1="392" x2="1052" y2="392" stroke="#22302d" stroke-width="1"/>
+
+  <text x="820" y="414" class="sans" font-size="10.5" font-weight="600" fill="#738782">SOURCES &amp; DEPTH</text>
+  <text x="820" y="436" class="sans" font-size="12" font-weight="500" fill="#dde8e5">requirements.pdf</text>
+  <rect x="992" y="423" width="60" height="17" rx="8.5" fill="#193a32"/>
+  <text x="1022" y="435" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#63d6b7">Studied</text>
+
+  <text x="820" y="462" class="sans" font-size="12" font-weight="500" fill="#dde8e5">slides.pdf (p.3)</text>
+  <rect x="992" y="449" width="60" height="17" rx="8.5" fill="#362913"/>
+  <text x="1022" y="461" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#f0c372">Glanced</text>
+
+  <text x="820" y="488" class="sans" font-size="12" font-weight="500" fill="#dde8e5">baseline_eval.py</text>
+  <rect x="992" y="475" width="60" height="17" rx="8.5" fill="#193a32"/>
+  <text x="1022" y="487" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#63d6b7">Verified</text>
+
+  <line x1="820" y1="508" x2="1052" y2="508" stroke="#22302d" stroke-width="1"/>
+  <text x="820" y="530" class="sans" font-size="10.5" font-weight="600" fill="#738782">LAYERED MEMORY</text>
+  <text x="820" y="548" class="mono" font-size="10.5" fill="#829691">working: 4 · research: 6 · exec: 3</text>
+</svg>

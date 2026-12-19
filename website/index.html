@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CyberColleague — Open-Source Desktop AI Colleague</title>
+    <meta
+      name="description"
+      content="An open-source desktop AI colleague that watches your shared screen, listens in Chinese and English, clarifies only what blocks work, executes across tools, and verifies before delivery."
+    />
+    <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="CyberColleague Home">
+          <img src="assets/icon.svg" alt="CyberColleague logo" />
+          <span>CyberColleague</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#compare" data-i18n="nav.why">Why</a>
+          <a href="#pillars" data-i18n="nav.pillars">Architecture</a>
+          <a href="#principles" data-i18n="nav.principles">Principles</a>
+          <a href="#quickstart" data-i18n="nav.quickstart">Quick Start</a>
+        </nav>
+        <div class="header-actions">
+          <button type="button" class="icon-btn" id="langToggle" aria-label="Switch language">中文</button>
+          <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle color theme">Dark</button>
+          <a
+            class="icon-btn"
+            href="https://github.com/ZajacMo/CyberColleague"
+            target="_blank"
+            rel="noopener noreferrer"
+          >GitHub</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container">
+          <div class="hero-copy">
+            <div class="pill-row">
+              <span class="pill"><span class="pill-dot"></span><span data-i18n="hero.pill1">macOS &amp; Windows</span></span>
+              <span class="pill" data-i18n="hero.pill2">Electron + React + Python</span>
+              <span class="pill">AGPL-3.0</span>
+            </div>
+            <h1 data-i18n="hero.title">Turn a live desktop kickoff into verified, end-to-end work.</h1>
+            <p class="hero-subtitle" data-i18n="hero.subtitle">
+              CyberColleague watches your shared screen, listens in English and Chinese, asks only the blockers that change execution, runs tools behind hard safety boundaries, and verifies results before delivery.
+            </p>
+            <div class="hero-ctas">
+              <a
+                class="btn btn-primary"
+                href="https://github.com/ZajacMo/CyberColleague"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="hero.ctaPrimary"
+              >View on GitHub</a>
+              <a class="btn btn-secondary" href="#simulator" data-i18n="hero.ctaSecondary">Try Interactive Workbench</a>
+            </div>
+          </div>
+
+          <section id="simulator" class="workbench" aria-label="Interactive CyberColleague Workbench Preview">
+            <div class="wb-chrome">
+              <div class="wb-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="wb-title">
+                <span>CyberColleague</span>
+                <span>·</span>
+                <span data-i18n="wb.subtitle">Interactive 3-Stage Preview</span>
+              </div>
+              <div class="wb-status-badge" role="status">
+                <span class="wb-status-dot" aria-hidden="true"></span>
+                <span data-i18n="wb.connected">BrainSession · Connected</span>
+              </div>
+            </div>
+
+            <div class="wb-tabs" role="tablist" aria-label="Workflow stages">
+              <button type="button" class="wb-tab" role="tab" id="tab-intake" aria-selected="false" data-stage="intake">
+                <span class="wb-tab-meta">01 <span class="wb-tab-badge" id="badge-intake"></span></span>
+                <span class="wb-tab-label" data-i18n="wb.tabIntake">Quick Intake</span>
+              </button>
+              <button type="button" class="wb-tab" role="tab" id="tab-research" aria-selected="false" data-stage="research">
+                <span class="wb-tab-meta">02 <span class="wb-tab-badge" id="badge-research"></span></span>
+                <span class="wb-tab-label" data-i18n="wb.tabResearch">Deep Research</span>
+              </button>
+              <button type="button" class="wb-tab" role="tab" id="tab-execution" aria-selected="true" data-stage="execution">
+                <span class="wb-tab-meta">03 <span class="wb-tab-badge" id="badge-execution"></span></span>
+                <span class="wb-tab-label" data-i18n="wb.tabExecution">Execution &amp; Verify</span>
+              </button>
+            </div>
+
+            <div class="wb-body">
+              <div class="wb-main" id="wbMain" role="tabpanel" aria-live="polite"></div>
+              <aside class="wb-sidebar" id="wbSidebar" aria-label="Shared Task Brain"></aside>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section id="compare" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="compare.kicker">Why CyberColleague</div>
+            <h2 data-i18n="compare.title">Stop acting as a context courier for AI.</h2>
+            <p class="section-lead" data-i18n="compare.lead">
+              Most assistants live inside a text box. CyberColleague joins the real work on your desktop and refuses to pretend unverified work is done.
+            </p>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th data-i18n="compare.colDim">Dimension</th>
+                  <th data-i18n="compare.colChat">Chat Shells</th>
+                  <th data-i18n="compare.colAgent">One-Shot Agents</th>
+                  <th class="highlight" data-i18n="compare.colCyber">CyberColleague</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-i18n="compare.r1d">Context Handoff</td>
+                  <td data-i18n="compare.r1c">Copy, paste, and re-explain</td>
+                  <td data-i18n="compare.r1a">Detailed upfront prompt</td>
+                  <td class="highlight" data-i18n="compare.r1y">Share your screen and talk naturally</td>
+                </tr>
+                <tr>
+                  <td data-i18n="compare.r2d">Ambiguity &amp; Follow-ups</td>
+                  <td data-i18n="compare.r2c">Guesses or dumps questionnaires</td>
+                  <td data-i18n="compare.r2a">Hidden assumptions</td>
+                  <td class="highlight" data-i18n="compare.r2y">0 questions when clear; 1–3 grounded blockers when not</td>
+                </tr>
+                <tr>
+                  <td data-i18n="compare.r3d">Perception Honesty</td>
+                  <td data-i18n="compare.r3c">Blur between glance and full read</td>
+                  <td data-i18n="compare.r3a">Opaque background actions</td>
+                  <td class="highlight" data-i18n="compare.r3y">Explicitly separates glanced, transcribed, studied &amp; verified</td>
+                </tr>
+                <tr>
+                  <td data-i18n="compare.r4d">Cross-Phase Continuity</td>
+                  <td data-i18n="compare.r4c">Fragmented prompt handoffs</td>
+                  <td data-i18n="compare.r4a">Resets after each task</td>
+                  <td class="highlight" data-i18n="compare.r4y">Single persisted BrainSession across restarts</td>
+                </tr>
+                <tr>
+                  <td data-i18n="compare.r5d">Safety Boundary</td>
+                  <td data-i18n="compare.r5c">Text suggestions only</td>
+                  <td data-i18n="compare.r5a">Soft prompt-only guardrails</td>
+                  <td class="highlight" data-i18n="compare.r5y">Hard PreToolUse &amp; canUseTool interception</td>
+                </tr>
+                <tr>
+                  <td data-i18n="compare.r6d">Delivery Standard</td>
+                  <td data-i18n="compare.r6c">Confident prose</td>
+                  <td data-i18n="compare.r6a">Unchecked completion claims</td>
+                  <td class="highlight" data-i18n="compare.r6y">Verification required before DELIVERED</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pillars" class="section">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="pillars.kicker">Engineering Pillars</div>
+            <h2 data-i18n="pillars.title">Built for continuous desktop collaboration.</h2>
+            <p class="section-lead" data-i18n="pillars.lead">
+              Six focused systems keep perception fast, state durable, orchestration invisible, and tool execution safe.
+            </p>
+          </div>
+
+          <div class="grid-3">
+            <article class="card">
+              <div class="card-num">01 · PERCEPTION</div>
+              <h3 data-i18n="p1.t">Time-Aligned Screen &amp; Voice</h3>
+              <p data-i18n="p1.d">Full-display capture and Silero VAD / Whisper / optional Doubao realtime speech bind every utterance to its contemporaneous capture_id.</p>
+            </article>
+            <article class="card">
+              <div class="card-num">02 · READINESS</div>
+              <h3 data-i18n="p2.t">95% Auditable Readiness Gate</h3>
+              <p data-i18n="p2.d">Simple reversible tasks start with zero questions. Complex tasks ask grounded blockers and never auto-approve consequential risk offline.</p>
+            </article>
+            <article class="card">
+              <div class="card-num">03 · STATE</div>
+              <h3 data-i18n="p3.t">Shared Task Brain</h3>
+              <p data-i18n="p3.d">One BrainSession stores goals, constraints, sources, decisions, verification logs, and layered memory across intake, research, and execution.</p>
+            </article>
+            <article class="card">
+              <div class="card-num">04 · CONTEXT</div>
+              <h3 data-i18n="p4.t">macOS &amp; Win32 Semantics</h3>
+              <p data-i18n="p4.d">Native accessibility and Win32 probes detect foreground apps, document titles, file paths, and page changes alongside OCR.</p>
+            </article>
+            <article class="card">
+              <div class="card-num">05 · SAFETY</div>
+              <h3 data-i18n="p5.t">Hard Boundary Guard</h3>
+              <p data-i18n="p5.d">Deterministic interception pauses destructive deletes, git push, deploys, outbound POSTs, global installs, and secret or out-of-workspace writes.</p>
+            </article>
+            <article class="card">
+              <div class="card-num">06 · CONCURRENCY</div>
+              <h3 data-i18n="p6.t">Async Multiplexed Bridge</h3>
+              <p data-i18n="p6.d">Stdio JSON-RPC over asyncio serves non-blocking reads, serializes writes per session key, flushes memory in the background, and boots with stdlib.</p>
+            </article>
+          </div>
+
+          <div class="arch-frame" style="margin-top: 24px">
+            <img src="assets/architecture-flow.svg" alt="CyberColleague three-tier architecture diagram" />
+          </div>
+        </div>
+      </section>
+
+      <section id="principles" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="principles.kicker">Colleague Contract</div>
+            <h2 data-i18n="principles.title">Rules the product refuses to break.</h2>
+          </div>
+
+          <div class="grid-2">
+            <article class="card">
+              <h3 data-i18n="pr1.t">Glancing at one page is not reading the document.</h3>
+              <p data-i18n="pr1.d">Every conclusion tracks provenance and depth. Visual snapshots are labeled honestly until the underlying file is fully parsed and studied.</p>
+            </article>
+            <article class="card">
+              <h3 data-i18n="pr2.t">Zero questionnaires for clear tasks.</h3>
+              <p data-i18n="pr2.d">Internal checklists stay backstage. If a request is concrete and reversible, CyberColleague begins working instead of interrogating the user.</p>
+            </article>
+            <article class="card">
+              <h3 data-i18n="pr3.t">Hard pauses on irreversible boundaries.</h3>
+              <p data-i18n="pr3.d">Publishing, spending, deleting, credential access, and out-of-workspace writes require explicit user approval in the UI.</p>
+            </article>
+            <article class="card">
+              <h3 data-i18n="pr4.t">No verified check, no delivery.</h3>
+              <p data-i18n="pr4.d">After any tool action, the task must pass verification before entering DELIVERED. Failed checks loop back to diagnose and retry.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="quickstart" class="section">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="qs.kicker">Quick Start</div>
+            <h2 data-i18n="qs.title">Run locally from source.</h2>
+            <p class="section-lead" data-i18n="qs.lead">
+              Requires Python 3.10+ with uv for the bridge and Node / corepack pnpm for the Electron desktop workbench.
+            </p>
+          </div>
+
+          <div class="grid-2">
+            <div class="code-card">
+              <div class="code-head">
+                <span data-i18n="qs.pyTitle">Python Bridge (Tests &amp; Lint)</span>
+                <button type="button" class="copy-btn" data-copy-target="cmd-py" data-i18n="qs.copy">Copy</button>
+              </div>
+              <pre id="cmd-py">git clone https://github.com/ZajacMo/CyberColleague.git
+cd CyberColleague
+uv sync --extra dev --extra voice
+uv run pytest
+uv run ruff check cybercolleague scripts</pre>
+            </div>
+
+            <div class="code-card">
+              <div class="code-head">
+                <span data-i18n="qs.appTitle">Electron Desktop App</span>
+                <button type="button" class="copy-btn" data-copy-target="cmd-app" data-i18n="qs.copy">Copy</button>
+              </div>
+              <pre id="cmd-app">cd stage3-app
+corepack pnpm install --frozen-lockfile
+corepack pnpm dev
+
+# Typecheck &amp; build
+corepack pnpm typecheck
+corepack pnpm build</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span data-i18n="footer.copy">CyberColleague · Independent open-source desktop AI colleague (AGPL-3.0)</span>
+        <div class="footer-links">
+          <a href="https://github.com/ZajacMo/CyberColleague" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/ZajacMo/CyberColleague/blob/master/README.md" target="_blank" rel="noopener noreferrer">README (EN)</a>
+          <a href="https://github.com/ZajacMo/CyberColleague/blob/master/README.zh-CN.md" target="_blank" rel="noopener noreferrer">README (中文)</a>
+          <a href="https://github.com/ZajacMo/CyberColleague/tree/master/docs" target="_blank" rel="noopener noreferrer" data-i18n="footer.docs">Docs</a>
+          <a href="https://github.com/ZajacMo/CyberColleague/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

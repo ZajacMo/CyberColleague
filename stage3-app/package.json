@@ -2,11 +2,11 @@
   "name": "CyberColleague",
   "version": "0.2.0",
   "private": true,
-  "description": "An end-to-end AI desktop colleague for meetings and collaborative work.",
+  "description": "Open-source desktop AI colleague that turns shared screen and bilingual voice kickoffs into verified, end-to-end work.",
   "desktopName": "CyberColleague.desktop",
   "main": "./out/main/index.js",
   "author": "CyberColleague Team",
-  "homepage": "https://github.com/ZajacMo/CyberColleague",
+  "homepage": "https://zajacmo.github.io/CyberColleague/",
   "engines": {
     "node": ">=24.11.1"
   },
