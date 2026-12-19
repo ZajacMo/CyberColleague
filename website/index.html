@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CyberColleague — Open-Source Desktop AI Colleague</title>
+    <title>CyberColleague — Brief Like a Colleague, Get Verified Work</title>
     <meta
       name="description"
-      content="An open-source desktop AI colleague that watches your shared screen, listens in Chinese and English, clarifies only what blocks work, executes across tools, and verifies before delivery."
+      content="Share your screen and talk through your files like briefing a real colleague. CyberColleague reads every source in full, asks only when a real decision matters, finishes the work locally, and verifies it before delivery."
     />
     <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
     <link rel="stylesheet" href="styles.css" />
@@ -19,10 +19,10 @@
           <span>CyberColleague</span>
         </a>
         <nav class="nav-links" aria-label="Primary navigation">
-          <a href="#compare" data-i18n="nav.why">Why</a>
-          <a href="#pillars" data-i18n="nav.pillars">Architecture</a>
-          <a href="#principles" data-i18n="nav.principles">Principles</a>
-          <a href="#quickstart" data-i18n="nav.quickstart">Quick Start</a>
+          <a href="#deliveries" data-i18n="nav.deliveries">What It Delivers</a>
+          <a href="#highlights" data-i18n="nav.highlights">Highlights</a>
+          <a href="#compare" data-i18n="nav.compare">How It Differs</a>
+          <a href="#quickstart" data-i18n="nav.quickstart">Run Locally</a>
         </nav>
         <div class="header-actions">
           <button type="button" class="icon-btn" id="langToggle" aria-label="Switch language">中文</button>
@@ -42,70 +42,186 @@
         <div class="container">
           <div class="hero-copy">
             <div class="pill-row">
-              <span class="pill"><span class="pill-dot"></span><span data-i18n="hero.pill1">macOS &amp; Windows</span></span>
-              <span class="pill" data-i18n="hero.pill2">Electron + React + Python</span>
-              <span class="pill">AGPL-3.0</span>
+              <span class="pill"><span class="pill-dot"></span><span data-i18n="hero.pill1">macOS &amp; Windows Desktop</span></span>
+              <span class="pill" data-i18n="hero.pill2">Zero Prompt Packaging · Zero Agent Setup</span>
+              <span class="pill" data-i18n="hero.pill3">Local-First · Open Source (AGPL-3.0)</span>
             </div>
-            <h1 data-i18n="hero.title">Turn a live desktop kickoff into verified, end-to-end work.</h1>
+            <h1 data-i18n="hero.title">Brief it like a real colleague. Get back verified, finished work.</h1>
             <p class="hero-subtitle" data-i18n="hero.subtitle">
-              CyberColleague watches your shared screen, listens in English and Chinese, asks only the blockers that change execution, runs tools behind hard safety boundaries, and verifies results before delivery.
+              Stop screenshotting, copy-pasting, and babysitting prompts. Share your screen and talk through your files—CyberColleague reads every source in full, asks only when a real decision matters, completes the work locally, and checks its own output before handing it back.
             </p>
             <div class="hero-ctas">
+              <a class="btn btn-primary" href="#simulator" data-i18n="hero.ctaPrimary">See a Real Delivery</a>
               <a
-                class="btn btn-primary"
+                class="btn btn-secondary"
                 href="https://github.com/ZajacMo/CyberColleague"
                 target="_blank"
                 rel="noopener noreferrer"
-                data-i18n="hero.ctaPrimary"
+                data-i18n="hero.ctaSecondary"
               >View on GitHub</a>
-              <a class="btn btn-secondary" href="#simulator" data-i18n="hero.ctaSecondary">Try Interactive Workbench</a>
             </div>
           </div>
 
-          <section id="simulator" class="workbench" aria-label="Interactive CyberColleague Workbench Preview">
+          <section id="simulator" class="workbench" aria-label="Interactive CyberColleague Delivery Preview">
             <div class="wb-chrome">
               <div class="wb-dots" aria-hidden="true"><span></span><span></span><span></span></div>
               <div class="wb-title">
                 <span>CyberColleague</span>
                 <span>·</span>
-                <span data-i18n="wb.subtitle">Interactive 3-Stage Preview</span>
+                <span data-i18n="wb.subtitle">From a 2-Minute Briefing to Verified Files</span>
               </div>
               <div class="wb-status-badge" role="status">
                 <span class="wb-status-dot" aria-hidden="true"></span>
-                <span data-i18n="wb.connected">BrainSession · Connected</span>
+                <span data-i18n="wb.connected">Local Workspace · Every Step Traceable</span>
               </div>
             </div>
 
-            <div class="wb-tabs" role="tablist" aria-label="Workflow stages">
+            <div class="wb-tabs" role="tablist" aria-label="Delivery workflow steps">
               <button type="button" class="wb-tab" role="tab" id="tab-intake" aria-selected="false" data-stage="intake">
                 <span class="wb-tab-meta">01 <span class="wb-tab-badge" id="badge-intake"></span></span>
-                <span class="wb-tab-label" data-i18n="wb.tabIntake">Quick Intake</span>
+                <span class="wb-tab-label" data-i18n="wb.tabIntake">Show &amp; Talk (Briefing)</span>
               </button>
               <button type="button" class="wb-tab" role="tab" id="tab-research" aria-selected="false" data-stage="research">
                 <span class="wb-tab-meta">02 <span class="wb-tab-badge" id="badge-research"></span></span>
-                <span class="wb-tab-label" data-i18n="wb.tabResearch">Deep Research</span>
+                <span class="wb-tab-label" data-i18n="wb.tabResearch">Read &amp; Align (Decisions)</span>
               </button>
               <button type="button" class="wb-tab" role="tab" id="tab-execution" aria-selected="true" data-stage="execution">
                 <span class="wb-tab-meta">03 <span class="wb-tab-badge" id="badge-execution"></span></span>
-                <span class="wb-tab-label" data-i18n="wb.tabExecution">Execution &amp; Verify</span>
+                <span class="wb-tab-label" data-i18n="wb.tabExecution">Verify &amp; Deliver (Results)</span>
               </button>
             </div>
 
             <div class="wb-body">
               <div class="wb-main" id="wbMain" role="tabpanel" aria-live="polite"></div>
-              <aside class="wb-sidebar" id="wbSidebar" aria-label="Shared Task Brain"></aside>
+              <aside class="wb-sidebar" id="wbSidebar" aria-label="Project Brief and Verification Checks"></aside>
             </div>
           </section>
+        </div>
+      </section>
+
+      <section id="deliveries" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="deliv.kicker">What Lands on Your Desk</div>
+            <h2 data-i18n="deliv.title">You don’t need more chat advice. You need finished work you can trust.</h2>
+            <p class="section-lead" data-i18n="deliv.lead">
+              Whether it’s messy experiment logs, a 12-page project spec, or scattered team notes, you spend two minutes showing what you have—and get back checked, traceable deliverables.
+            </p>
+          </div>
+
+          <div class="delivery-grid">
+            <article class="delivery-card">
+              <div class="delivery-card-head">
+                <span class="card-num">01</span>
+                <h3 data-i18n="s1.title">Research Data &amp; Verified Report</h3>
+              </div>
+              <div class="delivery-step">
+                <div class="delivery-label" data-i18n="deliv.lblHandoff">You Hand Off</div>
+                <p data-i18n="s1.handoff">Open your reference PDF, raw result CSVs, and script folder; talk through the comparison you need.</p>
+              </div>
+              <div class="delivery-step delivery-step-result">
+                <div class="delivery-label" data-i18n="deliv.lblDelivered">Delivered to You</div>
+                <p data-i18n="s1.delivered">Fixed, runnable evaluation script + regenerated charts + a markdown report where every number traces back to the exact log and page.</p>
+              </div>
+              <div class="delivery-step delivery-step-saved">
+                <div class="delivery-label" data-i18n="deliv.lblSaved">Why It Saves Rework</div>
+                <p data-i18n="s1.saved">Zero fabricated metrics—and any file only glanced at on screen is clearly marked instead of cited as read.</p>
+              </div>
+            </article>
+
+            <article class="delivery-card">
+              <div class="delivery-card-head">
+                <span class="card-num">02</span>
+                <h3 data-i18n="s2.title">Spec-Driven Code &amp; Project Submission</h3>
+              </div>
+              <div class="delivery-step">
+                <div class="delivery-label" data-i18n="deliv.lblHandoff">You Hand Off</div>
+                <p data-i18n="s2.handoff">Scroll through a multi-page specification PDF, rubric, and starter repo while explaining your constraints.</p>
+              </div>
+              <div class="delivery-step delivery-step-result">
+                <div class="delivery-label" data-i18n="deliv.lblDelivered">Delivered to You</div>
+                <p data-i18n="s2.delivered">Working code implementation + local test pass log + documentation checked item-by-item against every mandatory rule.</p>
+              </div>
+              <div class="delivery-step delivery-step-saved">
+                <div class="delivery-label" data-i18n="deliv.lblSaved">Why It Saves Rework</div>
+                <p data-i18n="s2.saved">Reads the whole spec before coding—so hidden rules on page 8 don’t force a last-minute rewrite.</p>
+              </div>
+            </article>
+
+            <article class="delivery-card">
+              <div class="delivery-card-head">
+                <span class="card-num">03</span>
+                <h3 data-i18n="s3.title">Multi-File Synthesis &amp; Iteration</h3>
+              </div>
+              <div class="delivery-step">
+                <div class="delivery-label" data-i18n="deliv.lblHandoff">You Hand Off</div>
+                <p data-i18n="s3.handoff">Flip across meeting notes, spreadsheets, web tabs, and an existing draft while pointing out what needs updating.</p>
+              </div>
+              <div class="delivery-step delivery-step-result">
+                <div class="delivery-label" data-i18n="deliv.lblDelivered">Delivered to You</div>
+                <p data-i18n="s3.delivered">Reconciled spec or prototype updates + an upfront list of conflicting numbers caught across your files.</p>
+              </div>
+              <div class="delivery-step delivery-step-saved">
+                <div class="delivery-label" data-i18n="deliv.lblSaved">Why It Saves Rework</div>
+                <p data-i18n="s3.saved">No 30-minute prompt-packing prep—and when you reopen your laptop tomorrow, every rule and decision is still there.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="highlights" class="section">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker" data-i18n="hl.kicker">Why CyberColleague</div>
+            <h2 data-i18n="hl.title">Six habits of a dependable colleague—built into software.</h2>
+            <p class="section-lead" data-i18n="hl.lead">
+              All complex orchestration stays invisible backstage. What you experience is clear communication and verified work.
+            </p>
+          </div>
+
+          <div class="grid-3">
+            <article class="card">
+              <div class="card-num" data-i18n="h1.k">01 · ZERO-PREP BRIEFING</div>
+              <h3 data-i18n="h1.t">Show and talk—stop acting as a copy-paste courier</h3>
+              <p data-i18n="h1.d">No screenshotting, summarizing, or prompt tuning. Flip through PDFs, code, and tabs at your normal pace—it links what you say to what’s on screen.</p>
+            </article>
+            <article class="card">
+              <div class="card-num" data-i18n="h2.k">02 · HONEST READING</div>
+              <h3 data-i18n="h2.t">Reads the whole file—never fakes knowledge from a glance</h3>
+              <p data-i18n="h2.d">Seeing one page on screen is labeled honestly as “saw p.3 only” until the full file is read in the background. Every claim points to its source.</p>
+            </article>
+            <article class="card">
+              <div class="card-num" data-i18n="h3.k">03 · NO QUESTIONNAIRES</div>
+              <h3 data-i18n="h3.t">Zero filler forms—asks only when a real choice changes the result</h3>
+              <p data-i18n="h3.d">Clear tasks start right away. When two documents contradict each other, it brings the exact excerpts and a recommended option for a 5-second call.</p>
+            </article>
+            <article class="card">
+              <div class="card-num" data-i18n="h4.k">04 · SELF-VERIFIED DELIVERY</div>
+              <h3 data-i18n="h4.t">Checks its own work before handing anything back</h3>
+              <p data-i18n="h4.d">Broken scripts, mismatched table numbers, and skipped requirements don’t get dumped on your desk. Failed checks trigger diagnosis and rework automatically.</p>
+            </article>
+            <article class="card">
+              <div class="card-num" data-i18n="h5.k">05 · CLEAR BOUNDARIES</div>
+              <h3 data-i18n="h5.t">Autonomous in your folder, explicit sign-off at every boundary</h3>
+              <p data-i18n="h5.d">Local drafting and testing run smoothly without nagging; deleting files, pushing to Git, posting externally, or spending money always pauses for your click.</p>
+            </article>
+            <article class="card">
+              <div class="card-num" data-i18n="h6.k">06 · CONTINUOUS MEMORY</div>
+              <h3 data-i18n="h6.t">Remembers the whole project across days and restarts</h3>
+              <p data-i18n="h6.d">Never re-explain your project in a fresh chat thread. Sources, rules, decisions, and verified progress persist cleanly across interruptions and restarts.</p>
+            </article>
+          </div>
         </div>
       </section>
 
       <section id="compare" class="section section-alt">
         <div class="container">
           <div class="section-head">
-            <div class="section-kicker" data-i18n="compare.kicker">Why CyberColleague</div>
-            <h2 data-i18n="compare.title">Stop acting as a context courier for AI.</h2>
+            <div class="section-kicker" data-i18n="compare.kicker">How It Differs</div>
+            <h2 data-i18n="compare.title">Spend less time feeding context—and zero time fixing fake completions.</h2>
             <p class="section-lead" data-i18n="compare.lead">
-              Most assistants live inside a text box. CyberColleague joins the real work on your desktop and refuses to pretend unverified work is done.
+              From handing off messy files to trusting what comes back, every step is designed around real project delivery.
             </p>
           </div>
 
@@ -113,48 +229,48 @@
             <table>
               <thead>
                 <tr>
-                  <th data-i18n="compare.colDim">Dimension</th>
-                  <th data-i18n="compare.colChat">Chat Shells</th>
-                  <th data-i18n="compare.colAgent">One-Shot Agents</th>
+                  <th data-i18n="compare.colDim">What You Care About</th>
+                  <th data-i18n="compare.colChat">Chatbots</th>
+                  <th data-i18n="compare.colAgent">Black-Box Agents</th>
                   <th class="highlight" data-i18n="compare.colCyber">CyberColleague</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td data-i18n="compare.r1d">Context Handoff</td>
-                  <td data-i18n="compare.r1c">Copy, paste, and re-explain</td>
-                  <td data-i18n="compare.r1a">Detailed upfront prompt</td>
-                  <td class="highlight" data-i18n="compare.r1y">Share your screen and talk naturally</td>
+                  <td data-i18n="compare.r1d">Handing off a messy task</td>
+                  <td data-i18n="compare.r1c">Screenshot, copy-paste, and summarize everything yourself</td>
+                  <td data-i18n="compare.r1a">Write a long, rigid specification prompt upfront</td>
+                  <td class="highlight" data-i18n="compare.r1y">Share your screen and talk through your files naturally</td>
                 </tr>
                 <tr>
-                  <td data-i18n="compare.r2d">Ambiguity &amp; Follow-ups</td>
-                  <td data-i18n="compare.r2c">Guesses or dumps questionnaires</td>
-                  <td data-i18n="compare.r2a">Hidden assumptions</td>
-                  <td class="highlight" data-i18n="compare.r2y">0 questions when clear; 1–3 grounded blockers when not</td>
+                  <td data-i18n="compare.r2d">Handling long docs &amp; repos</td>
+                  <td data-i18n="compare.r2c">Skims snippets and often treats a screenshot as the whole file</td>
+                  <td data-i18n="compare.r2a">Works silently; hard to tell what was actually read</td>
+                  <td class="highlight" data-i18n="compare.r2y">Reads full files and honestly separates glanced vs. read</td>
                 </tr>
                 <tr>
-                  <td data-i18n="compare.r3d">Perception Honesty</td>
-                  <td data-i18n="compare.r3c">Blur between glance and full read</td>
-                  <td data-i18n="compare.r3a">Opaque background actions</td>
-                  <td class="highlight" data-i18n="compare.r3y">Explicitly separates glanced, transcribed, studied &amp; verified</td>
+                  <td data-i18n="compare.r3d">Unclear or conflicting specs</td>
+                  <td data-i18n="compare.r3c">Either guesses blindly or dumps a 10-question checklist</td>
+                  <td data-i18n="compare.r3a">Makes silent assumptions that break things later</td>
+                  <td class="highlight" data-i18n="compare.r3y">Starts immediately when clear; brings evidence when blocked</td>
                 </tr>
                 <tr>
-                  <td data-i18n="compare.r4d">Cross-Phase Continuity</td>
-                  <td data-i18n="compare.r4c">Fragmented prompt handoffs</td>
-                  <td data-i18n="compare.r4a">Resets after each task</td>
-                  <td class="highlight" data-i18n="compare.r4y">Single persisted BrainSession across restarts</td>
+                  <td data-i18n="compare.r4d">What actually gets delivered</td>
+                  <td data-i18n="compare.r4c">Polished advice you still have to assemble and test</td>
+                  <td data-i18n="compare.r4a">Claims “done” even when tests or numbers don’t match</td>
+                  <td class="highlight" data-i18n="compare.r4y">Finished local files with verification proof—or fixes them first</td>
                 </tr>
                 <tr>
-                  <td data-i18n="compare.r5d">Safety Boundary</td>
-                  <td data-i18n="compare.r5c">Text suggestions only</td>
-                  <td data-i18n="compare.r5a">Soft prompt-only guardrails</td>
-                  <td class="highlight" data-i18n="compare.r5y">Hard PreToolUse &amp; canUseTool interception</td>
+                  <td data-i18n="compare.r5d">Safety with files &amp; external actions</td>
+                  <td data-i18n="compare.r5c">Safe only because it cannot touch your project</td>
+                  <td data-i18n="compare.r5a">Broad access guarded mostly by polite instructions</td>
+                  <td class="highlight" data-i18n="compare.r5y">Free inside your workspace; always stops for deletes, pushes, or sends</td>
                 </tr>
                 <tr>
-                  <td data-i18n="compare.r6d">Delivery Standard</td>
-                  <td data-i18n="compare.r6c">Confident prose</td>
-                  <td data-i18n="compare.r6a">Unchecked completion claims</td>
-                  <td class="highlight" data-i18n="compare.r6y">Verification required before DELIVERED</td>
+                  <td data-i18n="compare.r6d">Continuing across days</td>
+                  <td data-i18n="compare.r6c">Fragmented threads; context gets lost quickly</td>
+                  <td data-i18n="compare.r6a">Usually resets once a single run ends</td>
+                  <td class="highlight" data-i18n="compare.r6y">Keeps rules, sources, and progress intact across restarts</td>
                 </tr>
               </tbody>
             </table>
@@ -162,90 +278,13 @@
         </div>
       </section>
 
-      <section id="pillars" class="section">
-        <div class="container">
-          <div class="section-head">
-            <div class="section-kicker" data-i18n="pillars.kicker">Engineering Pillars</div>
-            <h2 data-i18n="pillars.title">Built for continuous desktop collaboration.</h2>
-            <p class="section-lead" data-i18n="pillars.lead">
-              Six focused systems keep perception fast, state durable, orchestration invisible, and tool execution safe.
-            </p>
-          </div>
-
-          <div class="grid-3">
-            <article class="card">
-              <div class="card-num">01 · PERCEPTION</div>
-              <h3 data-i18n="p1.t">Time-Aligned Screen &amp; Voice</h3>
-              <p data-i18n="p1.d">Full-display capture and Silero VAD / Whisper / optional Doubao realtime speech bind every utterance to its contemporaneous capture_id.</p>
-            </article>
-            <article class="card">
-              <div class="card-num">02 · READINESS</div>
-              <h3 data-i18n="p2.t">95% Auditable Readiness Gate</h3>
-              <p data-i18n="p2.d">Simple reversible tasks start with zero questions. Complex tasks ask grounded blockers and never auto-approve consequential risk offline.</p>
-            </article>
-            <article class="card">
-              <div class="card-num">03 · STATE</div>
-              <h3 data-i18n="p3.t">Shared Task Brain</h3>
-              <p data-i18n="p3.d">One BrainSession stores goals, constraints, sources, decisions, verification logs, and layered memory across intake, research, and execution.</p>
-            </article>
-            <article class="card">
-              <div class="card-num">04 · CONTEXT</div>
-              <h3 data-i18n="p4.t">macOS &amp; Win32 Semantics</h3>
-              <p data-i18n="p4.d">Native accessibility and Win32 probes detect foreground apps, document titles, file paths, and page changes alongside OCR.</p>
-            </article>
-            <article class="card">
-              <div class="card-num">05 · SAFETY</div>
-              <h3 data-i18n="p5.t">Hard Boundary Guard</h3>
-              <p data-i18n="p5.d">Deterministic interception pauses destructive deletes, git push, deploys, outbound POSTs, global installs, and secret or out-of-workspace writes.</p>
-            </article>
-            <article class="card">
-              <div class="card-num">06 · CONCURRENCY</div>
-              <h3 data-i18n="p6.t">Async Multiplexed Bridge</h3>
-              <p data-i18n="p6.d">Stdio JSON-RPC over asyncio serves non-blocking reads, serializes writes per session key, flushes memory in the background, and boots with stdlib.</p>
-            </article>
-          </div>
-
-          <div class="arch-frame" style="margin-top: 24px">
-            <img src="assets/architecture-flow.svg" alt="CyberColleague three-tier architecture diagram" />
-          </div>
-        </div>
-      </section>
-
-      <section id="principles" class="section section-alt">
-        <div class="container">
-          <div class="section-head">
-            <div class="section-kicker" data-i18n="principles.kicker">Colleague Contract</div>
-            <h2 data-i18n="principles.title">Rules the product refuses to break.</h2>
-          </div>
-
-          <div class="grid-2">
-            <article class="card">
-              <h3 data-i18n="pr1.t">Glancing at one page is not reading the document.</h3>
-              <p data-i18n="pr1.d">Every conclusion tracks provenance and depth. Visual snapshots are labeled honestly until the underlying file is fully parsed and studied.</p>
-            </article>
-            <article class="card">
-              <h3 data-i18n="pr2.t">Zero questionnaires for clear tasks.</h3>
-              <p data-i18n="pr2.d">Internal checklists stay backstage. If a request is concrete and reversible, CyberColleague begins working instead of interrogating the user.</p>
-            </article>
-            <article class="card">
-              <h3 data-i18n="pr3.t">Hard pauses on irreversible boundaries.</h3>
-              <p data-i18n="pr3.d">Publishing, spending, deleting, credential access, and out-of-workspace writes require explicit user approval in the UI.</p>
-            </article>
-            <article class="card">
-              <h3 data-i18n="pr4.t">No verified check, no delivery.</h3>
-              <p data-i18n="pr4.d">After any tool action, the task must pass verification before entering DELIVERED. Failed checks loop back to diagnose and retry.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
       <section id="quickstart" class="section">
         <div class="container">
           <div class="section-head">
-            <div class="section-kicker" data-i18n="qs.kicker">Quick Start</div>
-            <h2 data-i18n="qs.title">Run locally from source.</h2>
+            <div class="section-kicker" data-i18n="qs.kicker">Open Source &amp; Local-First</div>
+            <h2 data-i18n="qs.title">Your files stay on your machine. Run locally in minutes.</h2>
             <p class="section-lead" data-i18n="qs.lead">
-              Requires Python 3.10+ with uv for the bridge and Node / corepack pnpm for the Electron desktop workbench.
+              Screen frames, voice notes, project files, and memory stay strictly on your device—and your camera is never requested.
             </p>
           </div>
 
@@ -276,6 +315,20 @@ corepack pnpm typecheck
 corepack pnpm build</pre>
             </div>
           </div>
+
+          <details class="arch-drawer">
+            <summary data-i18n="dev.summary">For Developers: Expand System Architecture (Electron + React + Python)</summary>
+            <div class="arch-drawer-body">
+              <div class="arch-frame">
+                <img src="assets/architecture-flow.svg" alt="CyberColleague three-tier architecture diagram" />
+              </div>
+              <ul class="arch-notes">
+                <li data-i18n="dev.n1">Live perception layer pairs native display capture, window/document accessibility probes, and bilingual voice activity segmentation with contemporaneous frame IDs.</li>
+                <li data-i18n="dev.n2">Async Python bridge persists unified task state (BrainSession), checklist readiness scoring, layered memory, and evidence provenance across phases and restarts.</li>
+                <li data-i18n="dev.n3">Electron desktop executor enforces deterministic pre-execution tool boundaries before running commands, writing outside the workspace, or pushing externally.</li>
+              </ul>
+            </div>
+          </details>
         </div>
       </section>
     </main>
