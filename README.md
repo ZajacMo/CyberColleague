@@ -1,45 +1,48 @@
-# CyberColleague（赛博同事）
+# CyberColleague
 
-CyberColleague 是一个开源桌面 AI 同事：在用户明确开启后读取所共享的整个屏幕、持续听取中英文说明，把零散语音与屏幕材料整理成同一个任务上下文，然后研究、执行、验证并交付结果。
+English | [简体中文](README.zh-CN.md)
 
-它不是需要用户手动配置 Agent 的聊天壳。多 Agent、记忆、模型适配、工具调用与任务编排都在后台完成；用户只面对一个任务对话和一个“开始/结束信息摄取”入口。
+CyberColleague is an open-source desktop AI colleague. Once explicitly enabled by the user, it observes the shared display, continuously listens to Chinese and English spoken context, consolidates scattered speech and screen material into a single task context, and then researches, executes, verifies, and delivers the result.
 
-## 当前能力
+It is not a chat shell that forces users to configure agents manually. Multi-agent orchestration, memory, model routing, tool calling, and task execution run backstage; the user interacts through one task conversation and a single Start/Stop intake entry point.
 
-- macOS / Windows Electron 桌面应用与独立品牌外壳。
-- 一键启动屏幕与麦克风摄取；不请求摄像头。
-- VAD 分段、Groq/OpenAI-compatible Whisper 中英双语转写。
-- 屏幕快照、OCR、材料读取和多模态模型输入。
-- 动态信息清单、准备度判断、少量阻塞问题和共享任务大脑。
-- DeepSeek 等已配置模型通过内部 Agent 运行时执行工具任务。
-- 执行边界、工具授权、验证、恢复和持久化会话。
+## Current Capabilities
 
-阶段三使用 Claude Agent SDK 作为工具运行时，但模型由应用中的专用执行模型配置决定；例如 `deepseek:deepseek-v4-flash` 仍调用 DeepSeek 端点，并不等于调用 Anthropic Claude 模型。
+- macOS and Windows Electron desktop application with a standalone brand shell.
+- One-click screen and microphone intake; camera access is never requested.
+- VAD segmentation, Groq/OpenAI-compatible Whisper bilingual transcription, and optional Doubao realtime voice intake.
+- Screen snapshots, OCR, macOS/Windows foreground window semantic observation, material reading, and multimodal model inputs.
+- Async multiplexed Python JSON-RPC bridge with non-blocking read paths and per-session write serialization.
+- Dynamic information checklist, readiness assessment, minimal blocking follow-up questions, and a shared task brain.
+- Tool execution via an internal agent runtime using configured models such as DeepSeek.
+- Hard tool execution boundary gates, explicit approval prompts, verification, recovery, and persisted sessions.
 
-## 仓库结构
+Stage 3 uses the Claude Agent SDK as its tool-loop runtime, while the actual model comes from the app's dedicated execution model configuration—for example, `deepseek:deepseek-v4-flash` calls the DeepSeek endpoint rather than Anthropic Claude models.
+
+## Repository Structure
 
 ```text
 CyberColleague/
-├── cybercolleague/          # 打包进桌面端的 Python 摄取/工作流 bridge
-│   ├── agent/               # 模型适配与执行引导
-│   ├── context/             # 屏幕、OCR、材料与证据事件
-│   ├── memory/              # 项目记忆与压缩
-│   ├── voice/               # 录音、VAD、STT
-│   └── workflow/            # 摄取、澄清、研究、准备度与任务状态
-├── stage3-app/              # Electron + React + TypeScript 正式桌面应用
-│   ├── src/main/            # 主进程、执行器、权限、MCP、数据层
-│   ├── src/renderer/        # 产品界面
-│   ├── src/shared/          # IPC、schema 与共享类型
-│   └── packages/            # 仍被正式应用引用的工作区包
-├── scripts/                 # Python bridge 打包脚本
-├── docs/                    # 当前架构、启动会流程与路线图
-├── PRODUCT.md               # 产品原则
-└── DESIGN.md                # 产品级设计约束
+├── cybercolleague/          # Python intake/workflow bridge bundled into the desktop app
+│   ├── agent/               # Model adapters and execution steering
+│   ├── context/             # Screen, window semantics, OCR, materials, and evidence events
+│   ├── memory/              # Project memory and consolidation
+│   ├── voice/               # Recording, VAD, and STT
+│   └── workflow/            # Intake, clarification, research, readiness, and task state
+├── stage3-app/              # Electron + React + TypeScript desktop application
+│   ├── src/main/            # Main process, managed executor, boundary guard, MCP, and data layer
+│   ├── src/renderer/        # Product UI
+│   ├── src/shared/          # IPC channels, schemas, and shared types
+│   └── packages/            # Workspace packages referenced by the app
+├── scripts/                 # Python bridge packaging scripts
+├── docs/                    # Architecture, kickoff workflow, and roadmap
+├── PRODUCT.md               # Product principles
+└── DESIGN.md                # Product-level design constraints
 ```
 
-`data/`、`.env`、截图、任务记忆、测试材料与构建输出均是本地运行数据，不会进入 GitHub。
+`data/`, `.env`, screenshots, task memory, test materials, and build outputs are local runtime artifacts and are excluded from GitHub.
 
-## 本地开发
+## Local Development
 
 ### Python bridge
 
@@ -50,9 +53,9 @@ uv run ruff check cybercolleague scripts
 uv run ruff format --check cybercolleague scripts
 ```
 
-模型与语音配置见 [`.env.example`](.env.example)。桌面应用正常运行时，模型 Provider 主要由应用设置和本地数据库管理，而不是把密钥写进仓库。
+See [`.env.example`](.env.example) for model and voice configuration. During normal desktop use, model providers are managed through app settings and the local database rather than committed secrets.
 
-### 桌面应用
+### Desktop app
 
 ```bash
 cd stage3-app
@@ -60,14 +63,14 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm dev
 ```
 
-完整质量检查：
+Full quality checks:
 
 ```bash
 corepack pnpm build:check
 corepack pnpm build
 ```
 
-打包当前平台：
+Package for the current platform:
 
 ```bash
 corepack pnpm build:bridge
@@ -75,17 +78,17 @@ corepack pnpm build:unpack
 corepack pnpm smoke:packaged
 ```
 
-## 核心流程
+## Core Workflow
 
-1. 用户点击“开始信息摄取”。
-2. 应用读取用户选定的整个显示器并监听麦克风音量。
-3. 每次自然停顿产生一个语音段；后台边听下一段边整理上一段。
-4. 用户结束摄取后，系统只询问真正阻塞执行的少量问题；简单、可逆、交付物明确的任务直接开始。
-5. 内部执行器读取同一任务大脑，研究材料、调用工具、验证结果并回写进度。
-6. 费用、外发、隐私、破坏性或不可逆操作必须获得明确授权。
+1. The user clicks **Start intake**.
+2. The app captures the selected full display and listens to the microphone.
+3. Each natural pause produces a speech segment; the background pipeline processes previous segments while listening to the next.
+4. When intake stops, the colleague asks only the few questions that genuinely block execution; simple, reversible tasks with a clear deliverable start immediately.
+5. The internal executor reads the same shared task brain to research materials, call tools, verify outcomes, and write progress back.
+6. Paid, external, privacy-sensitive, destructive, or irreversible actions require explicit user authorization.
 
-详见 [桌面架构](docs/DESKTOP_ARCHITECTURE.md)、[信息摄取流程](docs/LIVE_KICKOFF_WORKFLOW.md) 与 [路线图](docs/ROADMAP.md)。
+See [Desktop Architecture](docs/DESKTOP_ARCHITECTURE.md), [Live Kickoff Workflow](docs/LIVE_KICKOFF_WORKFLOW.md), and [Roadmap](docs/ROADMAP.md) for details.
 
-## 开源与上游
+## Open Source & Upstream
 
-CyberColleague 是独立产品。桌面底座最初 fork 自 Cherry Studio，相关第三方许可与版权声明保留在 [LICENSE](LICENSE) 中；用户界面、任务流程、品牌和发行物均为 CyberColleague。上游代码只作为工程基础，不要求用户另装 Cherry Studio，也不暴露通用 Agent 配置页面。
+CyberColleague is an independent product. The desktop shell was originally forked from Cherry Studio, and all required third-party notices remain in [LICENSE](LICENSE). The UI, task workflow, branding, and releases belong to CyberColleague. Upstream code serves purely as an engineering foundation—users do not need Cherry Studio installed, and generic agent configuration surfaces are not exposed.
