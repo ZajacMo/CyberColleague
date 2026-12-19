@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import json
 import sys
+import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -14,6 +17,22 @@ from uuid import uuid4
 from cybercolleague.memory import MemoryConfig, MemoryConsolidator
 
 ChunkWriter = Callable[[dict[str, Any]], None]
+
+_STDOUT_LOCK = threading.Lock()
+
+_READ_ONLY_METHODS = frozenset(
+    {
+        "ping",
+        "intake_status",
+        "get_checklist",
+        "deep_questions",
+        "brain_handoff",
+        "project_overview",
+        "memory_recall",
+        "task_pending",
+        "execution_status",
+    }
+)
 
 _INTAKE_TRACE_METHODS = {
     "voice_capture_start",
@@ -122,6 +141,8 @@ class BridgeSession:
     """Hold the reusable LiveSession behind the JSON-RPC bridge."""
 
     def __init__(self, live: Any | None = None) -> None:
+        self._lock = threading.RLock()
+        self._async_locks: dict[tuple[int, str], asyncio.Lock] = {}
         self._sessions: OrderedDict[str, Any] = OrderedDict()
         self._sessions["default"] = live if live is not None else self._build_live_session()
         self._state_stores: dict[str, Any] = {}
@@ -129,47 +150,63 @@ class BridgeSession:
 
     @property
     def live(self) -> Any:
-        return self._sessions["default"]
+        with self._lock:
+            return self._sessions["default"]
 
     @live.setter
     def live(self, value: Any) -> None:
-        self._sessions["default"] = value
+        with self._lock:
+            self._sessions["default"] = value
+
+    def async_lock_for(self, session_key: str) -> asyncio.Lock:
+        """Return a per-session asyncio.Lock bound to the running event loop."""
+        key = session_key.strip()[:200] or "default"
+        loop_id = id(asyncio.get_running_loop())
+        cache_key = (loop_id, key)
+        with self._lock:
+            lock = self._async_locks.get(cache_key)
+            if lock is None:
+                lock = asyncio.Lock()
+                self._async_locks[cache_key] = lock
+            return lock
 
     def get_live(self, session_key: str = "", *, state_dir: str = "") -> Any:
         key = session_key.strip()[:200] or "default"
-        live = self._sessions.get(key)
-        if live is None:
-            live = self._build_live_session()
-            self._sessions[key] = live
-            while len(self._sessions) > 32:
-                oldest_key, oldest_live = self._sessions.popitem(last=False)
-                if oldest_key == "default":
-                    self._sessions[oldest_key] = oldest_live
-                    continue
-                stop = getattr(oldest_live, "stop", None)
-                if callable(stop):
-                    stop()
-        else:
-            self._sessions.move_to_end(key)
-        store = self._state_store(state_dir)
-        if store is not None:
-            marker = (str(store.root), key)
-            if marker not in self._loaded_states:
-                store.restore(key, live)
-                self._loaded_states.add(marker)
-        return live
+        with self._lock:
+            live = self._sessions.get(key)
+            if live is None:
+                live = self._build_live_session()
+                self._sessions[key] = live
+                while len(self._sessions) > 32:
+                    oldest_key, oldest_live = self._sessions.popitem(last=False)
+                    if oldest_key == "default":
+                        self._sessions[oldest_key] = oldest_live
+                        continue
+                    stop = getattr(oldest_live, "stop", None)
+                    if callable(stop):
+                        stop()
+            else:
+                self._sessions.move_to_end(key)
+            store = self._state_store(state_dir)
+            if store is not None:
+                marker = (str(store.root), key)
+                if marker not in self._loaded_states:
+                    store.restore(key, live)
+                    self._loaded_states.add(marker)
+            return live
 
     def persist_live(self, session_key: str, state_dir: str, live: Any) -> str:
         """Persist bridge state without turning a completed action into a failure."""
-        store = self._state_store(state_dir)
-        if store is None:
+        with self._lock:
+            store = self._state_store(state_dir)
+            if store is None:
+                return ""
+            key = session_key.strip()[:200] or "default"
+            try:
+                store.save(key, live)
+            except Exception as exc:  # noqa: BLE001 - persistence is best effort.
+                return f"CyberColleague state could not be saved: {exc}"
             return ""
-        key = session_key.strip()[:200] or "default"
-        try:
-            store.save(key, live)
-        except Exception as exc:  # noqa: BLE001 - persistence is best effort.
-            return f"CyberColleague state could not be saved: {exc}"
-        return ""
 
     def record_intake_event(
         self,
@@ -183,17 +220,18 @@ class BridgeSession:
         trace_id = str(getattr(live, "_intake_trace_id", "")).strip()
         if not trace_id or method not in _INTAKE_TRACE_METHODS:
             return ""
-        store = self._state_store(state_dir)
-        if store is None:
+        with self._lock:
+            store = self._state_store(state_dir)
+            if store is None:
+                return ""
+            try:
+                store.append_intake_trace(
+                    trace_id,
+                    _intake_trace_event(session_key, live, method, result),
+                )
+            except Exception as exc:  # noqa: BLE001 - diagnostics are best effort.
+                return f"CyberColleague intake trace could not be saved: {exc}"
             return ""
-        try:
-            store.append_intake_trace(
-                trace_id,
-                _intake_trace_event(session_key, live, method, result),
-            )
-        except Exception as exc:  # noqa: BLE001 - diagnostics are best effort.
-            return f"CyberColleague intake trace could not be saved: {exc}"
-        return ""
 
     def _state_store(self, state_dir: str):
         if not state_dir.strip():
@@ -201,11 +239,12 @@ class BridgeSession:
         from cybercolleague.bridge_state import BridgeStateStore
 
         root = str(Path(state_dir).expanduser().resolve())
-        store = self._state_stores.get(root)
-        if store is None:
-            store = BridgeStateStore(root)
-            self._state_stores[root] = store
-        return store
+        with self._lock:
+            store = self._state_stores.get(root)
+            if store is None:
+                store = BridgeStateStore(root)
+                self._state_stores[root] = store
+            return store
 
     @staticmethod
     def _build_live_session() -> Any:
@@ -222,6 +261,33 @@ class BridgeSession:
         )
 
 
+def _run_coro_sync(coro: Coroutine[Any, Any, Any]) -> Any:
+    """Run a coroutine synchronously whether or not the caller thread has an event loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
+async def _safe_flush_consolidator(consolidator: MemoryConsolidator) -> None:
+    try:
+        await consolidator.flush()
+    except Exception:  # noqa: BLE001 - background memory extraction is best effort.
+        return
+
+
+def _schedule_background_flush(
+    live: Any,
+    background_tasks: set[asyncio.Task[Any]],
+) -> None:
+    consolidator = _memory_consolidator(live)
+    task = asyncio.create_task(_safe_flush_consolidator(consolidator))
+    background_tasks.add(task)
+    task.add_done_callback(background_tasks.discard)
+
+
 def handle_request(
     session: BridgeSession | Any,
     req: dict[str, Any],
@@ -236,6 +302,8 @@ def handle_request(
         return _error(request_id, "missing method")
     if not isinstance(params, dict):
         return _error(request_id, "params must be an object")
+    if method == "ping":
+        return {"id": request_id, "ok": True, "result": {"pong": True}}
 
     session_key = str(req.get("session_key", ""))
     state_dir = str(req.get("state_dir", ""))
@@ -248,10 +316,11 @@ def handle_request(
         result = _dispatch(live, method, params, request_id=request_id, emit_chunk=emit_chunk)
     except Exception as exc:  # noqa: BLE001 - one bad request must not stop the bridge.
         return _error(request_id, str(exc) or exc.__class__.__name__)
-    if isinstance(session, BridgeSession) and method != "ping":
-        warning = session.persist_live(session_key, state_dir, live)
-        if warning and isinstance(result, dict):
-            result["persistence_warning"] = warning
+    if isinstance(session, BridgeSession):
+        if method not in _READ_ONLY_METHODS:
+            warning = session.persist_live(session_key, state_dir, live)
+            if warning and isinstance(result, dict):
+                result["persistence_warning"] = warning
         trace_warning = session.record_intake_event(
             session_key,
             state_dir,
@@ -261,6 +330,98 @@ def handle_request(
         )
         if trace_warning and isinstance(result, dict):
             result["trace_warning"] = trace_warning
+    return {"id": request_id, "ok": True, "result": result}
+
+
+async def handle_request_async(
+    session: BridgeSession | Any,
+    req: dict[str, Any],
+    *,
+    emit_chunk: ChunkWriter | None = None,
+    background_tasks: set[asyncio.Task[Any]] | None = None,
+) -> dict[str, Any]:
+    """Dispatch one JSON-RPC request without letting slow mutations block reads."""
+    request_id = req.get("id")
+    method = req.get("method")
+    params = req.get("params", {})
+    if not isinstance(method, str) or not method:
+        return _error(request_id, "missing method")
+    if not isinstance(params, dict):
+        return _error(request_id, "params must be an object")
+    if method == "ping":
+        return {"id": request_id, "ok": True, "result": {"pong": True}}
+
+    session_key = str(req.get("session_key", ""))
+    state_dir = str(req.get("state_dir", ""))
+
+    def _run_read() -> dict[str, Any]:
+        live = (
+            session.get_live(session_key, state_dir=state_dir)
+            if isinstance(session, BridgeSession)
+            else getattr(session, "live", session)
+        )
+        result = _dispatch(live, method, params, request_id=request_id, emit_chunk=emit_chunk)
+        if isinstance(session, BridgeSession):
+            trace_warning = session.record_intake_event(
+                session_key,
+                state_dir,
+                live,
+                method,
+                result,
+            )
+            if trace_warning and isinstance(result, dict):
+                result["trace_warning"] = trace_warning
+        return result
+
+    if method in _READ_ONLY_METHODS:
+        try:
+            result = await asyncio.to_thread(_run_read)
+        except Exception as exc:  # noqa: BLE001 - one bad request must not stop the bridge.
+            return _error(request_id, str(exc) or exc.__class__.__name__)
+        return {"id": request_id, "ok": True, "result": result}
+
+    defer_flush = method == "intake_finalize" and background_tasks is not None
+
+    def _run_mutation() -> tuple[Any, dict[str, Any]]:
+        live = (
+            session.get_live(session_key, state_dir=state_dir)
+            if isinstance(session, BridgeSession)
+            else getattr(session, "live", session)
+        )
+        result = _dispatch(
+            live,
+            method,
+            params,
+            request_id=request_id,
+            emit_chunk=emit_chunk,
+            defer_memory_flush=defer_flush,
+        )
+        if isinstance(session, BridgeSession):
+            warning = session.persist_live(session_key, state_dir, live)
+            if warning and isinstance(result, dict):
+                result["persistence_warning"] = warning
+            trace_warning = session.record_intake_event(
+                session_key,
+                state_dir,
+                live,
+                method,
+                result,
+            )
+            if trace_warning and isinstance(result, dict):
+                result["trace_warning"] = trace_warning
+        return live, result
+
+    try:
+        if isinstance(session, BridgeSession):
+            async with session.async_lock_for(session_key):
+                live, result = await asyncio.to_thread(_run_mutation)
+        else:
+            live, result = await asyncio.to_thread(_run_mutation)
+    except Exception as exc:  # noqa: BLE001 - one bad request must not stop the bridge.
+        return _error(request_id, str(exc) or exc.__class__.__name__)
+
+    if defer_flush and background_tasks is not None:
+        _schedule_background_flush(live, background_tasks)
     return {"id": request_id, "ok": True, "result": result}
 
 
@@ -280,16 +441,72 @@ def handle_line(
     return handle_request(session, req, emit_chunk=emit_chunk)
 
 
-def main() -> None:
-    """Read line-delimited JSON-RPC requests from stdin and write responses."""
+async def handle_line_async(
+    session: BridgeSession | Any,
+    line: str,
+    *,
+    emit_chunk: ChunkWriter | None = None,
+    background_tasks: set[asyncio.Task[Any]] | None = None,
+) -> dict[str, Any]:
+    """Parse and asynchronously dispatch one input line, isolating malformed JSON."""
+    try:
+        req = json.loads(line)
+    except json.JSONDecodeError:
+        return _error(None, "bad request")
+    if not isinstance(req, dict):
+        return _error(None, "bad request")
+    return await handle_request_async(
+        session,
+        req,
+        emit_chunk=emit_chunk,
+        background_tasks=background_tasks,
+    )
+
+
+async def async_main() -> None:
+    """Multiplex line-delimited JSON-RPC requests from stdin without head-of-line blocking."""
     bridge = BridgeSession()
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[str | None] = asyncio.Queue()
+    in_flight: set[asyncio.Task[None]] = set()
+    background_tasks: set[asyncio.Task[Any]] = set()
 
-    def emit(message: dict[str, Any]) -> None:
-        _write_json(message)
+    def _stdin_reader() -> None:
+        try:
+            for line in sys.stdin:
+                loop.call_soon_threadsafe(queue.put_nowait, line)
+        finally:
+            loop.call_soon_threadsafe(queue.put_nowait, None)
 
-    for line in sys.stdin:
-        response = handle_line(bridge, line, emit_chunk=emit)
+    reader = threading.Thread(target=_stdin_reader, name="cybercolleague-stdin", daemon=True)
+    reader.start()
+
+    async def _process(raw_line: str) -> None:
+        response = await handle_line_async(
+            bridge,
+            raw_line,
+            emit_chunk=_write_json,
+            background_tasks=background_tasks,
+        )
         _write_json(response)
+
+    while True:
+        item = await queue.get()
+        if item is None:
+            break
+        task = asyncio.create_task(_process(item))
+        in_flight.add(task)
+        task.add_done_callback(in_flight.discard)
+
+    if in_flight:
+        await asyncio.gather(*list(in_flight), return_exceptions=True)
+    if background_tasks:
+        await asyncio.gather(*list(background_tasks), return_exceptions=True)
+
+
+def main() -> None:
+    """Entry point for the async multiplexed JSON-RPC bridge."""
+    asyncio.run(async_main())
 
 
 def _dispatch(
@@ -299,6 +516,7 @@ def _dispatch(
     *,
     request_id: Any,
     emit_chunk: ChunkWriter | None,
+    defer_memory_flush: bool = False,
 ) -> dict[str, Any]:
     if method == "ping":
         return {"pong": True}
@@ -517,12 +735,10 @@ def _dispatch(
             live.record_intake_reply(reply)
         else:
             reply = live.finalize_live_intake()
-        # Schedule a background flush so durable memory extraction doesn't
-        # block the visible reply.  (In the sync bridge we can't truly
-        # background it, but the flush is fast — single LLM call.)
-        import asyncio as _asyncio
-
-        _asyncio.run(consolidator.flush())
+        # Flush durable memory extraction in the background when running under
+        # the async bridge so it never blocks the visible intake reply.
+        if not defer_memory_flush:
+            _run_coro_sync(consolidator.flush())
         remaining = len(live.intake_blocking_questions())
         blocking_questions = live.intake_blocking_questions()[:1]
         active_segments = getattr(live, "_active_intake_segments", [])
@@ -815,13 +1031,69 @@ def _dispatch(
             live.ingest_context_item(item)
         live.capture_store = capture_store
         live.attach_screen = True
-        return {
+
+        semantic_events: list[dict[str, Any]] = []
+        if bool(params.get("probe_foreground_window", False)):
+            from cybercolleague.context import ContextImportance, ContextRole, ContextSource
+            from cybercolleague.context.desktop_observer import DesktopEventType, DesktopObserver
+
+            semantic_observer = getattr(live, "_desktop_semantic_observer", None)
+            if semantic_observer is None:
+                semantic_observer = DesktopObserver(
+                    enable_semantic=True,
+                    enable_screen_capture=False,
+                )
+                live._desktop_semantic_observer = semantic_observer
+            events = semantic_observer.poll_window_events()
+            semantic_events = [event.to_dict() for event in events]
+            if events:
+                latest_event = events[-1]
+                active_meta = {
+                    key: value
+                    for key, value in (
+                        ("application", latest_event.application),
+                        ("window_title", latest_event.window_title),
+                        ("file_path", latest_event.file_path),
+                        ("page_number", latest_event.page_number),
+                    )
+                    if value not in (None, "")
+                }
+                if active_meta:
+                    for item in items:
+                        item.metadata.update(active_meta)
+            for event in events:
+                if event.event_type == DesktopEventType.FILE_OPENED and event.file_path:
+                    candidate = Path(event.file_path).expanduser()
+                    if candidate.is_file():
+                        observed_source = (
+                            ContextSource.PDF
+                            if candidate.suffix.lower() == ".pdf"
+                            else ContextSource.FILE
+                        )
+                        observed_item = brain.record_opened_resource(
+                            source=observed_source,
+                            title=candidate.name,
+                            uri_or_path=str(candidate),
+                            description=(
+                                f"Observed open in {event.application or 'desktop'} "
+                                f"(glanced only; not yet deep-read)."
+                            ),
+                            role=ContextRole.REFERENCE,
+                            importance=ContextImportance.MEDIUM,
+                            pinned=False,
+                        )
+                        live.ingest_context_item(observed_item)
+
+        response: dict[str, Any] = {
             "captured": bool(items),
             "items": [item.to_dict() for item in items],
             "width": int(params.get("width") or 0),
             "height": int(params.get("height") or 0),
             **_checklist_result(getattr(live, "checklist", None)),
         }
+        if semantic_events:
+            response["semantic_events"] = semantic_events
+        return response
     if method in {"execution_update", "automatic_execution_update"}:
         from cybercolleague.context import (
             ContextEventType,
@@ -941,10 +1213,8 @@ def _dispatch(
         consolidator.feed({"role": str(role), "content": text})
         return {"fed": True, "buffered": consolidator._message_count}
     if method == "memory_flush":
-        import asyncio as _asyncio
-
         consolidator = _memory_consolidator(live)
-        counts = _asyncio.run(consolidator.flush())
+        counts = _run_coro_sync(consolidator.flush())
         return {"flushed": True, "counts": counts}
     if method == "memory_recall":
         from cybercolleague.memory.stores import recall_all_text
@@ -992,32 +1262,26 @@ def _dispatch(
         return {"task_id": entry.task_id, "description": entry.description}
     # ── Steering commands (UnifyAI SteerableToolHandle pattern) ──
     if method == "execution_pause":
-        import asyncio as _asyncio
-
         from cybercolleague.agent.steering import get_handle_registry
 
         task_id = _param_text(params, "task_id") or "default"
         registry = get_handle_registry()
-        handle = _asyncio.run(registry.get(task_id))
+        handle = _run_coro_sync(registry.get(task_id))
         if handle and handle.is_active:
-            _asyncio.run(handle.pause())
+            _run_coro_sync(handle.pause())
             return {"paused": True, "task_id": task_id, "state": handle.state.name}
         return {"paused": False, "task_id": task_id, "reason": "no active handle"}
     if method == "execution_resume":
-        import asyncio as _asyncio
-
         from cybercolleague.agent.steering import get_handle_registry
 
         task_id = _param_text(params, "task_id") or "default"
         registry = get_handle_registry()
-        handle = _asyncio.run(registry.get(task_id))
+        handle = _run_coro_sync(registry.get(task_id))
         if handle and handle.state.name == "PAUSED":
-            _asyncio.run(handle.resume())
+            _run_coro_sync(handle.resume())
             return {"resumed": True, "task_id": task_id, "state": handle.state.name}
         return {"resumed": False, "task_id": task_id, "reason": "not paused"}
     if method == "execution_interject":
-        import asyncio as _asyncio
-
         from cybercolleague.agent.steering import get_handle_registry
 
         task_id = _param_text(params, "task_id") or "default"
@@ -1025,31 +1289,27 @@ def _dispatch(
         if not message:
             raise ValueError("message is required for execution_interject")
         registry = get_handle_registry()
-        handle = _asyncio.run(registry.get(task_id))
+        handle = _run_coro_sync(registry.get(task_id))
         if handle and handle.is_active:
-            _asyncio.run(handle.interject(message))
+            _run_coro_sync(handle.interject(message))
             return {"interjected": True, "task_id": task_id}
         return {"interjected": False, "task_id": task_id, "reason": "no active handle"}
     if method == "execution_stop":
-        import asyncio as _asyncio
-
         from cybercolleague.agent.steering import get_handle_registry
 
         task_id = _param_text(params, "task_id") or "default"
         reason = _param_text(params, "reason") or "user requested stop"
         registry = get_handle_registry()
-        handle = _asyncio.run(registry.get(task_id))
+        handle = _run_coro_sync(registry.get(task_id))
         if handle and handle.is_active:
-            _asyncio.run(handle.stop(reason))
+            _run_coro_sync(handle.stop(reason))
             return {"stopped": True, "task_id": task_id, "reason": reason}
         return {"stopped": False, "task_id": task_id, "reason": "no active handle"}
     if method == "execution_status":
-        import asyncio as _asyncio
-
         from cybercolleague.agent.steering import get_handle_registry
 
         registry = get_handle_registry()
-        active = _asyncio.run(registry.list_active())
+        active = _run_coro_sync(registry.list_active())
         return {"active_handles": {tid: s.name for tid, s in active.items()}}
     raise ValueError(f"unknown method: {method}")
 
@@ -1234,9 +1494,6 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
     """Build one UI-ready view of intake and research without mutating the session."""
     brain = _brain_session(live)
     active_checklist = checklist if checklist is not None else getattr(live, "checklist", None)
-    # Auto-fill checklist slots from conversation before listing missing questions
-    if hasattr(live, "fill_checklist_from_conversation"):
-        active_checklist = live.fill_checklist_from_conversation() or active_checklist
     overview = brain.build_brain_handoff()
     overview.update(_checklist_result(active_checklist))
     overview["missing_questions"] = _execution_blocking_questions(live)
@@ -1250,7 +1507,7 @@ def _project_overview(live: Any, *, checklist: Any | None = None) -> dict[str, A
 
     materials = []
     research_findings = []
-    for item in brain.context.items:
+    for item in list(brain.context.items):
         source = item.source.value
         is_execution_memory = bool(item.metadata.get("execution_kind"))
         is_material = bool(item.uri_or_path) or source in {
@@ -1363,7 +1620,9 @@ def _error(request_id: Any, message: str) -> dict[str, Any]:
 
 
 def _write_json(message: dict[str, Any]) -> None:
-    print(json.dumps(message, ensure_ascii=False), flush=True)
+    line = json.dumps(message, ensure_ascii=False)
+    with _STDOUT_LOCK:
+        print(line, flush=True)
 
 
 if __name__ == "__main__":

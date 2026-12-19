@@ -15,7 +15,12 @@ const fixture = () =>
     known_facts: { dataset: '已提供数据', baseline: true },
     missing_questions: ['预算是多少？'],
     deep_questions: ['预算是多少？', '使用哪个版本？'],
-    checklist: { slots: [{ key: 'constraint', status: 'filled', value: '仅本地运行' }] },
+    checklist: {
+      slots: [
+        { key: 'constraint', status: 'filled', value: '仅本地运行' },
+        { key: 'deadline', status: 'confirmed', value: '周五前交付' }
+      ]
+    },
     pending_steps: ['运行实验'],
     completed_steps: ['核查材料'],
     research_findings: [
@@ -44,7 +49,7 @@ describe('CyberColleagueWorkbench', () => {
   it('retains structured facts, constraints and de-duplicated questions', () => {
     const snapshot = fixture()
     expect(snapshot.facts).toEqual(['dataset: 已提供数据', 'baseline: true'])
-    expect(snapshot.constraints).toEqual(['仅本地运行'])
+    expect(snapshot.constraints).toEqual(['仅本地运行', '周五前交付'])
     expect(snapshot.questions).toEqual(['预算是多少？', '使用哪个版本？'])
   })
 

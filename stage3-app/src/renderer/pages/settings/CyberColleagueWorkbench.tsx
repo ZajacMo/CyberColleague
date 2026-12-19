@@ -70,7 +70,7 @@ export function toProjectSnapshot(value: unknown): ProjectSnapshot {
     assumptions: strings(data.assumptions),
     facts,
     constraints: rows(record(data.checklist).slots)
-      .filter((slot) => slot.key !== 'goal' && slot.status === 'filled')
+      .filter((slot) => slot.key !== 'goal' && (slot.status === 'filled' || slot.status === 'confirmed'))
       .map((slot) => text(slot.value))
       .filter(Boolean),
     materials: rows(data.materials).map((item) => ({

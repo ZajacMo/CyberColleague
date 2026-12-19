@@ -682,14 +682,20 @@ def test_voice_research_gate_waits_for_real_answer_and_keeps_the_same_brain(monk
     handle_request(bridge, {"id": 1, "method": "brain_start", "params": {"goal": "视频任务"}})
     task_id = bridge.live.session.work.id
     study_calls = []
-    monkeypatch.setattr(LiveSession, "study_materials", lambda self: study_calls.append(self.session.work.id) or [])
+    monkeypatch.setattr(
+        LiveSession, "study_materials", lambda self: study_calls.append(self.session.work.id) or []
+    )
     messages = []
 
     def coordinate(session, **kwargs):
         messages.append(kwargs.get("user_message", ""))
         if "使用本地小样本" in messages:
             return {"action": "plan_task"}
-        return {"action": "wait_for_user", "question": "先用本地小样本吗？", "question_id": "sample"}
+        return {
+            "action": "wait_for_user",
+            "question": "先用本地小样本吗？",
+            "question_id": "sample",
+        }
 
     monkeypatch.setattr(workflow, "coordinate_collaboration", coordinate)
     first = handle_request(bridge, {"id": 2, "method": "intake_research"})
@@ -698,7 +704,9 @@ def test_voice_research_gate_waits_for_real_answer_and_keeps_the_same_brain(monk
     assert bridge.live.session.work.known_facts["brain_phase"] == "deep_research"
     waiting = handle_request(bridge, {"id": 3, "method": "intake_research"})
     assert waiting["result"]["ready"] is False
-    answered = handle_request(bridge, {"id": 4, "method": "intake_research", "params": {"answer": "使用本地小样本"}})
+    answered = handle_request(
+        bridge, {"id": 4, "method": "intake_research", "params": {"answer": "使用本地小样本"}}
+    )
     assert answered["result"]["ready"] is True
     assert bridge.live.session.work.id == task_id
     assert study_calls == [task_id, task_id, task_id]
@@ -709,7 +717,9 @@ def test_voice_research_gate_does_not_claim_failed_material_study_is_ready(monke
 
     bridge = _offline_bridge()
     monkeypatch.setattr(LiveSession, "study_materials", lambda self: [])
-    monkeypatch.setattr(workflow, "coordinate_collaboration", lambda *args, **kwargs: {"action": "study_material"})
+    monkeypatch.setattr(
+        workflow, "coordinate_collaboration", lambda *args, **kwargs: {"action": "study_material"}
+    )
     result = handle_request(bridge, {"id": 1, "method": "intake_research"})
     assert result["result"]["ready"] is False
 
@@ -1783,3 +1793,97 @@ def test_brain_reset_clears_the_previous_task_before_the_user_types_again():
     assert bridge.live._active_intake_segments == []
     assert bridge.live._intake_segment_count == 0
     assert bridge.live._voice_capture_source == ""
+
+
+def test_project_overview_is_pure_read_only_and_skips_persistence(tmp_path):
+    """Reading overview must never invoke the LLM or write session JSON files."""
+    bridge = _bridge()
+    live = bridge.live
+    live.start_task_local("Read-only check")
+    live.record_intake_answer("Here is a user message")
+    chat = live.chat_model
+    assert isinstance(chat, FakeChat)
+    calls_before = len(chat.calls)
+
+    response = handle_request(
+        bridge,
+        {
+            "id": 1,
+            "method": "project_overview",
+            "params": {},
+            "session_key": "default",
+            "state_dir": str(tmp_path),
+        },
+    )
+
+    assert response["ok"] is True
+    assert len(chat.calls) == calls_before
+    assert list(tmp_path.glob("*.json")) == []
+
+
+async def test_handle_line_async_does_not_block_reads_or_other_sessions():
+    """Slow mutations must not head-of-line block reads or independent sessions."""
+    import asyncio
+    import time
+
+    from cybercolleague.bridge import handle_line_async
+
+    class SlowChat(ChatModel):
+        def reply(self, messages: list[ChatMessage], *, system: str = "") -> str:
+            time.sleep(0.25)
+            return "slow reply"
+
+    slow_live = LiveSession(
+        session=WorkflowSession(),
+        chat_model=SlowChat(),
+        checklist_engine=ChecklistEngine(chat_model=SlowChat()),
+        scheduler=None,
+        attach_screen=False,
+    )
+    bridge = BridgeSession(live=slow_live)
+    completion_order: list[str] = []
+
+    async def _run(label: str, payload: dict[str, object]) -> dict[str, object]:
+        response = await handle_line_async(bridge, json.dumps(payload))
+        completion_order.append(label)
+        return response
+
+    slow_task = asyncio.create_task(
+        _run(
+            "slow_chat",
+            {"id": 1, "method": "chat", "params": {"text": "慢速任务"}, "session_key": "default"},
+        )
+    )
+    await asyncio.sleep(0.03)
+    fast_results = await asyncio.gather(
+        _run("ping", {"id": 2, "method": "ping", "params": {}}),
+        _run(
+            "intake_status",
+            {"id": 3, "method": "intake_status", "params": {}, "session_key": "default"},
+        ),
+        _run(
+            "project_overview",
+            {"id": 4, "method": "project_overview", "params": {}, "session_key": "default"},
+        ),
+        _run(
+            "other_session",
+            {
+                "id": 5,
+                "method": "brain_start",
+                "params": {"goal": "Independent task"},
+                "session_key": "session-b",
+            },
+        ),
+    )
+    slow_result = await slow_task
+
+    assert slow_result["ok"] is True
+    assert slow_result["result"]["reply"] == "slow reply"
+    assert all(result["ok"] is True for result in fast_results)
+    assert completion_order[-1] == "slow_chat"
+    assert set(completion_order[:-1]) == {
+        "ping",
+        "intake_status",
+        "project_overview",
+        "other_session",
+    }

@@ -230,3 +230,118 @@ class TestDesktopObserver:
         ]
         assert len(title_signals) == 1
         assert title_signals[0].metadata["window_title"] == "tab2"
+
+    def test_extracts_windows_paths_and_common_app_filenames(self) -> None:
+        observer = StubDesktopObserver(enable_screen_capture=False)
+        assert (
+            observer._extract_file_path_from_title(
+                r"C:\Users\alice\docs\spec.pdf - Adobe Acrobat",
+                "Adobe Acrobat",
+            )
+            == r"C:\Users\alice\docs\spec.pdf"
+        )
+        assert (
+            observer._extract_file_path_from_title("report.docx - Word", "Microsoft Word")
+            == "report.docx"
+        )
+        assert (
+            observer._extract_file_path_from_title(
+                "bridge.py - CyberColleague - Visual Studio Code",
+                "Visual Studio Code",
+            )
+            == "bridge.py"
+        )
+
+    def test_emits_page_changed_events_from_document_titles(self) -> None:
+        observer = StubDesktopObserver(
+            app_info={"name": "Adobe Acrobat", "title": "paper.pdf - Page 2 of 10"},
+            enable_screen_capture=False,
+        )
+        first = observer.poll_window_events()
+        assert any(
+            event.event_type == DesktopEventType.PAGE_CHANGED and event.page_number == 2
+            for event in first
+        )
+        observer._stub_app_info = {
+            "name": "Adobe Acrobat",
+            "title": "paper.pdf - Page 3 of 10",
+        }
+        second = observer.poll_window_events()
+        assert any(
+            event.event_type == DesktopEventType.PAGE_CHANGED and event.page_number == 3
+            for event in second
+        )
+        assert observer._extract_page_number_from_title("论文.pdf - 第 4 / 10 页") == 4
+        assert observer._extract_page_number_from_title("slides.pdf [5/10]") == 5
+
+    def test_normalizes_windows_executable_names(self) -> None:
+        from cybercolleague.context.desktop_observer import _normalize_windows_app_name
+
+        assert _normalize_windows_app_name("Code.exe") == "Visual Studio Code"
+        assert _normalize_windows_app_name("WINWORD.EXE") == "Microsoft Word"
+        assert _normalize_windows_app_name("msedge.exe") == "Microsoft Edge"
+        assert _normalize_windows_app_name("chrome.exe") == "Google Chrome"
+        assert _normalize_windows_app_name("custom_tool.exe") == "custom_tool"
+
+    def test_ingest_desktop_capture_probes_foreground_window_when_enabled(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        from PIL import Image
+
+        from cybercolleague.agent import ChatModel
+        from cybercolleague.bridge import BridgeSession, handle_request
+        from cybercolleague.workflow import ChecklistEngine, LiveSession, WorkflowSession
+
+        class OfflineChat(ChatModel):
+            def reply(self, messages, *, system: str = "") -> str:
+                return ""
+
+        opened_pdf = tmp_path / "reference.pdf"
+        opened_pdf.write_bytes(b"%PDF-1.4\n")
+        capture_path = tmp_path / "screen.png"
+        Image.new("RGB", (32, 20), color="white").save(capture_path)
+
+        def fake_app_info(self) -> dict[str, str]:
+            return {
+                "name": "Adobe Acrobat",
+                "bundle_id": "Acrobat.exe",
+                "title": f"{opened_pdf} - Page 2 of 8",
+            }
+
+        monkeypatch.setattr(DesktopObserver, "_get_active_app_info", fake_app_info)
+        monkeypatch.setattr(DesktopObserver, "_get_browser_url", lambda self, _app: None)
+
+        bridge = BridgeSession(
+            live=LiveSession(
+                session=WorkflowSession(),
+                chat_model=OfflineChat(),
+                checklist_engine=ChecklistEngine(chat_model=OfflineChat()),
+                scheduler=None,
+                attach_screen=False,
+            )
+        )
+        response = handle_request(
+            bridge,
+            {
+                "id": 1,
+                "method": "ingest_desktop_capture",
+                "params": {
+                    "path": str(capture_path),
+                    "capture_dir": str(tmp_path / "conversation-captures"),
+                    "ocr_text": "Reference page visible",
+                    "probe_foreground_window": True,
+                },
+            },
+        )
+
+        assert response["ok"] is True
+        result = response["result"]
+        assert result["items"][0]["metadata"]["application"] == "Adobe Acrobat"
+        assert result["items"][0]["metadata"]["page_number"] == 2
+        assert any(e["event_type"] == "file_opened" for e in result["semantic_events"])
+        assert any(e["event_type"] == "page_changed" for e in result["semantic_events"])
+        pdf_items = [
+            item for item in bridge.live.session.context.items if item.title == "reference.pdf"
+        ]
+        assert len(pdf_items) == 1
+        assert pdf_items[0].depth.value != "studied"

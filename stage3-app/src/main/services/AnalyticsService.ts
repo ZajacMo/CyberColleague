@@ -3,6 +3,7 @@ import type { TokenUsageData } from '@cherrystudio/analytics-client'
 import { AnalyticsClient } from '@cherrystudio/analytics-client'
 import { loggerService } from '@logger'
 import { type Activatable, BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { isUpstreamTelemetryAllowed } from '@main/services/cybercolleague/upstreamBoundary'
 import { generateUserAgent, getClientId } from '@main/utils/systemInfo'
 import { APP_NAME } from '@shared/config/constant'
 import { IpcChannel } from '@shared/IpcChannel'
@@ -31,12 +32,17 @@ export class AnalyticsService extends BaseService implements Activatable {
   }
 
   protected async onReady() {
+    if (!isUpstreamTelemetryAllowed()) return
     if (application.get('PreferenceService').get('app.privacy.data_collection.enabled')) {
       await this.activate()
     }
   }
 
   onActivate(): void {
+    if (!isUpstreamTelemetryAllowed()) {
+      logger.info('Upstream analytics service disabled by CyberColleague boundary')
+      return
+    }
     const clientId = getClientId()
 
     if (!application.get('PreferenceService').get('app.privacy.data_collection.enabled')) {

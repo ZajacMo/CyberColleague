@@ -52,3 +52,23 @@ corepack pnpm dev
 最终转写关联说话开始时的截图并写入原任务。上一轮模型回复以独立角色记录，作为后续口述的背景。说「先到这里」或「结束信息摄取」会收尾并进入现有调研流程，也可以点击结束按钮。阶段二及之后沿用现有语音链路。真实服务验收需记录停顿到首声、插话到停播，以及纠正内容是否进入原任务。
 
 Windows 生产构建和 bridge 打包通过。新版窗口可启动并通过 IPC 访问 bridge。508 项 Python 测试和 69 项相关桌面测试通过。本机 Electron 使用合成信号和模拟事件验证了 PCM 分帧、24 kHz 播放和插话停播。火山引擎真实服务尚待配置凭据并进行真人联调。
+
+## 架构改进与验证（2026-12-19）
+
+1. **异步多路复用 Python bridge 与读路径纯净化**
+   - `cybercolleague/bridge.py` 改为 `asyncio` 多路复用入口（`async_main` + `handle_request_async` / `handle_line_async`），按 `session_key` 串行化写操作，读请求（`ping`、`intake_status`、`get_checklist`、`deep_questions`、`brain_handoff`、`project_overview`、`memory_recall`、`task_pending`、`execution_status`）不等待写锁且跳过全量落盘；`intake_finalize` 的 `consolidator.flush()` 在异步模式下后台执行；`_write_json` 增加线程锁防并发交错；保持顶层仅依赖标准库以兼容 `python -S`。
+   - 移除 `_project_overview` 内触发 LLM/写副作用的 `fill_checklist_from_conversation()` 调用；`cybercolleague/bridge_state.py` 仅在超出上限时执行 `stat()` 排序裁剪；`cybercolleague/workflow/brain.py` 在 `recall_memory` 中对列表做浅拷贝迭代。
+2. **清单与守卫模块拆分瘦身 + 工作台状态对齐**
+   - 将原 2,043 行 `information_checklist.py` 拆分为 `checklist_models.py`、`consequential_gate.py`（声明式规则表）、`intake_guardrails.py`（预编译正则、合并重复框架清理规则、通用化课程项目范围识别）及精简后的 `information_checklist.py`，保持全部既有导出与测试兼容。
+   - 修复 `stage3-app/src/renderer/pages/settings/CyberColleagueWorkbench.tsx` 对 `SlotStatus.CONFIRMED` 约束项的过滤（同时兼容 `filled` 与 `confirmed`）。
+3. **Windows 原生窗口语义感知**
+   - `cybercolleague/context/desktop_observer.py` 补齐 Windows Win32 (`ctypes`) 前台窗口/进程/文件路径/页码提取与 `PAGE_CHANGED` 事件，新增 `poll_window_events()` 并按平台分发（非 macOS 跳过 AppleScript URL 查询）。
+   - `bridge.py` 的 `ingest_desktop_capture` 支持 `probe_foreground_window`，`CyberColleagueService.ts` 已开启该标记；观测到的本地文件仅记录为已看到（不冒充深读）。
+4. **工具执行硬边界门控与 Cherry Studio 上游隔离**
+   - 新增 `stage3-app/src/main/services/cybercolleague/executionBoundaryGuard.ts` 并接入 `claudecode/index.ts` 的 `PreToolUse` / `canUseTool` 硬拦截（破坏性删除/重置、发布/部署、远程外发、全局安装、系统权限、密钥/工作区外写入统一弹出用户审批）。
+   - 新增 `stage3-app/src/main/services/cybercolleague/upstreamBoundary.ts` 并在 `AnalyticsService.ts` 默认关闭继承自上游的遥测上报，新增模块引用与品牌字样边界测试。
+
+**本轮验证结果：**
+- Python：`uv run pytest -q` **515 passed**；`uv run ruff check cybercolleague scripts` **All checks passed!**；`uv run ruff format --check cybercolleague scripts` **91 files already formatted**。
+- `stage3-app`：`corepack pnpm install --frozen-lockfile` 与 4 个内部工作区包构建通过；TypeScript 类型检查（`tsconfig.node.json`、`tsconfig.web.json`、`@cherrystudio/ai-core`）全部通过；main Vitest 10 个文件（**85 passed**，含真实 Python bridge 集成测试与新边界/隔离测试）；renderer Vitest 6 个文件（**44 passed**）。
+- 本轮未执行新的 Windows 安装包打包或真人语音/共享屏幕联调。

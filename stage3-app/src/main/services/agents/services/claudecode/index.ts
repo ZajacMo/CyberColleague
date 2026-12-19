@@ -32,6 +32,7 @@ import CyberColleagueServer from '@main/mcpServers/cybercolleague'
 import SkillsServer from '@main/mcpServers/skills'
 import WorkspaceMemoryServer from '@main/mcpServers/workspaceMemory'
 import { configManager } from '@main/services/ConfigManager'
+import { evaluateManagedToolBoundary } from '@main/services/cybercolleague/executionBoundaryGuard'
 import {
   getNodeProxyConfigFromEnvironment,
   getProxyEnvironment,
@@ -280,6 +281,12 @@ class ClaudeCodeService implements AgentServiceInterface {
     const sessionAllowedTools = new Set<string>(session.allowedTools ?? [])
     const autoAllowTools = new Set<string>([...DEFAULT_AUTO_ALLOW_TOOLS, ...sessionAllowedTools])
     const normalizeToolName = (name: string) => (name.startsWith('builtin_') ? name.slice('builtin_'.length) : name)
+    const agent = await agentService.getAgent(session.agentId)
+    const agentConfig = agent?.configuration
+    const isCyberColleagueManaged =
+      (session.configuration as Record<string, unknown> | undefined)?.cybercolleague_managed === true ||
+      (agentConfig as Record<string, unknown> | undefined)?.cybercolleague_managed === true
+    const approvedManagedToolUseIds = new Set<string>()
     const cyberColleagueSessionKey = CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
     const cyberColleagueService = application.get('CyberColleagueService')
     const executionTracker = new CyberColleagueExecutionTracker(
@@ -332,6 +339,20 @@ class ClaudeCodeService implements AgentServiceInterface {
       }
 
       const normalizedToolName = normalizeToolName(toolName)
+      if (isCyberColleagueManaged && !shouldAutoApproveTools) {
+        if (approvedManagedToolUseIds.has(options.toolUseID)) {
+          return { behavior: 'allow', updatedInput: input }
+        }
+        const boundary = evaluateManagedToolBoundary(normalizedToolName, input, session.accessiblePaths, cwd)
+        if (boundary.decision === 'ask') {
+          return promptForToolApproval(toolName, input, {
+            ...options,
+            toolCallId: buildNamespacedToolCallId(session.id, options.toolUseID),
+            autoApprove: false
+          })
+        }
+      }
+
       if (autoAllowTools.has(toolName) || autoAllowTools.has(normalizedToolName)) {
         logger.debug('Auto-allowing tool from allowed list', {
           toolName,
@@ -385,6 +406,44 @@ class ClaudeCodeService implements AgentServiceInterface {
 
       // handle auto approved tools since it never triggers canUseTool
       const normalizedToolName = normalizeToolName(toolName)
+      const isRecord = (v: unknown): v is Record<string, unknown> => {
+        return !!v && typeof v === 'object' && !Array.isArray(v)
+      }
+      const toolInput = isRecord(input.tool_input) ? input.tool_input : {}
+
+      if (isCyberColleagueManaged && !shouldAutoApproveTools) {
+        const boundary = evaluateManagedToolBoundary(
+          normalizedToolName,
+          toolInput,
+          session.accessiblePaths,
+          hookInput.cwd || cwd
+        )
+        if (boundary.decision === 'ask') {
+          const approval = await promptForToolApproval(toolName, toolInput, {
+            signal: options?.signal ?? abortController.signal,
+            toolCallId: toolUseID ? buildNamespacedToolCallId(session.id, toolUseID) : `${session.id}:${Date.now()}`,
+            autoApprove: false
+          })
+          if (approval.behavior !== 'allow') {
+            return {
+              hookSpecificOutput: {
+                hookEventName: 'PreToolUse',
+                permissionDecision: 'deny',
+                permissionDecisionReason: approval.message || boundary.reason || '操作未获用户授权，已拦截。'
+              }
+            }
+          }
+          if (toolUseID) approvedManagedToolUseIds.add(toolUseID)
+          return {
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              permissionDecision: 'allow',
+              ...(approval.updatedInput ? { updatedInput: approval.updatedInput } : {})
+            }
+          }
+        }
+      }
+
       if (toolUseID) {
         const bypassAll = input.permission_mode === 'bypassPermissions'
         const autoAllowed = autoAllowTools.has(toolName) || autoAllowTools.has(normalizedToolName)
@@ -397,10 +456,6 @@ class ClaudeCodeService implements AgentServiceInterface {
             permission_mode: input.permission_mode,
             autoAllowTools
           })
-          const isRecord = (v: unknown): v is Record<string, unknown> => {
-            return !!v && typeof v === 'object' && !Array.isArray(v)
-          }
-          const toolInput = isRecord(input.tool_input) ? input.tool_input : {}
 
           await promptForToolApproval(toolName, toolInput, {
             ...options,
@@ -472,8 +527,6 @@ class ClaudeCodeService implements AgentServiceInterface {
     }
 
     // Soul Mode: read soul_enabled from agent-level configuration (not session)
-    const agent = await agentService.getAgent(session.agentId)
-    const agentConfig = agent?.configuration
     const soulEnabled = agentConfig?.soul_enabled === true
     let soulSystemPrompt: string | undefined
 
@@ -492,8 +545,6 @@ class ClaudeCodeService implements AgentServiceInterface {
       | string
       | undefined
     const isAssistant = builtinRole === 'assistant'
-    const isCyberColleagueManaged =
-      (session.configuration as Record<string, unknown> | undefined)?.cybercolleague_managed === true
 
     // For non-Soul, non-Assistant agents we still want the model to know how
     // to use the skills + memory MCP servers we inject for everyone, plus the

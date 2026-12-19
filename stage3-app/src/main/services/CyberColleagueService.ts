@@ -693,7 +693,8 @@ export class CyberColleagueService extends BaseService {
         capture_dir: path.join(resolveBridgeStateDir(), 'conversation-captures'),
         width: capture.width,
         height: capture.height,
-        ocr_text: ocrText
+        ocr_text: ocrText,
+        probe_foreground_window: true
       },
       undefined,
       sessionKey
@@ -718,7 +719,8 @@ export class CyberColleagueService extends BaseService {
         capture_dir: path.join(resolveBridgeStateDir(), 'conversation-captures'),
         width: capture.width,
         height: capture.height,
-        ocr_text: ocrText
+        ocr_text: ocrText,
+        probe_foreground_window: true
       },
       undefined,
       sessionKey

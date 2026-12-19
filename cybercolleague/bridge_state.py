@@ -158,14 +158,12 @@ class BridgeStateStore:
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n")
         path.chmod(0o600)
-        traces = sorted(
-            trace_root.glob("*.jsonl"),
-            key=lambda item: item.stat().st_mtime,
-            reverse=True,
-        )
-        for stale in traces[MAX_INTAKE_TRACES:]:
-            with suppress(OSError):
-                stale.unlink()
+        traces = list(trace_root.glob("*.jsonl"))
+        if len(traces) > MAX_INTAKE_TRACES:
+            traces.sort(key=lambda item: item.stat().st_mtime, reverse=True)
+            for stale in traces[MAX_INTAKE_TRACES:]:
+                with suppress(OSError):
+                    stale.unlink()
         return path
 
     def _path(self, session_key: str) -> Path:
@@ -178,11 +176,10 @@ class BridgeStateStore:
             self.root.chmod(0o700)
 
     def _prune(self) -> None:
-        paths = sorted(
-            self.root.glob("*.json"),
-            key=lambda item: item.stat().st_mtime,
-            reverse=True,
-        )
+        paths = list(self.root.glob("*.json"))
+        if len(paths) <= MAX_SAVED_SESSIONS:
+            return
+        paths.sort(key=lambda item: item.stat().st_mtime, reverse=True)
         for stale in paths[MAX_SAVED_SESSIONS:]:
             try:
                 stale.unlink()

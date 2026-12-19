@@ -1136,3 +1136,26 @@ def test_is_empty_and_is_confirmed_properties():
     assert InfoSlot(key="a", description="A", status=SlotStatus.CONFIRMED).is_confirmed
     assert InfoSlot(key="a", description="A", status=SlotStatus.FILLED).is_confirmed
     assert not InfoSlot(key="a", description="A", status=SlotStatus.CONFLICTED).is_confirmed
+
+
+def test_generalized_course_project_scope_blocks_bare_course_and_allows_scoped_project():
+    """Course-project framing stripping works for any course name, not just one hardcode."""
+    engine = ChecklistEngine(chat_model=FakeChat(""))
+
+    bare = engine.assess_execution_readiness(
+        InformationChecklist(goal="我想完成操作系统课程大作业", slots=[]),
+        transcript="我想完成操作系统课程大作业",
+    )
+    scoped = engine.assess_execution_readiness(
+        InformationChecklist(
+            goal="我想完成操作系统课程大作业，实现进程调度可视化网页并输出报告",
+            slots=[],
+        ),
+        transcript="我想完成操作系统课程大作业，实现进程调度可视化网页并输出报告",
+    )
+
+    assert bare.ready is False
+    assert len(bare.blocking_questions) == 1
+    assert "课程项目" in bare.blocking_questions[0]
+    assert scoped.ready is True
+    assert scoped.blocking_questions == []

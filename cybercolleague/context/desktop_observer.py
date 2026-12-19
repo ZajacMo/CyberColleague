@@ -1,4 +1,4 @@
-"""Semantic desktop event observer for macOS.
+"""Semantic desktop event observer for macOS and Windows.
 
 Captures structured desktop events (app switches, window titles, browser URLs,
 file paths, page numbers) in addition to screen-frame diffs.  Implements the
@@ -9,12 +9,15 @@ for ``ObservationIngestor`` and ``ObservationScheduler``.
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from io import BytesIO
+from pathlib import Path
 from typing import Any, cast
 
 from .capture_store import CaptureRecord, CaptureStore
@@ -27,6 +30,41 @@ from .vision import VisionModel, default_vision_model
 logger = logging.getLogger(__name__)
 
 _DEFAULT_VISION_MODEL = object()
+
+_WINDOWS_APP_NAMES: dict[str, str] = {
+    "chrome.exe": "Google Chrome",
+    "msedge.exe": "Microsoft Edge",
+    "firefox.exe": "Mozilla Firefox",
+    "code.exe": "Visual Studio Code",
+    "winword.exe": "Microsoft Word",
+    "powerpnt.exe": "Microsoft PowerPoint",
+    "excel.exe": "Microsoft Excel",
+    "acrobat.exe": "Adobe Acrobat",
+    "acrord32.exe": "Adobe Acrobat",
+    "sumatrapdf.exe": "SumatraPDF",
+    "wps.exe": "WPS Office",
+}
+
+_WIN_PATH_RE = re.compile(
+    r'([A-Za-z]:\\(?:[^\\/:*?"<>|\r\n]+\\)*[^\\/:*?"<>|\r\n]+\.[A-Za-z0-9]{1,10})'
+)
+_POSIX_PATH_RE = re.compile(r"(/(?:[^\s]+/)*[^\s]+\.\w+)")
+_TITLE_FILENAME_RE = re.compile(
+    r"([^\\/:\n|—-]+?\.(?:pdf|docx?|pptx?|xlsx?|csv|md|txt|py|ts|tsx|js|jsx|json|yaml|yml|"
+    r"png|jpg|jpeg|gif))(?:\s+[—–-]\s+|\s*\(|\s*\[)",
+    re.IGNORECASE,
+)
+_PREVIEW_TITLE_RE = re.compile(
+    r"(.+\.(pdf|png|jpg|jpeg|gif))(?:\s*[—-]|\s*\(|$)",
+    re.IGNORECASE,
+)
+_PAGE_NUMBER_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bpage\s+(\d{1,5})\s+(?:of|/)\s+\d{1,5}\b", re.IGNORECASE),
+    re.compile(r"\bpage\s+(\d{1,5})\b", re.IGNORECASE),
+    re.compile(r"第\s*(\d{1,5})\s*(?:/|页，共|页/)\s*\d{1,5}\s*页?"),
+    re.compile(r"第\s*(\d{1,5})\s*页"),
+    re.compile(r"\[\s*(\d{1,5})\s*/\s*\d{1,5}\s*\]"),
+)
 
 
 class DesktopEventType(Enum):
@@ -121,11 +159,10 @@ class DesktopEvent:
 
 
 class DesktopObserver(Observer):
-    """Observe the macOS desktop semantically: apps, windows, URLs, files.
+    """Observe the desktop semantically: apps, windows, URLs, files, and pages.
 
-    Polls macOS accessibility metadata (via ``osascript`` subprocess calls) and
-    falls back to screen-frame diffing when semantic info is unavailable.  On
-    non-macOS platforms, set ``enable_semantic=False`` for pure frame-diff mode.
+    Uses macOS accessibility (``osascript``) or Windows Win32 APIs (``ctypes``)
+    and falls back to screen-frame diffing when semantic metadata is unavailable.
     """
 
     _warned_mss = False
@@ -163,6 +200,7 @@ class DesktopObserver(Observer):
         self._last_app: str = ""
         self._last_window_title: str = ""
         self._last_url: str = ""
+        self._last_page_number: int | None = None
         self._event_log: list[DesktopEvent] = []
 
     # ---- Observer contract ----
@@ -191,69 +229,109 @@ class DesktopObserver(Observer):
 
     # ---- Semantic polling ----
 
-    def _poll_semantic(self) -> list[DesktopEvent]:
-        """Detect all semantic changes since last poll."""
+    def poll_window_events(self) -> list[DesktopEvent]:
+        """Poll semantic app/window/file/page changes without capturing screen frames."""
+        if not self.enable_semantic:
+            return []
+        events = self._collect_window_events()
+        self._event_log.extend(events)
+        return events
+
+    def _collect_window_events(self) -> list[DesktopEvent]:
         events: list[DesktopEvent] = []
+        app_info = self._get_active_app_info()
+        current_app = app_info.get("name", "")
+        current_title = app_info.get("title", "")
+        current_page = (
+            self._extract_page_number_from_title(current_title) if current_title else None
+        )
 
-        if self.enable_semantic:
-            app_info = self._get_active_app_info()
-            current_app = app_info.get("name", "")
-            current_title = app_info.get("title", "")
+        # 1. App switch detection
+        if current_app and current_app != self._last_app:
+            events.append(
+                DesktopEvent(
+                    event_type=DesktopEventType.APP_SWITCH,
+                    application=current_app,
+                    application_bundle_id=app_info.get("bundle_id", ""),
+                    window_title=current_title,
+                    page_number=current_page,
+                    confidence=1.0,
+                )
+            )
+            self._last_app = current_app
 
-            # 1. App switch detection
-            if current_app and current_app != self._last_app:
+        # 2. Window title change detection
+        if current_title and current_title != self._last_window_title:
+            file_path = self._extract_file_path_from_title(current_title, current_app)
+            if file_path:
                 events.append(
                     DesktopEvent(
-                        event_type=DesktopEventType.APP_SWITCH,
+                        event_type=DesktopEventType.FILE_OPENED,
                         application=current_app,
                         application_bundle_id=app_info.get("bundle_id", ""),
                         window_title=current_title,
-                        confidence=1.0,
+                        file_path=file_path,
+                        page_number=current_page,
+                        confidence=0.8,
                     )
                 )
-                self._last_app = current_app
-
-            # 2. Window title change detection
-            if current_title and current_title != self._last_window_title:
-                file_path = self._extract_file_path_from_title(current_title, current_app)
-                if file_path:
-                    events.append(
-                        DesktopEvent(
-                            event_type=DesktopEventType.FILE_OPENED,
-                            application=current_app,
-                            window_title=current_title,
-                            file_path=file_path,
-                            confidence=0.8,
-                        )
-                    )
-                else:
-                    events.append(
-                        DesktopEvent(
-                            event_type=DesktopEventType.WINDOW_TITLE,
-                            application=current_app,
-                            window_title=current_title,
-                            confidence=1.0,
-                        )
-                    )
-                self._last_window_title = current_title
-
-            # 3. Browser URL detection
-            url = self._get_browser_url(current_app)
-            if url and url != self._last_url:
+            else:
                 events.append(
                     DesktopEvent(
-                        event_type=DesktopEventType.URL_CHANGED,
+                        event_type=DesktopEventType.WINDOW_TITLE,
                         application=current_app,
-                        url=url,
+                        application_bundle_id=app_info.get("bundle_id", ""),
                         window_title=current_title,
+                        page_number=current_page,
                         confidence=1.0,
                     )
                 )
-                self._last_url = url
-            elif not url:
-                self._last_url = ""
+            self._last_window_title = current_title
 
-        # 4. Screen frame diff (always available)
+        # 3. Page change detection
+        if current_page is not None and current_page > 0 and current_page != self._last_page_number:
+            events.append(
+                DesktopEvent(
+                    event_type=DesktopEventType.PAGE_CHANGED,
+                    application=current_app,
+                    application_bundle_id=app_info.get("bundle_id", ""),
+                    window_title=current_title,
+                    file_path=self._extract_file_path_from_title(current_title, current_app)
+                    if current_title
+                    else None,
+                    page_number=current_page,
+                    confidence=0.9,
+                )
+            )
+            self._last_page_number = current_page
+        elif current_page is None:
+            self._last_page_number = None
+
+        # 4. Browser URL detection
+        url = self._get_browser_url(current_app)
+        if url and url != self._last_url:
+            events.append(
+                DesktopEvent(
+                    event_type=DesktopEventType.URL_CHANGED,
+                    application=current_app,
+                    url=url,
+                    window_title=current_title,
+                    confidence=1.0,
+                )
+            )
+            self._last_url = url
+        elif not url:
+            self._last_url = ""
+
+        return events
+
+    def _poll_semantic(self) -> list[DesktopEvent]:
+        """Detect all semantic changes since last poll."""
+        events: list[DesktopEvent] = []
+        if self.enable_semantic:
+            events.extend(self._collect_window_events())
+
+        # Screen frame diff (always available when enabled)
         if self.enable_screen_capture:
             screen_event = self._detect_screen_change()
             if screen_event is not None:
@@ -262,9 +340,17 @@ class DesktopObserver(Observer):
         self._event_log.extend(events)
         return events
 
-    # ---- macOS accessibility helpers ----
+    # ---- Cross-platform accessibility helpers ----
 
     def _get_active_app_info(self) -> dict[str, str]:
+        """Get frontmost application name, executable/bundle ID, and window title."""
+        if sys.platform == "darwin":
+            return self._get_macos_active_app_info()
+        if sys.platform == "win32":
+            return self._get_windows_active_app_info()
+        return {}
+
+    def _get_macos_active_app_info(self) -> dict[str, str]:
         """Get frontmost application name, bundle ID, and window title via osascript."""
         script = (
             'tell application "System Events"\n'
@@ -297,8 +383,58 @@ class DesktopObserver(Observer):
             logger.debug("osascript app info failed: %s", exc)
         return {}
 
+    def _get_windows_active_app_info(self) -> dict[str, str]:
+        """Get foreground application name, executable name, and window title via Win32."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            hwnd = user32.GetForegroundWindow()
+            if not hwnd:
+                return {}
+
+            title_len = user32.GetWindowTextLengthW(hwnd)
+            title = ""
+            if title_len > 0:
+                buf = ctypes.create_unicode_buffer(title_len + 1)
+                user32.GetWindowTextW(hwnd, buf, title_len + 1)
+                title = buf.value.strip()
+
+            pid = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            exe_name = ""
+            exe_path = ""
+            if pid.value:
+                process_query_limited_info = 0x1000
+                handle = kernel32.OpenProcess(process_query_limited_info, False, pid.value)
+                if handle:
+                    try:
+                        path_len = wintypes.DWORD(1024)
+                        path_buf = ctypes.create_unicode_buffer(path_len.value)
+                        if kernel32.QueryFullProcessImageNameW(
+                            handle, 0, path_buf, ctypes.byref(path_len)
+                        ):
+                            exe_path = path_buf.value
+                            exe_name = Path(exe_path).name
+                    finally:
+                        kernel32.CloseHandle(handle)
+
+            app_name = _normalize_windows_app_name(exe_name, exe_path)
+            return {
+                "name": app_name,
+                "bundle_id": exe_name,
+                "title": title,
+            }
+        except Exception as exc:  # noqa: BLE001 - semantic probe is best effort.
+            logger.debug("win32 foreground window probe failed: %s", exc)
+            return {}
+
     def _get_browser_url(self, app_name: str) -> str | None:
-        """Get active tab URL from Chrome or Safari via AppleScript."""
+        """Get active tab URL from Chrome or Safari via AppleScript on macOS."""
+        if sys.platform != "darwin":
+            return None
         browser_scripts: dict[str, str] = {
             "Google Chrome": (
                 'tell application "Google Chrome"\n'
@@ -332,20 +468,36 @@ class DesktopObserver(Observer):
         return None
 
     def _extract_file_path_from_title(self, title: str, app_name: str) -> str | None:
-        """Extract a file path from a window title if it contains one."""
-        import re
+        """Extract a file path or document/code filename from a window title."""
+        win_match = _WIN_PATH_RE.search(title)
+        if win_match:
+            return win_match.group(1).strip()
+
+        posix_match = _POSIX_PATH_RE.search(title)
+        if posix_match:
+            return posix_match.group(1).strip()
 
         if app_name == "Preview":
-            match = re.search(
-                r"(.+\.(pdf|png|jpg|jpeg|gif))(?:\s*[—-]|\s*\(|$)",
-                title,
-                re.IGNORECASE,
-            )
+            preview_match = _PREVIEW_TITLE_RE.search(title)
+            if preview_match:
+                return preview_match.group(1).strip()
+
+        filename_match = _TITLE_FILENAME_RE.search(title)
+        if filename_match:
+            return filename_match.group(1).strip()
+        return None
+
+    def _extract_page_number_from_title(self, title: str) -> int | None:
+        """Extract a positive 1-based page number from common document window titles."""
+        for pattern in _PAGE_NUMBER_PATTERNS:
+            match = pattern.search(title)
             if match:
-                return match.group(1)
-        path_match = re.search(r"(/(?:[^\s]+/)*[^\s]+\.\w+)", title)
-        if path_match:
-            return path_match.group(1)
+                try:
+                    page = int(match.group(1))
+                except ValueError:
+                    continue
+                if page > 0:
+                    return page
         return None
 
     # ---- Screen change detection (mirrors ScreenObserver internals) ----
@@ -493,8 +645,21 @@ class DesktopObserver(Observer):
         logger.warning("%s; desktop observer will skip frames: %s", message, exc)
 
 
+def _normalize_windows_app_name(exe_name: str, exe_path: str = "") -> str:
+    """Map common Windows executable basenames to human-readable app names."""
+    if exe_name:
+        mapped = _WINDOWS_APP_NAMES.get(exe_name.lower())
+        if mapped:
+            return mapped
+        return Path(exe_name).stem
+    if exe_path:
+        return Path(exe_path).stem
+    return ""
+
+
 __all__ = [
     "DesktopEvent",
     "DesktopEventType",
     "DesktopObserver",
+    "_normalize_windows_app_name",
 ]

@@ -130,7 +130,7 @@ class BrainSession(WorkflowSession):
         resolved_phase = _resolve_phase(phase).value if phase is not None else ""
         resolved_layer = _resolve_layer(layer).value if layer is not None else ""
         items = []
-        for item in self.context.items:
+        for item in list(self.context.items):
             if resolved_phase and item.metadata.get("brain_phase") != resolved_phase:
                 continue
             if resolved_layer and item.metadata.get("memory_layer") != resolved_layer:
