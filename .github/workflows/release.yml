@@ -23,7 +23,7 @@ jobs:
       matrix:
         include:
           - label: Windows x64
-            os: windows-latest
+            os: windows-2022
             artifact_name: installers-windows-x64
             target_flag: --win --x64
           - label: macOS Apple Silicon (arm64)
@@ -62,6 +62,8 @@ jobs:
       - name: Install desktop dependencies & build app bundles
         working-directory: stage3-app
         shell: bash
+        env:
+          GYP_MSVS_VERSION: '2022'
         run: |
           cp -n .env.example .env || true
           pnpm install --frozen-lockfile
