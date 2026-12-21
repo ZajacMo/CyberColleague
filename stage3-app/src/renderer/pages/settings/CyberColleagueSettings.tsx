@@ -16,6 +16,12 @@ import {
 } from './CyberColleagueConversation'
 import { CyberColleagueMeetingRoom, type IntakeFinalizeResponse } from './CyberColleagueMeetingRoom'
 import { CyberColleaguePermissionPrompt } from './CyberColleaguePermissionPrompt'
+import {
+  CyberColleagueSetupCard,
+  type QuickSetupPayload,
+  type SetupStatusSnapshot,
+  toSetupStatusSnapshot
+} from './CyberColleagueSetupCard'
 import { CyberColleagueVoiceQuestion } from './CyberColleagueVoiceQuestion'
 import { CyberColleagueWorkbench, type ProjectSnapshot, toProjectSnapshot } from './CyberColleagueWorkbench'
 
@@ -41,11 +47,13 @@ type VoiceQuestion = {
 const EMPTY_OVERVIEW = toProjectSnapshot(null)
 
 const CyberColleagueSettings: FC = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const translationRef = useRef(t)
   translationRef.current = t
   const { theme } = useTheme()
   const [overview, setOverview] = useState<ProjectOverview>(EMPTY_OVERVIEW)
+  const [setupStatus, setSetupStatus] = useState<SetupStatusSnapshot | null>(null)
+  const [sampleArtifactPath, setSampleArtifactPath] = useState('')
   const [ready, setReady] = useState<boolean | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -74,14 +82,18 @@ const CyberColleagueSettings: FC = () => {
     setLoading(true)
     setError('')
     try {
-      const [ping, restored, execution] = await Promise.all([
+      const [ping, restored, execution, setup] = await Promise.all([
         window.api.cyberColleague.request('ping', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY),
         window.api.cyberColleague.request('project_overview', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY),
-        window.api.cyberColleague.request('intake_execution_status', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+        window.api.cyberColleague.request('intake_execution_status', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY),
+        window.api.cyberColleague
+          .request('setup_status', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
+          .catch(() => null)
       ])
       const executionStatus = toIntakeExecutionStatus(execution)
       setReady(isPong(ping))
       setOverview(toOverview(restored))
+      setSetupStatus(toSetupStatusSnapshot(setup))
       setNewTaskPending(false)
       setVoiceQuestion(undefined)
       if (executionStatus.status === 'starting' || executionStatus.status === 'running') {
@@ -188,6 +200,7 @@ const CyberColleagueSettings: FC = () => {
       await window.api.cyberColleague.request('brain_reset', undefined, CYBERCOLLEAGUE_DESKTOP_SESSION_KEY)
       setNewTaskPending(true)
       setOverview(EMPTY_OVERVIEW)
+      setSampleArtifactPath('')
       setChatInput('')
       setStreamingReply('')
       setExecutionActivity(undefined)
@@ -202,6 +215,67 @@ const CyberColleagueSettings: FC = () => {
     } finally {
       setLoading(false)
       setChatLoading(false)
+    }
+  }
+
+  const saveQuickSetup = async (payload: QuickSetupPayload) => {
+    setError('')
+    try {
+      const nextSetup = await window.api.cyberColleague.request(
+        'setup_configure',
+        payload,
+        CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+      )
+      setSetupStatus(toSetupStatusSnapshot(nextSetup))
+      setReady(true)
+    } catch (caught) {
+      setError(toMessage(caught))
+    }
+  }
+
+  const loadSampleHandoff = async () => {
+    if (chatLoading) return
+    setLoading(true)
+    setError('')
+    setSampleArtifactPath('')
+    try {
+      const locale = i18n?.language?.toLowerCase().startsWith('en') ? 'en' : 'zh'
+      const next = await window.api.cyberColleague.request(
+        'sample_task_load',
+        { locale },
+        CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+      )
+      setOverview(toOverview(next))
+      setNewTaskPending(false)
+      setVoiceQuestion(undefined)
+      setReady(true)
+    } catch (caught) {
+      setError(toMessage(caught))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const resolveSampleHandoff = async (choice: 'hybrid' | 'waiver') => {
+    if (chatLoading) return
+    setLoading(true)
+    setError('')
+    try {
+      const locale = i18n?.language?.toLowerCase().startsWith('en') ? 'en' : 'zh'
+      const result = await window.api.cyberColleague.request(
+        'sample_task_resolve',
+        { choice, locale },
+        CYBERCOLLEAGUE_DESKTOP_SESSION_KEY
+      )
+      setOverview(toOverview(result))
+      if (isRecord(result) && isRecord(result.sample_delivery)) {
+        setSampleArtifactPath(textValue(result.sample_delivery.artifact_path))
+      }
+      setVoiceQuestion(undefined)
+    } catch (caught) {
+      setError(toMessage(caught))
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -494,6 +568,18 @@ const CyberColleagueSettings: FC = () => {
           onError={setError}
         />
       </div>
+
+      <CyberColleagueSetupCard
+        setup={setupStatus}
+        hasActiveTask={Boolean(overview.goal.trim()) || newTaskPending}
+        sampleConflictPending={isSampleConflictPending(overview)}
+        sampleArtifactPath={sampleArtifactPath}
+        busy={loading || chatLoading || ready !== true || Boolean(voiceQuestion)}
+        onSaveSetup={saveQuickSetup}
+        onLoadSample={loadSampleHandoff}
+        onResolveSample={resolveSampleHandoff}
+        onOpenProviders={() => void window.navigate({ to: '/settings/provider' })}
+      />
       {voiceQuestion && (
         <CyberColleagueVoiceQuestion
           key={voiceQuestion.id}
@@ -652,7 +738,12 @@ function toMessage(error: unknown): string {
 }
 
 function isModelConfigurationError(message: string): boolean {
-  return /模型服务|可用于自动执行的模型|model.+(?:available|configured|enabled)/i.test(message)
+  return /模型服务|可用于自动执行的模型|专用执行模型|model.+(?:available|configured|enabled)/i.test(message)
+}
+
+function isSampleConflictPending(overview: ProjectOverview): boolean {
+  if (overview.phase !== 'deep_research' || overview.questions.length === 0) return false
+  return overview.materials.some((item) => item.title === 'q4_launch_plan.md' || item.title === 'vendor_quote_sheet.csv')
 }
 
 export default CyberColleagueSettings

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Live Interactive Showcase
+    url: https://zajacmo.github.io/CyberColleague/
+    about: Preview the 3-stage workbench workflow in your browser
+  - name: Security Vulnerability Report
+    url: https://github.com/ZajacMo/CyberColleague/security/advisories/new
+    about: Privately report execution boundary or credential security issues

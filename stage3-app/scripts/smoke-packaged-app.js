@@ -181,7 +181,7 @@ async function main() {
     throw error
   } finally {
     stopProcess(child)
-    fs.rmSync(userData, { recursive: true, force: true })
+    fs.rmSync(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 })
   }
 }
 

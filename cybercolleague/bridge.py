@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import json
 import sys
 import threading
@@ -23,6 +24,7 @@ _STDOUT_LOCK = threading.Lock()
 _READ_ONLY_METHODS = frozenset(
     {
         "ping",
+        "runtime_status",
         "intake_status",
         "get_checklist",
         "deep_questions",
@@ -260,6 +262,23 @@ class BridgeSession:
             attach_screen=True,
         )
 
+    def reload_runtime_config(self, env_file: str = "") -> dict[str, Any]:
+        """Hot-reload .env settings and refresh active session adapters without restarting."""
+        from cybercolleague.agent import default_chat_model
+        from cybercolleague.config import reload_settings
+        from cybercolleague.workflow.sample_handoff import runtime_diagnostics
+
+        reload_settings(env_file or None)
+        with self._lock:
+            for active_live in self._sessions.values():
+                new_model = default_chat_model()
+                active_live.chat_model = new_model
+                engine = getattr(active_live, "checklist_engine", None)
+                if engine is not None:
+                    engine.chat_model = new_model
+                active_live._desktop_voice_input = None
+        return runtime_diagnostics()
+
 
 def _run_coro_sync(coro: Coroutine[Any, Any, Any]) -> Any:
     """Run a coroutine synchronously whether or not the caller thread has an event loop."""
@@ -304,6 +323,12 @@ def handle_request(
         return _error(request_id, "params must be an object")
     if method == "ping":
         return {"id": request_id, "ok": True, "result": {"pong": True}}
+    if method == "reload_runtime_config" and isinstance(session, BridgeSession):
+        try:
+            reloaded = session.reload_runtime_config(_param_text(params, "env_file"))
+        except Exception as exc:  # noqa: BLE001
+            return _error(request_id, str(exc) or exc.__class__.__name__)
+        return {"id": request_id, "ok": True, "result": reloaded}
 
     session_key = str(req.get("session_key", ""))
     state_dir = str(req.get("state_dir", ""))
@@ -350,6 +375,12 @@ async def handle_request_async(
         return _error(request_id, "params must be an object")
     if method == "ping":
         return {"id": request_id, "ok": True, "result": {"pong": True}}
+    if method == "reload_runtime_config" and isinstance(session, BridgeSession):
+        try:
+            reloaded = session.reload_runtime_config(_param_text(params, "env_file"))
+        except Exception as exc:  # noqa: BLE001
+            return _error(request_id, str(exc) or exc.__class__.__name__)
+        return {"id": request_id, "ok": True, "result": reloaded}
 
     session_key = str(req.get("session_key", ""))
     state_dir = str(req.get("state_dir", ""))
@@ -463,8 +494,18 @@ async def handle_line_async(
     )
 
 
+def _configure_utf8_stdio() -> None:
+    """Force UTF-8 stdio on Windows pipes where default encoding is cp936/cp1252."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            with contextlib.suppress(Exception):
+                reconfigure(encoding="utf-8", errors="replace")
+
+
 async def async_main() -> None:
     """Multiplex line-delimited JSON-RPC requests from stdin without head-of-line blocking."""
+    _configure_utf8_stdio()
     bridge = BridgeSession()
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[str | None] = asyncio.Queue()
@@ -520,6 +561,44 @@ def _dispatch(
 ) -> dict[str, Any]:
     if method == "ping":
         return {"pong": True}
+    if method == "runtime_status":
+        from cybercolleague.workflow.sample_handoff import runtime_diagnostics
+
+        return runtime_diagnostics()
+    if method == "reload_runtime_config":
+        from cybercolleague.agent import default_chat_model
+        from cybercolleague.config import reload_settings
+        from cybercolleague.workflow.sample_handoff import runtime_diagnostics
+
+        reload_settings(_param_text(params, "env_file") or None)
+        new_model = default_chat_model()
+        live.chat_model = new_model
+        engine = getattr(live, "checklist_engine", None)
+        if engine is not None:
+            engine.chat_model = new_model
+        live._desktop_voice_input = None
+        return runtime_diagnostics()
+    if method == "load_sample_task":
+        from cybercolleague.workflow.sample_handoff import populate_sample_handoff
+
+        populate_sample_handoff(
+            live,
+            locale=_param_text(params, "locale") or "zh",
+            sample_dir=_param_text(params, "sample_dir"),
+        )
+        return _project_overview(live)
+    if method == "resolve_sample_task":
+        from cybercolleague.workflow.sample_handoff import resolve_sample_handoff
+
+        delivery = resolve_sample_handoff(
+            live,
+            choice=_param_text(params, "choice") or "hybrid",
+            locale=_param_text(params, "locale") or "zh",
+            output_dir=_param_text(params, "output_dir"),
+        )
+        overview = _project_overview(live)
+        overview["sample_delivery"] = delivery
+        return overview
     if method == "voice_capture_start":
         previous_segments = getattr(live, "_active_intake_segments", [])
         if isinstance(previous_segments, list) and any(
@@ -1620,9 +1699,15 @@ def _error(request_id: Any, message: str) -> dict[str, Any]:
 
 
 def _write_json(message: dict[str, Any]) -> None:
-    line = json.dumps(message, ensure_ascii=False)
+    line = json.dumps(message, ensure_ascii=False) + "\n"
     with _STDOUT_LOCK:
-        print(line, flush=True)
+        buffer = getattr(sys.stdout, "buffer", None)
+        if buffer is not None:
+            buffer.write(line.encode("utf-8", errors="replace"))
+            buffer.flush()
+        else:
+            sys.stdout.write(line)
+            sys.stdout.flush()
 
 
 if __name__ == "__main__":

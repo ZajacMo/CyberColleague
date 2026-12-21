@@ -1,0 +1,4 @@
+Tier,Monthly_Cost_CNY,Q4_Total_CNY,Measured_Peak_P95_ms,Routing_Architecture,Notes
+Standard-Cluster,36000,108000,1150,"100% shared multi-tenant 70B pool","Fits CNY 120,000 budget cap (-12,000), but peak p95=1,150ms violates <=800ms SLA"
+Dedicated-Enterprise,52800,158400,680,"100% dedicated H20 replica pair","Passes p95<=800ms SLA (680ms), but CNY 158,400 exceeds CNY 120,000 cap by CNY 38,400"
+Hybrid-Routing-Proposal,39500,118500,740,"70% FAQ on quantized 14B node + 30% complex tickets on dedicated 70B node","Satisfies both CNY 120,000 cap (-1,500) and p95<=800ms SLA (740ms); requires product owner approval on FAQ routing split"

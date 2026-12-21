@@ -441,4 +441,95 @@ describe('CyberColleagueManagedExecutor', () => {
     await expect(executor.execute('继续执行。')).rejects.toThrow('执行子进程已退出')
     expect(executionSignal?.aborted).toBe(true)
   })
+
+  it('pins the dedicated execution model on existing managed agents and refuses silent drift', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cybercolleague-pinned-model-'))
+    temporaryRoots.push(root)
+    let pinnedModel: string | null = 'deepseek:deepseek-chat'
+    const managedAgent = {
+      id: 'managed-1',
+      type: 'claude-code',
+      name: 'CyberColleague',
+      model: 'kimi:kimi-k2',
+      accessiblePaths: [path.join(root, 'cybercolleague', 'tasks', 'task-1')],
+      allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'],
+      configuration: { cybercolleague_managed: true, permission_mode: 'acceptEdits' }
+    }
+    const updateAgent = vi.fn(async (_id: string, update: Record<string, unknown>) => ({
+      ...managedAgent,
+      ...update
+    }))
+    const createSession = vi.fn().mockResolvedValue({
+      id: 'session-pinned',
+      agentId: managedAgent.id,
+      agentType: 'claude-code'
+    })
+    const available = [
+      {
+        id: 'kimi:kimi-k2',
+        object: 'model',
+        created: 1,
+        name: 'Kimi K2',
+        owned_by: 'Kimi',
+        provider: 'kimi',
+        provider_model_id: 'kimi-k2',
+        provider_type: 'anthropic'
+      },
+      {
+        id: 'deepseek:deepseek-chat',
+        object: 'model',
+        created: 2,
+        name: 'DeepSeek V3',
+        owned_by: 'DeepSeek',
+        provider: 'deepseek',
+        provider_model_id: 'deepseek-chat',
+        provider_type: 'anthropic'
+      }
+    ]
+    const executor = new CyberColleagueManagedExecutor({
+      agents: {
+        listAgents: vi.fn().mockResolvedValue({ agents: [managedAgent], total: 1 }),
+        createAgent: vi.fn(),
+        updateAgent
+      } as never,
+      sessions: {
+        listSessions: vi.fn().mockResolvedValue({ sessions: [], total: 0 }),
+        createSession
+      } as never,
+      models: {
+        getModels: vi.fn().mockResolvedValue({ object: 'list', data: available })
+      } as never,
+      messages: {
+        createSessionMessage: vi.fn(async () => ({
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: 'text-delta', text: '已使用固定执行模型。' })
+              controller.close()
+            }
+          }),
+          completion: Promise.resolve({})
+        }))
+      } as never,
+      getPreferredModelId: () => 'kimi::kimi-k2',
+      getPinnedModelId: () => pinnedModel,
+      getWorkspaceRoot: () => root
+    })
+
+    const inspection = await executor.inspectExecutionModels()
+    expect(inspection.configured).toBe(true)
+    expect(inspection.selectedModelId).toBe('deepseek:deepseek-chat')
+    expect(inspection.pinnedModelId).toBe('deepseek:deepseek-chat')
+
+    await expect(executor.execute('执行任务。')).resolves.toBe('已使用固定执行模型。')
+    expect(updateAgent).toHaveBeenCalledWith(
+      'managed-1',
+      expect.objectContaining({ model: 'deepseek:deepseek-chat' })
+    )
+
+    pinnedModel = 'removed-provider:missing-model'
+    const drifted = await executor.inspectExecutionModels()
+    expect(drifted.configured).toBe(false)
+    expect(drifted.driftError).toContain('避免静默切换')
+    await expect(executor.execute('再次执行。')).rejects.toThrow('避免静默切换')
+  })
 })

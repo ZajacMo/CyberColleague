@@ -1,6 +1,6 @@
 [project]
 name = "cybercolleague"
-version = "0.1.0"
+version = "0.2.0"
 description = "Open-source desktop AI colleague that turns shared screen and bilingual voice kickoffs into verified, end-to-end work"
 readme = "README.md"
 requires-python = ">=3.10"

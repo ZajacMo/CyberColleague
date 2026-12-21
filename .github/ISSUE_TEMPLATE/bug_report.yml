@@ -1,0 +1,45 @@
+name: Bug Report
+description: Report a problem with desktop installers, screen/voice intake, conflict research, or task delivery
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11 / 10 (x64)
+        - macOS (Apple Silicon arm64)
+        - macOS (Intel x64)
+        - Linux (from source)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or Commit
+      placeholder: e.g. v0.2.0 installer or master commit hash
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did the issue occur?
+      options:
+        - App Startup / Quick Setup
+        - Stage 1 — Live Screen & Voice Intake
+        - Stage 2 — Deep Material Reading & Blocker Questions
+        - Stage 3 — Execution, Boundary Approval & Verification
+        - Built-in Sample Task
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened & steps to reproduce
+      description: Please do NOT paste real API keys or sensitive personal screenshots.
+      placeholder: |
+        1. Opened CyberColleague and configured...
+        2. Clicked Start New Task...
+        3. Expected ... but saw ...
+    validations:
+      required: true

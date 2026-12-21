@@ -1,6 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- **1-Key Quick Setup & Hot-Reloading Bridge (`setup_status`, `setup_configure`, `runtime_status`, `reload_runtime_config`)**: Configure screen/material understanding and bilingual Whisper voice transcription from one in-app card without manually editing `.env` files or restarting the desktop app.
+- **Visible, Switchable, No-Drift Execution Model Pinning**: Dedicated execution model picker directly in the workbench (`ManagedExecutor.inspectExecutionModels`), refusing silent fallback to unrelated providers when a pinned model is disabled.
+- **Zero-Key Reproducible Conflict-Audit Sample (`examples/conflict-audit-demo/` & `load_sample_task` / `resolve_sample_task`)**: 1-click guided walkthrough inside the workbench demonstrating cross-document conflict detection, single blocker clarification, and post-write verified local file delivery (`q4_cost_latency_audit.md`).
+- **Focused Product Shell Navigation**: Purified default desktop navigation to the AI Colleague Workbench and Deliverable Files (`cybercolleague`, `files`), hiding inherited generic chat-client clutter.
+- **Automated CI, Cross-Platform Release Installers & Community Docs**: Added GitHub Actions CI (`ci.yml`), automated Windows x64 (`.exe`) and macOS Apple Silicon (`.dmg` / `.zip`) release packaging (`release.yml`), `CONTRIBUTING.md`, `SECURITY.md`, and Issue/PR templates.
+- **Async Multiplexed Python Bridge, Windows Win32 Window Semantics & Hard Execution Boundary Guard**: Non-blocking JSON-RPC read paths, Win32 foreground window/document page probes, deterministic `executionBoundaryGuard.ts` tool interception, and disabled inherited upstream telemetry (`upstreamBoundary.ts`).
+
+### Previous Unreleased Notes
 
 ### Added
 

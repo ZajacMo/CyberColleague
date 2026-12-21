@@ -1,0 +1,19 @@
+name: Feature or Scenario Proposal
+description: Propose a user workflow improvement, model preset, or reproducible handoff scenario
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What user handoff or delivery problem does this solve?
+      description: Describe what the user shows/says and what deliverable they expect back.
+      placeholder: e.g. When comparing a PDF spec and an Excel budget table, I want CyberColleague to...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed UX or technical approach
+      placeholder: Keep orchestration backstage where possible; describe how this fits the 3-stage colleague workflow.
+    validations:
+      required: false

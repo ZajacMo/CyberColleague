@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-bridge:
+    name: Python Core & Bridge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system audio dependency
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libportaudio2
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --extra dev --extra voice
+
+      - name: Lint with Ruff
+        run: uv run ruff check cybercolleague scripts
+
+      - name: Check formatting with Ruff
+        run: uv run ruff format --check cybercolleague scripts
+
+      - name: Run Python test suite
+        run: uv run pytest -q
+
+  desktop-workbench:
+    name: Desktop Workbench & Docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system audio dependency for bridge integration tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libportaudio2
+
+      - name: Set up uv & Python bridge venv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync Python bridge environment
+        run: |
+          uv python install 3.12
+          uv sync --extra dev --extra voice
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: stage3-app/pnpm-lock.yaml
+
+      - name: Install desktop dependencies
+        working-directory: stage3-app
+        run: |
+          cp -n .env.example .env || true
+          pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        working-directory: stage3-app
+        run: pnpm run packages:build
+
+      - name: Validate i18n & documentation links
+        working-directory: stage3-app
+        run: |
+          pnpm run i18n:check
+          pnpm run docs:check-links
+
+      - name: Typecheck desktop app
+        working-directory: stage3-app
+        run: pnpm run typecheck
+
+      - name: Run CyberColleague main & integration tests
+        working-directory: stage3-app
+        run: >-
+          pnpm exec vitest run --project main
+          src/main/services/cybercolleague
+          src/main/services/__tests__/CyberColleagueService.test.ts
+          src/main/services/__tests__/CyberColleagueService.integration.test.ts
+          src/main/mcpServers/__tests__/cybercolleague.test.ts
+          src/main/mcpServers/__tests__/cybercolleagueReadiness.test.ts
+          src/main/mcpServers/__tests__/cybercolleagueScreenCapture.test.ts
+          src/main/services/agents/services/claudecode/__tests__/cybercolleagueExecutionTracker.test.ts
+
+      - name: Run CyberColleague renderer tests
+        working-directory: stage3-app
+        run: >-
+          pnpm exec vitest run --project renderer
+          src/renderer/config/__tests__/cybercolleagueNavigation.test.ts
+          src/renderer/pages/settings/CyberColleagueSettings.test.tsx
+          src/renderer/pages/settings/CyberColleagueWorkbench.test.tsx
+          src/renderer/pages/settings/CyberColleagueConversation.test.tsx
+          src/renderer/pages/settings/CyberColleaguePermissionPrompt.test.tsx
+          src/renderer/pages/settings/CyberColleagueVoiceQuestion.test.tsx
+
+      - name: Check website showcase script syntax
+        run: node --check website/app.js

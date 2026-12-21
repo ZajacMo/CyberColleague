@@ -88,10 +88,18 @@ export function resolveBridgeStateDir(): string {
   return process.env.CYBERCOLLEAGUE_STATE_DIR || application.getPath('feature.cybercolleague.state')
 }
 
+export function resolveRuntimeConfigFile(): string {
+  return path.join(resolveBridgeStateDir(), 'runtime-config.json')
+}
+
+export function resolvePrivateRuntimeEnvFile(): string {
+  return path.join(resolveBridgeStateDir(), 'runtime.env')
+}
+
 export function resolveBridgeEnvFile(cwd: string = resolveBridgeCwd()): string {
   if (process.env.CYBERCOLLEAGUE_ENV_FILE) return process.env.CYBERCOLLEAGUE_ENV_FILE
 
-  const privateEnv = path.join(resolveBridgeStateDir(), 'runtime.env')
+  const privateEnv = resolvePrivateRuntimeEnvFile()
   return existsSync(privateEnv) ? privateEnv : path.join(cwd, '.env')
 }
 
@@ -109,6 +117,7 @@ type ManagedExecutor = {
   ): Promise<string>
   beginTask?: (taskId?: string) => void
   cancel?: () => boolean
+  inspectExecutionModels?: () => Promise<unknown>
 }
 
 type IntakeExecutionState = {
@@ -233,7 +242,8 @@ export class CyberColleagueService extends BaseService {
   }
 
   private async startDoubaoVoice(sender: WebContents): Promise<boolean> {
-    const apiKey = process.env.CYBERCOLLEAGUE_DOUBAO_API_KEY?.trim()
+    const envMap = await readDotEnvMap(resolvePrivateRuntimeEnvFile())
+    const apiKey = (process.env.CYBERCOLLEAGUE_DOUBAO_API_KEY || envMap.CYBERCOLLEAGUE_DOUBAO_API_KEY || '').trim()
     if (!apiKey) return false
     if (this.doubao) throw new Error('已有一个豆包实时语音会话。')
 
@@ -351,6 +361,8 @@ export class CyberColleagueService extends BaseService {
         env: {
           ...process.env,
           PYTHONUNBUFFERED: '1',
+          PYTHONUTF8: '1',
+          PYTHONIOENCODING: 'utf-8',
           CYBERCOLLEAGUE_ENV_FILE: resolveBridgeEnvFile(cwd)
         }
       })
@@ -388,6 +400,10 @@ export class CyberColleagueService extends BaseService {
   }
 
   request(method: string, params?: unknown, sessionKey?: string): Promise<unknown> {
+    if (method === 'setup_status') return this.getSetupStatus()
+    if (method === 'setup_configure') return this.configureSetup(params)
+    if (method === 'sample_task_load') return this.loadSampleTask(params, sessionKey)
+    if (method === 'sample_task_resolve') return this.resolveSampleTask(params, sessionKey)
     if (method === 'desktop_capture_test') return this.testDesktopCapture(sessionKey)
     if (method === 'desktop_frame_ingest') return this.ingestSharedDesktopFrame(params, sessionKey)
     if (method === 'voice_capture_chunk') return this.ingestMicrophoneAudio(params, sessionKey, 'voice_capture_chunk')
@@ -406,6 +422,155 @@ export class CyberColleagueService extends BaseService {
       this.managedExecutor.beginTask?.()
     }
     return this.send(method, params, undefined, sessionKey)
+  }
+
+  private async getSetupStatus(): Promise<Record<string, unknown>> {
+    let bridgeReady = false
+    let runtimeStatus: Record<string, unknown> = {}
+    try {
+      const response = await this.send('runtime_status')
+      bridgeReady = true
+      if (isRecord(response)) runtimeStatus = response
+    } catch {
+      bridgeReady = false
+    }
+
+    const privateEnv = await readDotEnvMap(resolvePrivateRuntimeEnvFile())
+    const hasDoubao = Boolean(
+      (process.env.CYBERCOLLEAGUE_DOUBAO_API_KEY || privateEnv.CYBERCOLLEAGUE_DOUBAO_API_KEY || '').trim()
+    )
+    const intakeLlm = isRecord(runtimeStatus.intake_llm) ? runtimeStatus.intake_llm : {}
+    const voiceAsr = isRecord(runtimeStatus.voice_asr) ? runtimeStatus.voice_asr : {}
+
+    let executionInspection: Record<string, unknown> = {
+      configured: false,
+      selectedModelId: '',
+      selectedDisplayName: '',
+      pinnedModelId: null,
+      driftError: '',
+      availableModels: []
+    }
+    try {
+      const inspected = await this.managedExecutor.inspectExecutionModels?.()
+      if (isRecord(inspected)) executionInspection = inspected
+    } catch {
+      // Keep setup status non-fatal even when provider service is still warming up.
+    }
+
+    return {
+      bridge_ready: bridgeReady,
+      intake_model: {
+        configured: Boolean(intakeLlm.configured),
+        provider: typeof intakeLlm.provider === 'string' ? intakeLlm.provider : '',
+        model: typeof intakeLlm.model === 'string' ? intakeLlm.model : '',
+        base_url: typeof intakeLlm.base_url === 'string' ? intakeLlm.base_url : ''
+      },
+      voice_input: {
+        configured: Boolean(hasDoubao || voiceAsr.configured),
+        mode: hasDoubao ? 'doubao_realtime' : voiceAsr.configured ? 'cloud_whisper' : 'unconfigured',
+        model: hasDoubao ? 'Doubao-Seeduplex' : typeof voiceAsr.model === 'string' ? voiceAsr.model : ''
+      },
+      execution_model: executionInspection
+    }
+  }
+
+  private async configureSetup(params: unknown): Promise<Record<string, unknown>> {
+    const payload = isRecord(params) ? params : {}
+    const stateDir = resolveBridgeStateDir()
+    await mkdir(stateDir, { recursive: true, mode: 0o700 })
+
+    if ('executionModelId' in payload) {
+      const pinned = typeof payload.executionModelId === 'string' ? payload.executionModelId.trim() : ''
+      const configPath = resolveRuntimeConfigFile()
+      const tempConfigPath = `${configPath}.${process.pid}.tmp`
+      await writeFile(
+        tempConfigPath,
+        JSON.stringify({ executionModelId: pinned || null }, null, 2),
+        { encoding: 'utf8', mode: 0o600 }
+      )
+      await rename(tempConfigPath, configPath)
+    }
+
+    const preset = typeof payload.preset === 'string' ? payload.preset.trim().toLowerCase() : ''
+    const apiKey = typeof payload.apiKey === 'string' ? payload.apiKey.trim() : ''
+    const baseUrl = typeof payload.baseUrl === 'string' ? payload.baseUrl.trim() : ''
+    const intakeModel = typeof payload.intakeModel === 'string' ? payload.intakeModel.trim() : ''
+    const asrApiKey = typeof payload.asrApiKey === 'string' ? payload.asrApiKey.trim() : ''
+    const asrBaseUrl = typeof payload.asrBaseUrl === 'string' ? payload.asrBaseUrl.trim() : ''
+    const asrModel = typeof payload.asrModel === 'string' ? payload.asrModel.trim() : ''
+    const doubaoApiKey = typeof payload.doubaoApiKey === 'string' ? payload.doubaoApiKey.trim() : ''
+
+    if (apiKey || asrApiKey || doubaoApiKey) {
+      const envPath = resolvePrivateRuntimeEnvFile()
+      const existing = await readDotEnvMap(envPath)
+      if (apiKey) {
+        if (preset === 'kimi') {
+          existing.LLM_PROVIDER = 'kimi'
+          existing.KIMI_API_KEY = apiKey
+          existing.LLM_BASE_URL = baseUrl || 'https://api.kimi.com/coding/v1'
+          existing.LLM_MODEL = intakeModel || 'kimi-for-coding'
+        } else if (preset === 'openai') {
+          existing.LLM_PROVIDER = 'openai'
+          existing.LLM_OPENAI_API_KEY = apiKey
+          existing.LLM_OPENAI_BASE_URL = baseUrl || 'https://api.openai.com/v1'
+          existing.LLM_OPENAI_MODEL = intakeModel || 'gpt-4o'
+          existing.ASR_PROVIDER = 'openai'
+          existing.ASR_API_KEY = asrApiKey || apiKey
+          existing.ASR_BASE_URL = asrBaseUrl || baseUrl || 'https://api.openai.com/v1'
+          existing.ASR_MODEL = asrModel || 'whisper-1'
+        } else {
+          existing.LLM_PROVIDER = 'openai'
+          existing.LLM_OPENAI_API_KEY = apiKey
+          existing.LLM_OPENAI_BASE_URL = baseUrl || 'https://api.groq.com/openai/v1'
+          existing.LLM_OPENAI_MODEL = intakeModel || 'meta-llama/llama-4-scout-17b-16e-instruct'
+          existing.ASR_PROVIDER = 'openai'
+          existing.ASR_API_KEY = asrApiKey || apiKey
+          existing.ASR_BASE_URL = asrBaseUrl || baseUrl || 'https://api.groq.com/openai/v1'
+          existing.ASR_MODEL = asrModel || 'whisper-large-v3'
+        }
+      }
+      if (asrApiKey && (!apiKey || preset === 'kimi')) {
+        existing.ASR_PROVIDER = 'openai'
+        existing.ASR_API_KEY = asrApiKey
+        existing.ASR_BASE_URL = asrBaseUrl || 'https://api.groq.com/openai/v1'
+        existing.ASR_MODEL = asrModel || 'whisper-large-v3'
+      }
+      if (doubaoApiKey) {
+        existing.CYBERCOLLEAGUE_DOUBAO_API_KEY = doubaoApiKey
+      }
+      const tempEnvPath = `${envPath}.${process.pid}.tmp`
+      await writeFile(tempEnvPath, serializeDotEnvMap(existing), { encoding: 'utf8', mode: 0o600 })
+      await rename(tempEnvPath, envPath)
+      await this.send('reload_runtime_config', { env_file: envPath }).catch((error) => {
+        logger.warn('Could not hot-reload Python bridge settings after setup_configure', {
+          error: error instanceof Error ? error.message : String(error)
+        })
+      })
+    }
+
+    return await this.getSetupStatus()
+  }
+
+  private async loadSampleTask(params: unknown, sessionKey?: string): Promise<unknown> {
+    this.cancelIntakeExecution()
+    this.managedExecutor.beginTask?.()
+    const payload = isRecord(params) ? params : {}
+    const locale = typeof payload.locale === 'string' && payload.locale.trim() ? payload.locale.trim() : 'zh'
+    const sampleDir = path.join(resolveBridgeCwd(), 'examples', 'conflict-audit-demo')
+    return await this.send('load_sample_task', { locale, sample_dir: sampleDir }, undefined, sessionKey)
+  }
+
+  private async resolveSampleTask(params: unknown, sessionKey?: string): Promise<unknown> {
+    const payload = isRecord(params) ? params : {}
+    const choice = typeof payload.choice === 'string' && payload.choice.trim() ? payload.choice.trim() : 'hybrid'
+    const locale = typeof payload.locale === 'string' && payload.locale.trim() ? payload.locale.trim() : 'zh'
+    const outputDir = path.join(resolveBridgeStateDir(), 'sample-deliverables')
+    return await this.send(
+      'resolve_sample_task',
+      { choice, locale, output_dir: outputDir },
+      undefined,
+      sessionKey
+    )
   }
 
   private finalizeIntake(params: unknown, sessionKey?: string): Promise<unknown> {
@@ -1187,4 +1352,34 @@ function toError(error: unknown): Error {
   }
 
   return new Error(JSON.stringify(error))
+}
+
+async function readDotEnvMap(filePath: string): Promise<Record<string, string>> {
+  try {
+    const raw = await readFile(filePath, 'utf8')
+    const result: Record<string, string> = {}
+    for (const rawLine of raw.split(/\r?\n/)) {
+      const line = rawLine.trim()
+      if (!line || line.startsWith('#')) continue
+      const eqIndex = line.indexOf('=')
+      if (eqIndex <= 0) continue
+      const key = line.slice(0, eqIndex).trim()
+      if (!/^[A-Z0-9_]+$/i.test(key)) continue
+      let value = line.slice(eqIndex + 1).trim()
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1)
+      }
+      result[key] = value
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+function serializeDotEnvMap(values: Record<string, string>): string {
+  const lines = Object.entries(values)
+    .filter(([key, value]) => /^[A-Z0-9_]+$/i.test(key) && typeof value === 'string')
+    .map(([key, value]) => `${key}=${value.replace(/[\r\n]+/g, ' ').trim()}`)
+  return `${lines.join('\n')}\n`
 }

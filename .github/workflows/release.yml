@@ -1,0 +1,147 @@
+name: Release Desktop Installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Optional release tag to attach artifacts to (leave empty for build-only test)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  package-desktop:
+    name: Package (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64
+            os: windows-latest
+            artifact_name: installers-windows-x64
+            target_flag: --win --x64
+          - label: macOS Apple Silicon (arm64)
+            os: macos-latest
+            artifact_name: installers-macos-arm64
+            target_flag: --mac --arm64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Build standalone Python bridge runtime
+        shell: bash
+        run: |
+          uv python install 3.12
+          uv sync --extra dev --extra voice
+          uv run python scripts/build_bridge_runtime.py
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: stage3-app/pnpm-lock.yaml
+
+      - name: Install desktop dependencies & build app bundles
+        working-directory: stage3-app
+        shell: bash
+        run: |
+          cp -n .env.example .env || true
+          pnpm install --frozen-lockfile
+          pnpm run packages:build
+          pnpm run build
+
+      - name: Package desktop installers with Electron Builder
+        working-directory: stage3-app
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm exec electron-builder ${{ matrix.target_flag }} --publish never
+
+      - name: Verify packaged bridge & signature
+        working-directory: stage3-app
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            codesign --force --deep --sign - dist/mac-arm64/CyberColleague.app
+            codesign --verify --deep --strict dist/mac-arm64/CyberColleague.app
+            ./dist/mac-arm64/CyberColleague.app/Contents/Resources/cybercolleague-runtime/cybercolleague-bridge <<< '{"id":1,"method":"ping","params":{}}'
+          else
+            node -e "
+              const { smokeBridge } = require('./scripts/smoke-packaged-app.js') || {};
+              const { spawnSync } = require('node:child_process');
+              const res = spawnSync('dist/win-unpacked/resources/cybercolleague-runtime/cybercolleague-bridge.exe', [], {
+                encoding: 'utf8',
+                input: JSON.stringify({ id: 'ci-smoke', method: 'ping', params: {} }) + '\n'
+              });
+              if (res.status !== 0) throw new Error(res.stderr || 'Bridge exited non-zero');
+              const parsed = JSON.parse(res.stdout.trim());
+              if (!parsed.ok || !parsed.result?.pong) throw new Error('Invalid pong: ' + res.stdout);
+              console.log('Verified packaged Windows bridge:', parsed);
+            "
+          fi
+
+      - name: Collect release installer files
+        working-directory: stage3-app
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          find dist -maxdepth 1 -type f \( -name "CyberColleague-*.exe" -o -name "CyberColleague-*.dmg" -o -name "CyberColleague-*.zip" \) -exec cp -v {} release-assets/ \;
+          ls -lh release-assets
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: stage3-app/release-assets/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: package-desktop
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag_name != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all platform installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-downloads
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        working-directory: release-downloads
+        run: |
+          sha256sum CyberColleague-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+          name: CyberColleague ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
+          draft: false
+          prerelease: ${{ contains(github.ref_name, 'beta') || contains(inputs.tag_name, 'beta') }}
+          generate_release_notes: true
+          files: |
+            release-downloads/CyberColleague-*
+            release-downloads/SHA256SUMS.txt

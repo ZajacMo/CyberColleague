@@ -72,3 +72,16 @@ Windows 生产构建和 bridge 打包通过。新版窗口可启动并通过 IPC
 - Python：`uv run pytest -q` **515 passed**；`uv run ruff check cybercolleague scripts` **All checks passed!**；`uv run ruff format --check cybercolleague scripts` **91 files already formatted**。
 - `stage3-app`：`corepack pnpm install --frozen-lockfile` 与 4 个内部工作区包构建通过；TypeScript 类型检查（`tsconfig.node.json`、`tsconfig.web.json`、`@cherrystudio/ai-core`）全部通过；main Vitest 10 个文件（**85 passed**，含真实 Python bridge 集成测试与新边界/隔离测试）；renderer Vitest 6 个文件（**44 passed**）。
 - 本轮未执行新的 Windows 安装包打包或真人语音/共享屏幕联调。
+
+## 开源高星化工程与体验闭环（2026-12-22 · v0.2.0）
+
+1. **单密钥热重载快速配置与专用执行模型防漂移锁定**
+   - `cybercolleague/config.py` 新增 `reload_settings()`，`cybercolleague/workflow/sample_handoff.py` 与 `cybercolleague/bridge.py` 新增只读自检 `runtime_status` 及免重启热重载 `reload_runtime_config`（保持 `python -S` 标准库冷启动兼容）。
+   - `stage3-app/src/main/services/cybercolleague/ManagedExecutor.ts` 新增 `inspectExecutionModels()` 与 `getPinnedModelId`，在已有托管 Agent 会话上同步专用执行模型，并在指定模型失效时拒绝静默漂移到其他厂商模型。
+   - `stage3-app/src/main/services/CyberColleagueService.ts` 与 `stage3-app/src/renderer/pages/settings/CyberColleagueSetupCard.tsx` 提供工作台内单密钥快速配置（Groq / OpenAI / Kimi + 可选豆包实时语音，以 `0600` 权限原子写入本地 `runtime.env`）。
+2. **零密钥内置冲突核对样例与桌面壳层提纯**
+   - 新增 [`examples/conflict-audit-demo/`](../examples/conflict-audit-demo/README.md)（`q4_launch_plan.md` 与 `vendor_quote_sheet.csv`），并在工作台空状态内置一键体验 `load_sample_task` / `resolve_sample_task`，真实落盘并校验 `q4_cost_latency_audit.md`。
+   - `stage3-app/src/renderer/config/cybercolleagueNavigation.ts` 将默认导航聚焦为 `['cybercolleague', 'files']`，移除传统聊天客户端冗余标签页。
+3. **README 用户交付视角重构、真机动态实录与跨平台自动发行基建**
+   - 重写 [`README.md`](../README.md) 与 [`README.zh-CN.md`](../README.zh-CN.md)，嵌入打包版桌面端真实运行采集的动态演示 `docs/assets/live-workbench-demo.gif`，并同步更新 `website/` 下载入口。
+   - 新增 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)、[`.github/workflows/release.yml`](../.github/workflows/release.yml)（自动打包并校验 Windows x64 `.exe` 与 macOS arm64 `.dmg` / `.zip`）、[`CONTRIBUTING.md`](../CONTRIBUTING.md)、[`SECURITY.md`](../SECURITY.md) 与 Issue / PR 模板。

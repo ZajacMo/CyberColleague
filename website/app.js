@@ -16,8 +16,10 @@
       'hero.title': 'Brief it like a real colleague. Get back verified, finished work.',
       'hero.subtitle':
         'Stop screenshotting, copy-pasting, and babysitting prompts. Share your screen and talk through your files—CyberColleague reads every source in full, asks only when a real decision matters, completes the work locally, and checks its own output before handing it back.',
-      'hero.ctaPrimary': 'See a Real Delivery',
+      'hero.ctaDownload': 'Download for Windows & macOS',
+      'hero.ctaPrimary': 'Try Interactive Preview',
       'hero.ctaSecondary': 'View on GitHub',
+      'liveCapture.summary': 'Real Desktop App Recording: 1-Key Setup → Conflict Caught → Verified Local File',
       'wb.subtitle': 'From a 2-Minute Briefing to Verified Files',
       'wb.connected': 'Local Workspace · Every Step Traceable',
       'wb.tabIntake': 'Show & Talk (Briefing)',
@@ -140,8 +142,10 @@
       'hero.title': '像给真人同事交接一样讲清任务，直接拿到验算过的交付成果。',
       'hero.subtitle':
         '不用截屏拼贴资料，也不用写几百字提示词。共享桌面边翻文档边口述，它会自己读完全文、在关键分歧处带证据找你拍板、在本地把活干完，并逐项核验无误后再交卷。',
-      'hero.ctaPrimary': '看看它怎么交付任务',
+      'hero.ctaDownload': '下载客户端（Windows & macOS）',
+      'hero.ctaPrimary': '体验交互式交付预览',
       'hero.ctaSecondary': '查看 GitHub 仓库',
+      'liveCapture.summary': '真实桌面客户端实录：单密钥配置 → 揪出跨表冲突 → 本地验算交付',
       'wb.subtitle': '从 2 分钟口头交接到成品交付',
       'wb.connected': '本地项目进行中 · 来源全程可查',
       'wb.tabIntake': '边看边讲（交接）',

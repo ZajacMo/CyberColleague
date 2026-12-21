@@ -150,7 +150,15 @@ vi.mock('react-i18next', async (importOriginal) => {
     'settings.cyberColleague.voiceSupplementStarting': '正在打开麦克风',
     'settings.cyberColleague.voiceSupplementTranscribing': '正在识别语音补充',
     'settings.cyberColleague.voiceSegmentsCollected': '已收集 {{count}} 段',
-    'settings.cyberColleague.voiceTranscriptEmpty': '这次没有识别到语音内容，请确认麦克风后重新开始。'
+    'settings.cyberColleague.voiceTranscriptEmpty': '这次没有识别到语音内容，请确认麦克风后重新开始。',
+    'settings.cyberColleague.sample.loadButton': '体验冲突核对样例',
+    'settings.cyberColleague.sample.choiceHybrid': '采用混合路由方案（¥118,500 / 740 ms）',
+    'settings.cyberColleague.sample.verifiedLabel': '已生成并通过本地自检：',
+    'settings.cyberColleague.setup.apiKeyLabel': 'API 密钥',
+    'settings.cyberColleague.setup.executionPickerLabel': '专用执行模型',
+    'settings.cyberColleague.setup.intakeMissing': '读屏理解：待配置密钥',
+    'settings.cyberColleague.setup.intakeReady': '读屏理解：{{model}}',
+    'settings.cyberColleague.setup.saveApplyButton': '保存并立即生效'
   }
   const t = (key: string, values?: Record<string, unknown>) => {
     let message = messages[key] || key
@@ -1385,5 +1393,127 @@ describe('CyberColleagueSettings', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('Error invoking remote method')
     fireEvent.click(screen.getByRole('button', { name: '配置模型服务' }))
     expect(navigate).toHaveBeenCalledWith({ to: '/settings/provider' })
+  })
+
+  it('supports one-click sample conflict handoff and one-key setup without manual env editing', async () => {
+    let configured = false
+    request.mockImplementation((method: string, params?: Record<string, unknown>) => {
+      if (method === 'ping') return Promise.resolve({ pong: true })
+      if (method === 'intake_execution_status') return Promise.resolve({ status: 'idle' })
+      if (method === 'setup_status') {
+        return Promise.resolve({
+          bridge_ready: true,
+          intake_model: {
+            configured,
+            provider: 'openai',
+            model: configured ? 'llama-4-scout' : '',
+            base_url: 'https://api.groq.com/openai/v1'
+          },
+          voice_input: {
+            configured,
+            mode: configured ? 'cloud_whisper' : 'unconfigured',
+            model: configured ? 'whisper-large-v3' : ''
+          },
+          execution_model: {
+            configured: true,
+            selectedModelId: 'deepseek:deepseek-chat',
+            selectedDisplayName: 'DeepSeek · V3',
+            pinnedModelId: null,
+            driftError: '',
+            availableModels: [
+              { id: 'deepseek:deepseek-chat', displayName: 'DeepSeek · V3', provider: 'deepseek' },
+              { id: 'kimi:kimi-k2', displayName: 'Kimi · K2', provider: 'kimi' }
+            ]
+          }
+        })
+      }
+      if (method === 'setup_configure') {
+        configured = true
+        return Promise.resolve({
+          bridge_ready: true,
+          intake_model: {
+            configured: true,
+            provider: 'openai',
+            model: 'llama-4-scout',
+            base_url: 'https://api.groq.com/openai/v1'
+          },
+          voice_input: {
+            configured: true,
+            mode: 'cloud_whisper',
+            model: 'whisper-large-v3'
+          },
+          execution_model: {
+            configured: true,
+            selectedModelId: String(params?.executionModelId || 'deepseek:deepseek-chat'),
+            selectedDisplayName: 'Kimi · K2',
+            pinnedModelId: String(params?.executionModelId || '') || null,
+            driftError: '',
+            availableModels: [
+              { id: 'deepseek:deepseek-chat', displayName: 'DeepSeek · V3', provider: 'deepseek' },
+              { id: 'kimi:kimi-k2', displayName: 'Kimi · K2', provider: 'kimi' }
+            ]
+          }
+        })
+      }
+      if (method === 'sample_task_load') {
+        activeOverview = {
+          ...populatedOverview(),
+          goal: '核对 Q4 上线方案与报价单红线',
+          current_phase: 'deep_research',
+          open_questions: ['应按混合路由还是独享版定稿？'],
+          deep_questions: ['应按混合路由还是独享版定稿？'],
+          materials: [
+            { id: 'm1', title: 'q4_launch_plan.md', source: 'document' },
+            { id: 'm2', title: 'vendor_quote_sheet.csv', source: 'spreadsheet' }
+          ]
+        }
+        return Promise.resolve(activeOverview)
+      }
+      if (method === 'sample_task_resolve') {
+        activeOverview = {
+          ...activeOverview,
+          current_phase: 'execution',
+          task_status: 'DELIVERED',
+          open_questions: [],
+          deep_questions: [],
+          sample_delivery: {
+            artifact_path: '/tmp/sample-deliverables/q4_cost_latency_audit.md',
+            verified: true
+          }
+        }
+        return Promise.resolve(activeOverview)
+      }
+      return Promise.resolve(activeOverview)
+    })
+
+    render(<CyberColleagueSettings />)
+
+    expect(await screen.findByText('读屏理解：待配置密钥')).toBeInTheDocument()
+    const keyInput = await screen.findByLabelText('API 密钥')
+    fireEvent.change(keyInput, { target: { value: 'gsk_sample_key' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存并立即生效' }))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'setup_configure',
+        expect.objectContaining({ preset: 'groq', apiKey: 'gsk_sample_key' }),
+        'desktop:primary'
+      )
+    )
+    expect(await screen.findByText('读屏理解：llama-4-scout')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '体验冲突核对样例' }))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('sample_task_load', { locale: 'zh' }, 'desktop:primary')
+    )
+    const hybridButton = await screen.findByRole('button', { name: '采用混合路由方案（¥118,500 / 740 ms）' })
+    fireEvent.click(hybridButton)
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        'sample_task_resolve',
+        { choice: 'hybrid', locale: 'zh' },
+        'desktop:primary'
+      )
+    )
+    expect(await screen.findByText('/tmp/sample-deliverables/q4_cost_latency_audit.md')).toBeInTheDocument()
   })
 })

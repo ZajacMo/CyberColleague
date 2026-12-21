@@ -8,7 +8,7 @@
   "author": "CyberColleague Team",
   "homepage": "https://zajacmo.github.io/CyberColleague/",
   "engines": {
-    "node": ">=24.11.1"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "start": "electron-vite preview",

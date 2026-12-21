@@ -50,3 +50,11 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     env_file = os.environ.get("CYBERCOLLEAGUE_ENV_FILE", ".env").strip() or ".env"
     return Settings(_env_file=env_file)
+
+
+def reload_settings(env_file: str | None = None) -> Settings:
+    """Reload settings from disk without restarting the bridge process."""
+    if env_file is not None and env_file.strip():
+        os.environ["CYBERCOLLEAGUE_ENV_FILE"] = env_file.strip()
+    get_settings.cache_clear()
+    return get_settings()

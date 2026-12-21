@@ -47,12 +47,28 @@ type MessageOrchestrator = {
 }
 type MessageOrchestratorResolver = MessageOrchestrator | (() => MessageOrchestrator | Promise<MessageOrchestrator>)
 
+export type ExecutionModelOption = {
+  id: string
+  displayName: string
+  provider: string
+}
+
+export type ExecutionModelInspection = {
+  configured: boolean
+  selectedModelId: string
+  selectedDisplayName: string
+  pinnedModelId: string | null
+  driftError: string
+  availableModels: ExecutionModelOption[]
+}
+
 export type ManagedExecutorDependencies = {
   agents: AgentStore
   sessions: SessionStore
   models: ModelCatalog
   messages: MessageOrchestratorResolver
   getPreferredModelId: () => string | null
+  getPinnedModelId?: () => string | null | Promise<string | null>
   getWorkspaceRoot: () => string
 }
 
@@ -72,11 +88,13 @@ const defaultDependencies: ManagedExecutorDependencies = {
   messages: async () =>
     (await import('@main/services/agents/services/SessionMessageOrchestrator')).sessionMessageOrchestrator,
   getPreferredModelId: () => application.get('PreferenceService').get('chat.default_model_id') ?? null,
+  getPinnedModelId: () => readPinnedExecutionModelFromDisk(),
   getWorkspaceRoot: () => application.getPath('feature.agents.workspaces')
 }
 
 export class CyberColleagueManagedExecutor {
   private activeSession: AgentSessionEntity | null = null
+  private activeSessionModelId: string | null = null
   private activeAbortController: AbortController | null = null
   private freshSessionPending = false
   private taskWorkspaceId: string = randomUUID()
@@ -86,6 +104,7 @@ export class CyberColleagueManagedExecutor {
   beginTask(taskId?: string): void {
     this.cancel()
     this.activeSession = null
+    this.activeSessionModelId = null
     this.freshSessionPending = true
     this.taskWorkspaceId = safeTaskWorkspaceId(taskId)
   }
@@ -168,6 +187,13 @@ export class CyberColleagueManagedExecutor {
   }
 
   private async ensureSession(forceNew: boolean): Promise<AgentSessionEntity> {
+    const pinnedModelId = ((await this.dependencies.getPinnedModelId?.()) ?? '').trim() || null
+    if (pinnedModelId) {
+      const pinnedModel = await this.resolveModel()
+      if (this.activeSession && this.activeSessionModelId && this.activeSessionModelId !== pinnedModel.id) {
+        this.activeSession = null
+      }
+    }
     if (this.activeSession && !forceNew) return this.activeSession
 
     const { agents } = await this.dependencies.agents.listAgents({ limit: 500 })
@@ -183,6 +209,7 @@ export class CyberColleagueManagedExecutor {
       const { sessions } = await this.dependencies.sessions.listSessions(managedAgent.id, { limit: 1 })
       if (sessions[0]) {
         this.activeSession = sessions[0]
+        this.activeSessionModelId = managedAgent.model ?? null
         return sessions[0]
       }
     }
@@ -194,6 +221,7 @@ export class CyberColleagueManagedExecutor {
       throw new Error('CyberColleague 无法创建内部执行会话。')
     }
     this.activeSession = session
+    this.activeSessionModelId = managedAgent.model ?? null
     return session
   }
 
@@ -223,7 +251,22 @@ export class CyberColleagueManagedExecutor {
     const configuration = (agent.configuration as Record<string, unknown> | undefined) ?? {}
     const allowedTools = Array.from(new Set([...(agent.allowedTools ?? []), ...MANAGED_ALLOWED_TOOLS]))
     const workspacePath = this.currentTaskWorkspacePath()
+    const pinnedModelId = ((await this.dependencies.getPinnedModelId?.()) ?? '').trim() || null
+    const preferredModelId = this.dependencies.getPreferredModelId()?.trim() || null
+    let targetModelId: string | undefined
+    if (pinnedModelId) {
+      targetModelId = (await this.resolveModel()).id
+    } else if (preferredModelId) {
+      const response = await this.dependencies.models.getModels({ providerType: 'anthropic', offset: 0, limit: 500 })
+      if (response?.data?.length) {
+        const matched = findModelCandidate(response.data, preferredModelId)
+        if (matched) targetModelId = matched.id
+      }
+    }
+
+    const modelChanged = Boolean(targetModelId && agent.model !== targetModelId)
     const alreadyCurrent =
+      !modelChanged &&
       configuration.permission_mode === 'acceptEdits' &&
       agent.instructions === MANAGED_INSTRUCTIONS &&
       agent.accessiblePaths?.length === 1 &&
@@ -232,7 +275,11 @@ export class CyberColleagueManagedExecutor {
     if (alreadyCurrent || !this.dependencies.agents.updateAgent) return agent
 
     await fs.mkdir(workspacePath, { recursive: true })
+    if (modelChanged) {
+      this.activeSession = null
+    }
     const updated = await this.dependencies.agents.updateAgent(agent.id, {
+      ...(targetModelId ? { model: targetModelId } : {}),
       instructions: MANAGED_INSTRUCTIONS,
       accessiblePaths: [workspacePath],
       allowedTools,
@@ -250,26 +297,129 @@ export class CyberColleagueManagedExecutor {
     return path.join(this.dependencies.getWorkspaceRoot(), 'cybercolleague', 'tasks', this.taskWorkspaceId)
   }
 
+  async inspectExecutionModels(): Promise<ExecutionModelInspection> {
+    const response = await this.dependencies.models.getModels({ providerType: 'anthropic', offset: 0, limit: 500 })
+    const list = response?.data ?? []
+    const availableModels: ExecutionModelOption[] = list.map((model) => ({
+      id: model.id,
+      displayName: formatModelDisplayName(model),
+      provider: model.provider ?? ''
+    }))
+    const pinnedModelId = ((await this.dependencies.getPinnedModelId?.()) ?? '').trim() || null
+
+    if (list.length === 0) {
+      return {
+        configured: false,
+        selectedModelId: pinnedModelId ?? '',
+        selectedDisplayName: '',
+        pinnedModelId,
+        driftError: '',
+        availableModels
+      }
+    }
+
+    if (pinnedModelId) {
+      const pinnedMatch = findModelCandidate(list, pinnedModelId)
+      if (!pinnedMatch) {
+        return {
+          configured: false,
+          selectedModelId: pinnedModelId,
+          selectedDisplayName: pinnedModelId,
+          pinnedModelId,
+          driftError: buildPinnedModelDriftMessage(pinnedModelId),
+          availableModels
+        }
+      }
+      return {
+        configured: true,
+        selectedModelId: pinnedMatch.id,
+        selectedDisplayName: formatModelDisplayName(pinnedMatch),
+        pinnedModelId: pinnedMatch.id,
+        driftError: '',
+        availableModels
+      }
+    }
+
+    const preferred = this.dependencies.getPreferredModelId()
+    const selected = (preferred && findModelCandidate(list, preferred)) || list[0]
+    return {
+      configured: true,
+      selectedModelId: selected.id,
+      selectedDisplayName: formatModelDisplayName(selected),
+      pinnedModelId: null,
+      driftError: '',
+      availableModels
+    }
+  }
+
   private async resolveModel() {
     const response = await this.dependencies.models.getModels({ providerType: 'anthropic', offset: 0, limit: 500 })
-    if (response.data.length === 0) {
+    const list = response?.data ?? []
+    if (list.length === 0) {
       throw new Error('还没有可用于自动执行的模型。请先在“模型服务”中启用一个支持自动执行的模型。')
+    }
+
+    const pinnedModelId = ((await this.dependencies.getPinnedModelId?.()) ?? '').trim() || null
+    if (pinnedModelId) {
+      const pinnedMatch = findModelCandidate(list, pinnedModelId)
+      if (!pinnedMatch) {
+        throw new Error(buildPinnedModelDriftMessage(pinnedModelId))
+      }
+      return pinnedMatch
     }
 
     const preferred = this.dependencies.getPreferredModelId()
     if (preferred) {
-      const separatorIndex = preferred.indexOf('::')
-      if (separatorIndex > 0) {
-        const providerId = preferred.slice(0, separatorIndex)
-        const modelId = preferred.slice(separatorIndex + 2)
-        const preferredModel = response.data.find(
-          (model) => model.provider === providerId && model.provider_model_id === modelId
-        )
-        if (preferredModel) return preferredModel
-      }
+      const preferredModel = findModelCandidate(list, preferred)
+      if (preferredModel) return preferredModel
     }
 
-    return response.data[0]
+    return list[0]
+  }
+}
+
+type ModelCandidate = {
+  id: string
+  name?: string
+  owned_by?: string
+  provider?: string
+  provider_model_id?: string
+}
+
+function findModelCandidate<T extends ModelCandidate>(list: T[], candidateId: string): T | undefined {
+  const normalized = candidateId.trim()
+  if (!normalized) return undefined
+  const direct = list.find((model) => model.id === normalized)
+  if (direct) return direct
+  const separatorIndex = normalized.indexOf('::')
+  if (separatorIndex > 0) {
+    const providerId = normalized.slice(0, separatorIndex)
+    const modelId = normalized.slice(separatorIndex + 2)
+    return list.find((model) => model.provider === providerId && model.provider_model_id === modelId)
+  }
+  return undefined
+}
+
+function formatModelDisplayName(model: ModelCandidate): string {
+  const owner = (model.owned_by || model.provider || '').trim()
+  const modelName = (model.name || model.provider_model_id || model.id).trim()
+  return owner && !modelName.toLowerCase().startsWith(owner.toLowerCase()) ? `${owner} · ${modelName}` : modelName
+}
+
+function buildPinnedModelDriftMessage(pinnedModelId: string): string {
+  return `专用执行模型“${pinnedModelId}”当前不可用或已停用。为避免静默切换到其他模型，任务已暂停；请在工作台重新选择执行模型或在“模型服务”中恢复该模型。`
+}
+
+async function readPinnedExecutionModelFromDisk(): Promise<string | null> {
+  try {
+    const stateDir = process.env.CYBERCOLLEAGUE_STATE_DIR || application.getPath('feature.cybercolleague.state')
+    if (!stateDir) return null
+    const raw = await fs.readFile(path.join(stateDir, 'runtime-config.json'), 'utf8')
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    const modelId = typeof parsed?.executionModelId === 'string' ? parsed.executionModelId.trim() : ''
+    return modelId || null
+  } catch {
+    return null
   }
 }
 

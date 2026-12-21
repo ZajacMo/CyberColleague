@@ -48,6 +48,11 @@ from .readiness import (
     ReadinessResult,
     score_readiness,
 )
+from .sample_handoff import (
+    populate_sample_handoff,
+    resolve_sample_handoff,
+    runtime_diagnostics,
+)
 from .session import WorkflowSession
 from .snapshot import WorkflowSnapshot, build_workflow_snapshot, restore_workflow_session
 from .state import TaskStatus, WorkSession
@@ -103,9 +108,12 @@ __all__ = [
     "get_pending_session_questions",
     "get_required_session_questions",
     "normalize_boundary",
+    "populate_sample_handoff",
     "record_session_question_asked",
     "requires_confirmation",
+    "resolve_sample_handoff",
     "restore_workflow_session",
+    "runtime_diagnostics",
     "score_readiness",
     "should_flush_queue",
     "should_surface_now",

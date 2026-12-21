@@ -1887,3 +1887,98 @@ async def test_handle_line_async_does_not_block_reads_or_other_sessions():
         "project_overview",
         "other_session",
     }
+
+
+def test_runtime_status_and_hot_reload_update_bridge_adapters(tmp_path, monkeypatch):
+    env_path = tmp_path / "runtime.env"
+    env_path.write_text("LLM_PROVIDER=openai\nASR_PROVIDER=openai\n", encoding="utf-8")
+    monkeypatch.setenv("CYBERCOLLEAGUE_ENV_FILE", str(env_path))
+    monkeypatch.delenv("LLM_OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ASR_API_KEY", raising=False)
+    monkeypatch.delenv("KIMI_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+    bridge = BridgeSession()
+    reloaded_empty = handle_request(
+        bridge,
+        {"id": 1, "method": "reload_runtime_config", "params": {"env_file": str(env_path)}},
+    )
+    assert reloaded_empty["ok"] is True
+    assert reloaded_empty["result"]["intake_llm"]["configured"] is False
+    assert reloaded_empty["result"]["voice_asr"]["configured"] is False
+
+    env_path.write_text(
+        "\n".join(
+            [
+                "LLM_PROVIDER=openai",
+                "LLM_OPENAI_API_KEY=gsk_test_dummy_key",
+                "LLM_OPENAI_BASE_URL=https://api.groq.com/openai/v1",
+                "LLM_OPENAI_MODEL=meta-llama/llama-4-scout-17b-16e-instruct",
+                "ASR_PROVIDER=openai",
+                "ASR_API_KEY=gsk_test_dummy_key",
+                "ASR_BASE_URL=https://api.groq.com/openai/v1",
+                "ASR_MODEL=whisper-large-v3",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    reloaded = handle_request(
+        bridge,
+        {"id": 2, "method": "reload_runtime_config", "params": {"env_file": str(env_path)}},
+    )
+    status = handle_request(bridge, {"id": 3, "method": "runtime_status", "params": {}})
+
+    assert reloaded["ok"] is True
+    assert status["ok"] is True
+    assert status["result"]["intake_llm"]["configured"] is True
+    assert status["result"]["intake_llm"]["model"] == "meta-llama/llama-4-scout-17b-16e-instruct"
+    assert status["result"]["voice_asr"]["configured"] is True
+    assert status["result"]["voice_asr"]["model"] == "whisper-large-v3"
+    assert "gsk_test_dummy_key" not in json.dumps(status["result"])
+
+
+def test_sample_handoff_loads_conflict_and_verifies_deliverable(tmp_path):
+    bridge = _offline_bridge()
+    loaded = handle_request(
+        bridge,
+        {"id": 1, "method": "load_sample_task", "params": {"locale": "zh"}},
+    )
+    assert loaded["ok"] is True
+    overview = loaded["result"]
+    assert overview["current_phase"] == "deep_research"
+    assert len(overview["materials"]) == 2
+    assert len(overview["research_findings"]) >= 2
+    assert len(overview["open_questions"]) == 1
+
+    resolved = handle_request(
+        bridge,
+        {
+            "id": 2,
+            "method": "resolve_sample_task",
+            "params": {"choice": "hybrid", "locale": "zh", "output_dir": str(tmp_path)},
+        },
+    )
+    assert resolved["ok"] is True
+    delivered = resolved["result"]
+    assert delivered["current_phase"] == "execution"
+    assert delivered["task_status"] == "DELIVERED"
+    assert delivered["open_questions"] == []
+    report_file = tmp_path / "q4_cost_latency_audit.md"
+    assert report_file.is_file()
+    assert "118,500" in report_file.read_text(encoding="utf-8")
+
+
+def test_write_json_emits_utf8_even_when_windows_stdout_defaults_to_gbk(monkeypatch):
+    import io
+    import sys
+
+    from cybercolleague.bridge import _write_json
+
+    raw_buffer = io.BytesIO()
+    gbk_stdout = io.TextIOWrapper(raw_buffer, encoding="gbk", errors="strict")
+    monkeypatch.setattr(sys, "stdout", gbk_stdout)
+
+    _write_json({"id": 1, "ok": True, "result": {"text": "• 预算 ≤ ¥120,000 🚀"}})
+    decoded = raw_buffer.getvalue().decode("utf-8").strip()
+    assert json.loads(decoded)["result"]["text"] == "• 预算 ≤ ¥120,000 🚀"
