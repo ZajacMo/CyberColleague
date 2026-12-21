@@ -101,7 +101,6 @@ nsis:
   createDesktopShortcut: always
   allowToChangeInstallationDirectory: true
   oneClick: false
-  include: build/nsis-installer.nsh
   buildUniversalInstaller: false
   differentialPackage: false
 portable:
